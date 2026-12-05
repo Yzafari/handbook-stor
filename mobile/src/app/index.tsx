@@ -4,8 +4,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  Bell, BookOpen, Briefcase, Calculator, Camera, ChevronLeft, ChevronRight, ClipboardList, CreditCard, Gavel, Headset,
-  MessageCircle, Network, Receipt, Search, ShieldCheck, Store, TowerControl, Users, Zap,
+  Bell, BookOpen, Calculator, Camera, ChevronLeft, ChevronRight, ClipboardList, CreditCard,
+  MessageCircle, Receipt, Search, ShieldCheck, Users, Zap,
   type LucideIcon,
 } from 'lucide-react-native';
 import { getHomeModules, type AppModule } from '../core/modules/registry';
@@ -28,17 +28,6 @@ const META: Record<string, Meta> = {
 };
 const FALLBACK: Meta = { icon: Zap, tint: '#FFC21A', grad: ['#16345C', '#2A5A9A'], photo: null };
 
-const QUICK: { key: string; icon: LucideIcon; section: 'tenders' | 'market' | 'jobs' }[] = [
-  { key: 'quickTender', icon: Gavel, section: 'tenders' },
-  { key: 'quickMarket', icon: Store, section: 'market' },
-  { key: 'quickJobs', icon: Briefcase, section: 'jobs' },
-];
-const DEPTS: { key: string; icon: LucideIcon; id: 'operations' | 'engineeringPlanning' | 'sales' | 'consultant' }[] = [
-  { key: 'operations', icon: TowerControl, id: 'operations' },
-  { key: 'engineeringPlanning', icon: Network, id: 'engineeringPlanning' },
-  { key: 'sales', icon: Users, id: 'sales' },
-  { key: 'consultant', icon: Headset, id: 'consultant' },
-];
 
 function Backdrop({ photo, colors, style, children }: {
   photo: (typeof photos)[keyof typeof photos]; colors: [string, string]; style: ViewStyle | ViewStyle[]; children: React.ReactNode;
@@ -148,36 +137,7 @@ export default function HomeScreen() {
             </View>
           </Pressable>
 
-          <View style={s.card}>
-            <Text style={s.cardTitle}>{t('quickAccessTitle')}</Text>
-            {QUICK.map((q, i) => {
-              const Icon = q.icon;
-              return (
-                <Pressable key={q.key} onPress={() => router.push(`/opportunities?section=${q.section}` as Href)}
-                  style={({ pressed }) => [s.quickRow, i > 0 && s.quickDivider, pressed && { opacity: 0.65 }]}
-                  accessibilityRole="button" accessibilityLabel={t(q.key as Parameters<typeof t>[0])}>
-                  <View style={s.iconBoxSm}><Icon size={16} color={ui.blue} /></View>
-                  <Text style={s.quickLabel}>{t(q.key as Parameters<typeof t>[0])}</Text>
-                  <Chevron size={16} color={ui.muted} />
-                </Pressable>
-              );
-            })}
-          </View>
 
-          <Text style={[s.sectionTitle, { marginTop: 4, marginBottom: 10 }]}>{t('departments')}</Text>
-          <View style={s.depts}>
-            {DEPTS.map((d) => {
-              const Icon = d.icon;
-              return (
-                <Pressable key={d.key} onPress={() => router.push(`/departments?focus=${d.id}` as Href)}
-                  style={({ pressed }) => [s.dept, pressed && { opacity: 0.65 }]}
-                  accessibilityRole="button" accessibilityLabel={t(d.key as Parameters<typeof t>[0])}>
-                  <Icon size={14} color={ui.accent} />
-                  <Text style={s.deptText}>{t(d.key as Parameters<typeof t>[0])}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
           <Text style={s.footer}>{t('devVersion')} · {t('appName')}</Text>
         </View>
       </ScrollView>
@@ -225,12 +185,6 @@ const createStyles = (ui: Ui, row: 'row' | 'row-reverse', align: 'left' | 'right
   chatEmptyText: { color: ui.muted, fontSize: 12, lineHeight: 20, textAlign: align },
   pill: { alignSelf: row === 'row' ? 'flex-start' : 'flex-end', flexDirection: row, alignItems: 'center', gap: 6, backgroundColor: ui.accentSoft, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 7 },
   pillText: { color: ui.accent, fontSize: 11, fontWeight: '800' },
-  quickRow: { flexDirection: row, alignItems: 'center', gap: 12, minHeight: 50 },
-  quickDivider: { borderTopWidth: 1, borderTopColor: ui.border },
-  quickLabel: { flex: 1, color: ui.text, fontSize: 13, fontWeight: '600', textAlign: align },
-  depts: { flexDirection: row, flexWrap: 'wrap', gap: 8 },
-  dept: { flexDirection: row, alignItems: 'center', gap: 6, backgroundColor: ui.surface, borderWidth: 1, borderColor: ui.border, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8 },
-  deptText: { color: ui.text, fontSize: 12, fontWeight: '700' },
   footer: { color: ui.muted, textAlign: 'center', fontSize: 10, marginTop: 22 },
   fab: { position: 'absolute', ...(isRTL ? { left: 18 } : { right: 18 }), bottom: 24, width: 58, height: 58, borderRadius: 20, shadowColor: '#00A36C', shadowOpacity: 0.45, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
   fabInner: { flex: 1, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
