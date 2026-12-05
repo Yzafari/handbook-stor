@@ -198,3 +198,75 @@ export async function listPublicJobs(
 ): Promise<{ items: unknown[]; available: boolean }> {
   return listPublicMarketItems('/market/jobs', limit);
 }
+
+export type StoreApplicationStatus =
+  | 'PENDING'
+  | 'UNDER_REVIEW'
+  | 'APPROVED'
+  | 'REJECTED'
+  | 'SUSPENDED'
+  | 'RESTRICTED'
+  | 'CLOSED';
+
+export type StoreApplication = {
+  id: string;
+  code: string;
+  name: string;
+  managerName: string | null;
+  description: string | null;
+  licenseNumber: string | null;
+  address: string | null;
+  province: string | null;
+  city: string | null;
+  phone: string | null;
+  status: StoreApplicationStatus;
+  reviewNote: string | null;
+  needsCorrection: boolean;
+  reviewedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type StoreApplicationInput = {
+  name: string;
+  managerName: string;
+  phone: string;
+  province: string;
+  city: string;
+  address: string;
+  description?: string;
+  licenseNumber?: string;
+};
+
+export async function getMyStoreApplications(): Promise<StoreApplication[]> {
+  const response = await api.get('/market/store-applications/my');
+  return response.data.data as StoreApplication[];
+}
+
+export async function submitStoreApplication(
+  input: StoreApplicationInput
+): Promise<StoreApplication> {
+  const response = await api.post('/market/store-applications', input);
+  return response.data.data as StoreApplication;
+}
+
+export async function updateStoreApplication(
+  id: string,
+  input: StoreApplicationInput
+): Promise<StoreApplication> {
+  const response = await api.put(
+    `/market/store-applications/${encodeURIComponent(id)}`,
+    input
+  );
+  return response.data.data as StoreApplication;
+}
+
+export function isStoreApplicationBlocking(
+  apps: StoreApplication[]
+): boolean {
+  return apps.some((app) =>
+    ['PENDING', 'UNDER_REVIEW', 'APPROVED', 'RESTRICTED', 'SUSPENDED'].includes(
+      app.status
+    )
+  );
+}
