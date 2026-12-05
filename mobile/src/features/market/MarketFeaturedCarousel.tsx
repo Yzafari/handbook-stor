@@ -7,7 +7,8 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter, type Href } from 'expo-router';
+import { Package } from 'lucide-react-native';
 import {
   getFeaturedMarketProducts,
   formatMarketPrice,
@@ -21,6 +22,7 @@ import { useRotatingIndex } from './useRotatingIndex';
 type Status = 'loading' | 'ready' | 'error';
 
 export function MarketFeaturedCarousel() {
+  const router = useRouter();
   const { isDark, textAlign, rowDirection } = useDesignTokens();
   const ui = getUi(isDark);
   const [items, setItems] = useState<MarketProductCard[]>([]);
@@ -95,31 +97,90 @@ export function MarketFeaturedCarousel() {
           </Pressable>
         </View>
       ) : selectedItem ? (
-        <View style={[styles.row, { flexDirection: rowDirection }]}>
-          {selectedItem.image ? (
-            <Image
-              source={{ uri: selectedItem.image }}
-              resizeMode="cover"
-              style={styles.image}
-            />
-          ) : (
-            <View style={[styles.image, { backgroundColor: ui.surfaceAlt }]} />
-          )}
-          <View style={styles.textColumn}>
-            <Text
-              numberOfLines={2}
-              style={[styles.name, { color: ui.text, textAlign }]}
-            >
-              {selectedItem.name}
-            </Text>
-            <Text
-              numberOfLines={1}
-              style={[styles.price, { color: ui.accent, textAlign }]}
-            >
-              {formatMarketPrice(selectedItem.bestPrice)}
-            </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={selectedItem.name}
+          onPress={() => router.push(`/market/product/${selectedItem.id}` as Href)}
+          onPressIn={() => setHolding(true)}
+          onPressOut={() => setHolding(false)}
+          onTouchCancel={() => setHolding(false)}
+        >
+          <View style={[styles.row, { flexDirection: rowDirection }]}>
+            {selectedItem.image ? (
+              <Image
+                source={{ uri: selectedItem.image }}
+                resizeMode="cover"
+                style={styles.image}
+              />
+            ) : (
+              <View
+                style={[
+                  styles.image,
+                  styles.imagePlaceholder,
+                  { backgroundColor: ui.surfaceAlt },
+                ]}
+              >
+                <Package size={28} color={ui.muted} />
+              </View>
+            )}
+            <View style={styles.textColumn}>
+              <Text
+                numberOfLines={2}
+                style={[styles.name, { color: ui.text, textAlign }]}
+              >
+                {selectedItem.name}
+              </Text>
+              {!!(selectedItem.brand || selectedItem.manufacturer?.name) && (
+                <Text
+                  numberOfLines={1}
+                  style={[styles.brand, { color: ui.muted, textAlign }]}
+                >
+                  {selectedItem.brand || selectedItem.manufacturer?.name}
+                </Text>
+              )}
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.price,
+                  {
+                    color: selectedItem.bestPrice.verified ? ui.accent : ui.muted,
+                    textAlign,
+                  },
+                ]}
+              >
+                {formatMarketPrice(selectedItem.bestPrice)}
+              </Text>
+              {!!selectedItem.cheapestStore && (
+                <Text
+                  numberOfLines={1}
+                  style={[styles.store, { color: ui.muted, textAlign }]}
+                >
+                  {selectedItem.cheapestStore.name}
+                </Text>
+              )}
+            </View>
           </View>
-        </View>
+          <View style={[styles.dots, { flexDirection: rowDirection }]}>
+            {items.map((item, dotIndex) => (
+              <Pressable
+                key={item.id}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={`آگهی شماره ${dotIndex + 1}`}
+                onPress={() => goTo(dotIndex)}
+                onPressIn={() => setHolding(true)}
+                onPressOut={() => setHolding(false)}
+                style={[
+                  styles.dot,
+                  {
+                    width: dotIndex === index ? 18 : 7,
+                    backgroundColor: dotIndex === index ? ui.accent : ui.border,
+                  },
+                ]}
+              />
+            ))}
+          </View>
+        </Pressable>
       ) : (
         <Text style={[styles.message, { color: ui.muted, textAlign }]}>
           {MARKET_TEXTS.noFeatured}
@@ -146,6 +207,10 @@ const styles = StyleSheet.create({
     height: 96,
     borderRadius: 12,
   },
+  imagePlaceholder: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   textColumn: {
     flex: 1,
     justifyContent: 'center',
@@ -154,10 +219,28 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '800',
   },
+  brand: {
+    fontSize: 11,
+    marginTop: 4,
+  },
   price: {
     fontSize: 13,
     fontWeight: '800',
-    marginTop: 8,
+    marginTop: 6,
+  },
+  store: {
+    fontSize: 10,
+    marginTop: 4,
+  },
+  dots: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 12,
+  },
+  dot: {
+    height: 7,
+    borderRadius: 4,
   },
   messageContainer: {
     alignItems: 'center',
