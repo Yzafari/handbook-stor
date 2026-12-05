@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Search, Store } from 'lucide-react';
-import { fetchAdminMarketStores } from '../../services/market.service.js';
+import {
+  fetchAdminMarketStore,
+  fetchAdminMarketStores,
+  runAdminMarketStoreAction,
+  setAdminMarketStorePriceMode
+} from '../../services/market.service.js';
 import { useDebounce } from '../../hooks/useDebounce.js';
 import { useToast } from '../../hooks/useToast.js';
 import { useAuth } from '../../hooks/useAuth.js';
@@ -57,6 +62,16 @@ export default function MarketStores() {
   const [page, setPage] = useState(1);
   const [retryKey, setRetryKey] = useState(0);
   const [selectedStore, setSelectedStore] = useState(null);
+  const [storeDetails, setStoreDetails] = useState(null);
+  const [detailsLoading, setDetailsLoading] = useState(false);
+  const [detailsError, setDetailsError] = useState('');
+  const [reviewAction, setReviewAction] = useState(null);
+  const [reviewReason, setReviewReason] = useState('');
+  const [actionLoading, setActionLoading] = useState(false);
+  const [priceMode, setPriceMode] = useState('');
+  const [priceModeReason, setPriceModeReason] = useState('');
+  const [priceModeLoading, setPriceModeLoading] = useState(false);
+  const detailsRequestSequence = useRef(0);
   const debouncedQuery = useDebounce(query, 400);
 
   useEffect(() => {
@@ -114,6 +129,98 @@ export default function MarketStores() {
         showToast(getErrorMessage(requestError, 'دریافت تعداد درخواست‌های در انتظار ناموفق بود'), 'error');
       });
   }, [retryKey, showToast]);
+
+  const loadStoreDetails = useCallback(async (id) => {
+    const requestId = ++detailsRequestSequence.current;
+    setDetailsLoading(true);
+    setDetailsError('');
+
+    try {
+      const result = await fetchAdminMarketStore(id);
+      if (!mountedRef.current || requestId !== detailsRequestSequence.current) return;
+      setStoreDetails(result);
+      setPriceMode(result?.priceUpdateMode ?? result?.priceMode ?? '');
+    } catch (requestError) {
+      if (!mountedRef.current || requestId !== detailsRequestSequence.current) return;
+      const message = getErrorMessage(requestError, 'دریافت جزئیات فروشگاه ناموفق بود');
+      setDetailsError(message);
+      showToast(message, 'error');
+    } finally {
+      if (mountedRef.current && requestId === detailsRequestSequence.current) {
+        setDetailsLoading(false);
+      }
+    }
+  }, [showToast]);
+
+  const openReview = (item) => {
+    setSelectedStore(item);
+    setStoreDetails(null);
+    setReviewAction(null);
+    setReviewReason('');
+    setPriceModeReason('');
+    void loadStoreDetails(item.id);
+  };
+
+  const closeReview = () => {
+    if (actionLoading || priceModeLoading) return;
+    detailsRequestSequence.current += 1;
+    setSelectedStore(null);
+    setStoreDetails(null);
+    setReviewAction(null);
+  };
+
+  const submitReviewAction = async () => {
+    if (!selectedStore || !reviewAction || actionLoading) return;
+    const reason = reviewReason.trim();
+    if (reviewAction.required && reason.length < 3) {
+      showToast('دلیل عملیات باید حداقل سه نویسه باشد.', 'error');
+      return;
+    }
+
+    setActionLoading(true);
+    try {
+      await runAdminMarketStoreAction(
+        selectedStore.id,
+        reviewAction.action,
+        reason || undefined
+      );
+      showToast(reviewAction.success, 'success');
+      setReviewAction(null);
+      setReviewReason('');
+      await Promise.all([
+        loadStores(),
+        loadStoreDetails(selectedStore.id)
+      ]);
+    } catch (requestError) {
+      showToast(getErrorMessage(requestError, 'انجام عملیات ناموفق بود'), 'error');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const submitPriceMode = async () => {
+    if (!selectedStore || priceModeLoading) return;
+    const reason = priceModeReason.trim();
+    if (!priceMode || reason.length < 3) {
+      showToast('حالت قیمت و دلیل حداقل سه نویسه‌ای را وارد کنید.', 'error');
+      return;
+    }
+
+    setPriceModeLoading(true);
+    try {
+      await setAdminMarketStorePriceMode(selectedStore.id, priceMode, reason);
+      showToast('حالت به‌روزرسانی قیمت ثبت شد.', 'success');
+      setPriceModeReason('');
+      await Promise.all([
+        loadStores(),
+        loadStoreDetails(selectedStore.id)
+      ]);
+    } catch (requestError) {
+      showToast(getErrorMessage(requestError, 'تغییر حالت قیمت ناموفق بود'), 'error');
+    } finally {
+      setPriceModeLoading(false);
+    }
+  };
 
   const totalPages = Math.max(1, Math.ceil((Number(meta.total) || 0) / PAGE_SIZE));
 
@@ -218,7 +325,7 @@ export default function MarketStores() {
                     <td className="whitespace-nowrap px-4 py-4"><StatusBadge status={item.status} /></td>
                     <td className="whitespace-nowrap px-4 py-4 text-xs text-slate-500">{formatJalaliDate(item.createdAt)}</td>
                     <td className="whitespace-nowrap px-4 py-4">
-                      <Button variant="secondary" onClick={() => setSelectedStore(item)}>
+                      <Button variant="secondary" onClick={() => openReview(item)}>
                         بررسی
                       </Button>
                     </td>
@@ -236,14 +343,149 @@ export default function MarketStores() {
 
       <Modal
         open={Boolean(selectedStore)}
-        onClose={() => setSelectedStore(null)}
-        title="بررسی درخواست فروشگاه"
-        description="جزئیات درخواست فروشگاه در این بخش نمایش داده خواهد شد."
+        onClose={closeReview}
+        title={reviewAction ? reviewAction.title : 'بررسی درخواست فروشگاه'}
+        description={reviewAction ? 'برای ادامه، دلیل عملیات را وارد و تأیید کنید.' : 'جزئیات و عملیات مدیریتی فروشگاه'}
+        className="max-w-2xl"
       >
         {selectedStore && (
-          <div className="space-y-2 text-sm text-slate-600 dark:text-slate-300">
-            <p><span className="font-semibold">نام فروشگاه:</span> {selectedStore.name || '—'}</p>
-            <p><span className="font-semibold">کد فروشگاه:</span> {selectedStore.code || '—'}</p>
+          <div className="space-y-5">
+            {detailsLoading ? (
+              <div className="space-y-3">
+                {Array.from({ length: 5 }, (_, index) => (
+                  <div key={index} className="h-10 animate-pulse rounded-xl bg-slate-100 dark:bg-slate-800" />
+                ))}
+              </div>
+            ) : detailsError ? (
+              <div className="text-center">
+                <p role="alert" className="text-sm text-red-600 dark:text-red-300">{detailsError}</p>
+                <Button variant="secondary" className="mt-3" onClick={() => void loadStoreDetails(selectedStore.id)}>
+                  تلاش دوباره
+                </Button>
+              </div>
+            ) : reviewAction ? (
+              <div className="space-y-4">
+                <label className="block">
+                  <span className="mb-1.5 block text-sm font-semibold">دلیل عملیات{reviewAction.required ? ' (الزامی)' : ' (اختیاری)'}</span>
+                  <textarea
+                    value={reviewReason}
+                    onChange={(event) => setReviewReason(event.target.value)}
+                    rows={4}
+                    maxLength={2000}
+                    disabled={actionLoading}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                  />
+                </label>
+                <div className="flex justify-end gap-2">
+                  <Button type="button" variant="secondary" onClick={() => setReviewAction(null)} disabled={actionLoading}>بازگشت</Button>
+                  <Button type="button" variant="danger" onClick={() => void submitReviewAction()} loading={actionLoading}>تأیید عملیات</Button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <dl className="grid gap-3 text-sm sm:grid-cols-2">
+                  {[
+                    ['نام فروشگاه', storeDetails?.name ?? selectedStore.name],
+                    ['کد فروشگاه', storeDetails?.code ?? selectedStore.code],
+                    ['نام مدیر', storeDetails?.managerName ?? storeDetails?.owner?.fullName ?? storeDetails?.owner?.name ?? selectedStore.owner?.fullName ?? selectedStore.owner?.name],
+                    ['شماره تماس', storeDetails?.managerPhone ?? storeDetails?.phone ?? storeDetails?.owner?.phone],
+                    ['استان', storeDetails?.province ?? selectedStore.province],
+                    ['شهر', storeDetails?.city ?? selectedStore.city],
+                    ['نشانی', storeDetails?.address],
+                    ['شماره مجوز', storeDetails?.licenseNumber ?? storeDetails?.licenseNo],
+                    ['نرخ کمیسیون', storeDetails?.commissionRate == null ? null : `${toPersianDigits(storeDetails.commissionRate)}٪`],
+                    ['حالت به‌روزرسانی قیمت', storeDetails?.priceUpdateMode ?? storeDetails?.priceMode],
+                    ['یادداشت بررسی', storeDetails?.reviewNote]
+                  ].map(([label, value]) => (
+                    <div key={label} className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
+                      <dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt>
+                      <dd className="mt-1 break-words font-semibold text-slate-800 dark:text-slate-100">{value || '—'}</dd>
+                    </div>
+                  ))}
+                  <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60 sm:col-span-2">
+                    <dt className="text-xs text-slate-500 dark:text-slate-400">توضیحات</dt>
+                    <dd className="mt-1 whitespace-pre-wrap text-slate-800 dark:text-slate-100">{storeDetails?.description || '—'}</dd>
+                  </div>
+                </dl>
+
+                <section>
+                  <h3 className="mb-2 text-sm font-bold text-slate-800 dark:text-slate-100">مدارک فروشگاه</h3>
+                  <div className="flex flex-wrap gap-2">
+                    {(storeDetails?.documents ?? []).map((document, index) => {
+                      const url = typeof document === 'string' ? document : document.url;
+                      const label = typeof document === 'string' ? `مدرک ${index + 1}` : document.name || document.title || `مدرک ${index + 1}`;
+                      let safeUrl = '';
+                      try {
+                        const parsedUrl = new URL(url);
+                        if (parsedUrl.protocol === 'https:') safeUrl = parsedUrl.href;
+                      } catch {
+                        safeUrl = '';
+                      }
+                      return safeUrl ? (
+                        <a key={`${safeUrl}-${index}`} href={safeUrl} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-violet-700 hover:bg-violet-50 dark:border-slate-700 dark:text-violet-300 dark:hover:bg-slate-800">
+                          {label}
+                        </a>
+                      ) : (
+                        <span key={index} className="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-500 dark:bg-slate-800 dark:text-slate-400">{label} · پیوند امن در دسترس نیست</span>
+                      );
+                    })}
+                    {!(storeDetails?.documents?.length) && <p className="text-sm text-slate-500">مدرکی ثبت نشده است.</p>}
+                  </div>
+                </section>
+
+                <section>
+                  <h3 className="mb-2 text-sm font-bold text-slate-800 dark:text-slate-100">سوابق ممیزی اخیر</h3>
+                  <div className="space-y-2">
+                    {(storeDetails?.auditEntries ?? storeDetails?.auditLogs ?? []).slice(0, 5).map((entry, index) => (
+                      <div key={entry.id || index} className="rounded-xl bg-slate-50 p-3 text-sm dark:bg-slate-800/60">
+                        <p className="font-semibold text-slate-800 dark:text-slate-100">{entry.action || 'عملیات ثبت‌شده'}{entry.actor?.fullName ? ` · ${entry.actor.fullName}` : ''}</p>
+                        {entry.reason && <p className="mt-1 text-slate-600 dark:text-slate-300">{entry.reason}</p>}
+                        <p className="mt-1 text-xs text-slate-500">{formatJalaliDate(entry.createdAt)}</p>
+                      </div>
+                    ))}
+                    {!(storeDetails?.auditEntries?.length || storeDetails?.auditLogs?.length) && <p className="text-sm text-slate-500">سابقه ممیزی ثبت نشده است.</p>}
+                  </div>
+                </section>
+
+                <section className="space-y-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+                  <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">حالت به‌روزرسانی قیمت</h3>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <select value={priceMode} onChange={(event) => setPriceMode(event.target.value)} disabled={priceModeLoading || actionLoading} className="min-h-11 rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white">
+                      <option value="">انتخاب حالت</option>
+                      <option value="SELLER_REQUEST">درخواست فروشنده</option>
+                      <option value="PRICE_LOCKED">قیمت ثابت</option>
+                      <option value="SUPPORT_MANAGED">مدیریت پشتیبانی</option>
+                    </select>
+                    <textarea value={priceModeReason} onChange={(event) => setPriceModeReason(event.target.value)} rows={2} maxLength={2000} disabled={priceModeLoading || actionLoading} placeholder="دلیل تغییر (الزامی)" className="rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
+                  </div>
+                  <div className="flex justify-end">
+                    <Button type="button" onClick={() => void submitPriceMode()} loading={priceModeLoading} disabled={actionLoading}>ثبت حالت قیمت</Button>
+                  </div>
+                </section>
+
+                <div className="flex flex-wrap justify-end gap-2">
+                  {['PENDING', 'UNDER_REVIEW'].includes(selectedStore.status) && (
+                    <>
+                      <Button disabled={actionLoading || priceModeLoading} onClick={() => setReviewAction({ action: 'approve', title: 'تأیید فروشگاه', required: false, success: 'فروشگاه تأیید شد.' })}>تأیید</Button>
+                      <Button variant="danger" disabled={actionLoading || priceModeLoading} onClick={() => setReviewAction({ action: 'reject', title: 'رد درخواست فروشگاه', required: true, success: 'درخواست فروشگاه رد شد.' })}>رد درخواست</Button>
+                      <Button variant="secondary" disabled={actionLoading || priceModeLoading} onClick={() => setReviewAction({ action: 'request-correction', title: 'درخواست اصلاح اطلاعات', required: true, success: 'درخواست اصلاح اطلاعات ثبت شد.' })}>درخواست اصلاح</Button>
+                    </>
+                  )}
+                  {selectedStore.status === 'APPROVED' && (
+                    <>
+                      <Button variant="secondary" disabled={actionLoading || priceModeLoading} onClick={() => setReviewAction({ action: 'restrict', title: 'محدودسازی فروشگاه', required: true, success: 'فروشگاه محدود شد.' })}>محدودسازی</Button>
+                      <Button variant="danger" disabled={actionLoading || priceModeLoading} onClick={() => setReviewAction({ action: 'suspend', title: 'تعلیق فروشگاه', required: true, success: 'فروشگاه به حالت تعلیق درآمد.' })}>تعلیق</Button>
+                    </>
+                  )}
+                  {['SUSPENDED', 'RESTRICTED'].includes(selectedStore.status) && (
+                    <Button disabled={actionLoading || priceModeLoading} onClick={() => setReviewAction({ action: 'reactivate', title: 'فعال‌سازی دوباره فروشگاه', required: true, success: 'فروشگاه دوباره فعال شد.' })}>فعال‌سازی دوباره</Button>
+                  )}
+                  {user?.role === 'SUPER_ADMIN' && ['APPROVED', 'SUSPENDED', 'RESTRICTED', 'REJECTED'].includes(selectedStore.status) && (
+                    <Button variant="danger" disabled={actionLoading || priceModeLoading} onClick={() => setReviewAction({ action: 'close', title: 'بستن فروشگاه', required: true, success: 'فروشگاه بسته شد.' })}>بستن فروشگاه</Button>
+                  )}
+                </div>
+              </>
+            )}
           </div>
         )}
       </Modal>
