@@ -5,7 +5,7 @@ import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Bell, BookOpen, Calculator, Camera, ChevronLeft, ChevronRight, ClipboardList, CreditCard,
-  MessageCircle, Receipt, Search, ShieldCheck, Store, Users, Zap,
+  Gamepad2, MessageCircle, Receipt, Search, ShieldCheck, Store, Users, Zap,
   type LucideIcon,
 } from 'lucide-react-native';
 import { getHomeModules, type AppModule } from '../core/modules/registry';
@@ -169,6 +169,16 @@ export default function HomeScreen() {
       <Pressable style={s.fab} onPress={() => router.push('/calculator')} accessibilityRole="button" accessibilityLabel={t('calculator')}>
         <LinearGradient colors={['#18D68C', '#00A36C']} style={s.fabInner}><Calculator size={26} color="#04140E" /></LinearGradient>
       </Pressable>
+      <Pressable
+        style={s.gameFab}
+        onPress={() => router.push('/game' as Href)}
+        accessibilityRole="button"
+        accessibilityLabel="Game"
+      >
+        <LinearGradient colors={['#FFC21A', '#E89B00']} style={s.fabInner}>
+          <Gamepad2 size={26} color="#04140E" />
+        </LinearGradient>
+      </Pressable>
     </View>
   );
 }
@@ -211,5 +221,6 @@ const createStyles = (ui: Ui, row: 'row' | 'row-reverse', align: 'left' | 'right
   pillText: { color: ui.accent, fontSize: 11, fontWeight: '800' },
   footer: { color: ui.muted, textAlign: 'center', fontSize: 10, marginTop: 22 },
   fab: { position: 'absolute', ...(isRTL ? { left: 18 } : { right: 18 }), bottom: 24, width: 58, height: 58, borderRadius: 20, shadowColor: '#00A36C', shadowOpacity: 0.45, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
+  gameFab: { position: 'absolute', right: 18, bottom: 24, width: 58, height: 58, borderRadius: 20, shadowColor: '#E89B00', shadowOpacity: 0.45, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
   fabInner: { flex: 1, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
 });
