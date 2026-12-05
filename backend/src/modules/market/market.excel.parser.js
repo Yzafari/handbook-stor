@@ -154,6 +154,111 @@ export function sha256(buffer) {
 }
 
 export async function parseStoreWorkbook(buffer) {
-  void ExcelJS;
-  void buffer;
+  const fileErrors = [];
+  const sheets = [];
+  let workbook;
+
+  try {
+    workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(buffer);
+  } catch {
+    return {
+      fileErrors: [
+        { code: 'INVALID_WORKBOOK', message: 'فایل اکسل قابل خواندن نیست' },
+      ],
+      sheets: [],
+    };
+  }
+
+  if (workbook.worksheets.length > MAX_SHEETS) {
+    return {
+      fileErrors: [{ code: 'TOO_MANY_SHEETS' }],
+      sheets: [],
+    };
+  }
+
+  const seenStoreCodes = new Set();
+
+  for (const worksheet of workbook.worksheets) {
+    const name = worksheet.name;
+    if (name.startsWith('_')) continue;
+
+    if (!name.startsWith('Store_')) {
+      fileErrors.push({ code: 'UNKNOWN_SHEET', sheet: name });
+      continue;
+    }
+
+    const storeCode = name.slice('Store_'.length);
+    if (seenStoreCodes.has(storeCode)) {
+      fileErrors.push({ code: 'DUPLICATE_SHEET', sheet: name, storeCode });
+      continue;
+    }
+    seenStoreCodes.add(storeCode);
+
+    const structuralErrors = [];
+    if (
+      cellText(worksheet.getCell(LAYOUT.storeIdRow, 1).value) !== 'STORE_ID'
+      || cellText(worksheet.getCell(LAYOUT.storeIdRow, 2).value) !== storeCode
+    ) {
+      structuralErrors.push({ code: 'STORE_META_MISMATCH' });
+    }
+
+    const activeValue = cellText(worksheet.getCell(LAYOUT.sheetActiveRow, 2).value).toUpperCase();
+    if (
+      cellText(worksheet.getCell(LAYOUT.sheetActiveRow, 1).value) !== 'SHEET_ACTIVE'
+      || !['YES', 'NO', ''].includes(activeValue)
+    ) {
+      structuralErrors.push({ code: 'SHEET_ACTIVE_INVALID' });
+    }
+    const active = activeValue !== 'NO';
+    const phone = cellText(worksheet.getCell(LAYOUT.phoneRow, 2).value);
+
+    const headers = [];
+    const seenHeaders = new Set();
+    worksheet.getRow(LAYOUT.headerRow).eachCell({ includeEmpty: false }, (cell, columnNumber) => {
+      const header = cellText(cell.value);
+      if (!header) return;
+      if (seenHeaders.has(header)) {
+        structuralErrors.push({ code: 'DUPLICATE_COLUMN', column: header });
+      } else {
+        seenHeaders.add(header);
+      }
+      headers[columnNumber - 1] = header;
+    });
+
+    for (const requiredColumn of REQUIRED_COLUMNS) {
+      if (!seenHeaders.has(requiredColumn)) {
+        structuralErrors.push({ code: 'MISSING_COLUMN', column: requiredColumn });
+      }
+    }
+
+    let dataRowCount = 0;
+    if (active) {
+      worksheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
+        if (rowNumber < LAYOUT.firstDataRow) return;
+
+        let hasData = false;
+        row.eachCell({ includeEmpty: false }, (cell) => {
+          if (cellText(cell.value) !== '') hasData = true;
+        });
+        if (hasData) dataRowCount += 1;
+      });
+    }
+
+    if (dataRowCount > getMaxRows()) {
+      structuralErrors.push({ code: 'TOO_MANY_ROWS' });
+    }
+
+    sheets.push({
+      name,
+      storeCode,
+      active,
+      phone,
+      headers,
+      structuralErrors,
+      rows: dataRowCount > getMaxRows() ? [] : [],
+    });
+  }
+
+  return { fileErrors, sheets };
 }
