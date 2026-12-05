@@ -1,0 +1,641 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum ProjectStatus {
+  PLANNING
+  ACTIVE
+  ON_HOLD
+  COMPLETED
+  ARCHIVED
+}
+
+enum ProjectMemberStatus {
+  ACTIVE
+  SUSPENDED
+  REMOVED
+}
+
+enum ConversationMemberStatus {
+  ACTIVE
+  LEFT
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  EXPIRED
+  CANCELED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+enum DocumentVisibility {
+  PUBLIC
+  ROLE_RESTRICTED
+  PRIVATE
+}
+
+model User {
+  id                       String                @id @default(cuid())
+  email                    String                @unique
+  password                 String
+  name                     String?
+  role                     Role                  @default(USER)
+  jobRole                  String?
+  province                 String?
+  failedLoginCount         Int                   @default(0)
+  tokenVersion             Int                   @default(0)
+  lockedUntil              DateTime?
+  lastLoginAt              DateTime?
+  createdAt                DateTime              @default(now())
+  updatedAt                DateTime              @updatedAt
+  isActive                 Boolean               @default(true)
+  phoneEncrypted           String?
+  phoneHash                String?               @unique
+  avatarUrl                String?
+  
+  subscriptions            Subscription[]
+  payments                 Payment[]
+  adminLogs                AdminLog[]
+  refreshTokens            RefreshToken[]
+  notifications            Notification[]
+  documents                Document[]
+  syncRecords              SyncRecord[]
+  syncOperations           SyncOperation[]
+  ocrJobs                  OcrJob[]
+  calculationHistory       CalculationHistory[]
+  
+  createdProjects          Project[]             @relation("ProjectCreator")
+  managedProjects          Project[]             @relation("ProjectManager")
+  employerProjects         Project[]             @relation("ProjectEmployer")
+  supervisedProjects       Project[]             @relation("ProjectSupervisor")
+  contractedProjects       Project[]             @relation("ProjectContractor")
+  technicalLeadProjects    Project[]             @relation("ProjectTechnicalLead")
+  
+  projectMemberships       ProjectMember[]
+  conversationMemberships  ConversationMember[]
+  sentConversationMessages ConversationMessage[] @relation("ConversationMessageSender")
+  ownedMarketStores       MarketStore[]         @relation("MarketStoreOwner")
+  marketMemberships       MarketStoreMember[]   @relation("MarketStoreMemberUser")
+}
+
+model Plan {
+  id            String         @id @default(cuid())
+  name          String
+  description   String?
+  price         Int
+  durationDays  Int
+  isActive      Boolean        @default(true)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  
+  subscriptions Subscription[]
+  payments      Payment[]
+}
+
+model Subscription {
+  id        String             @id @default(cuid())
+  userId    String
+  planId    String
+  status    SubscriptionStatus @default(ACTIVE)
+  startDate DateTime           @default(now())
+  endDate   DateTime
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+  
+  user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan      Plan               @relation(fields: [planId], references: [id])
+  payments  Payment[]
+
+  @@index([userId, status, endDate])
+}
+
+model Payment {
+  id             String        @id @default(cuid())
+  userId         String
+  planId         String
+  amount         Int
+  authority      String?       @unique
+  refId          String?
+  status         PaymentStatus @default(PENDING)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  amountToman    Int?
+  durationDays   Int           @default(30)
+  cardPanMasked  String?
+  verifiedAt     DateTime?
+  subscriptionId String?
+  idempotencyKey String?
+  
+  subscription   Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan           Plan          @relation(fields: [planId], references: [id])
+
+  @@unique([userId, idempotencyKey])
+  @@index([status, createdAt])
+  @@index([subscriptionId])
+}
+
+model AdminLog {
+  id        String   @id @default(cuid())
+  adminId   String?
+  action    String
+  details   String?
+  createdAt DateTime @default(now())
+  
+  admin     User?    @relation(fields: [adminId], references: [id], onDelete: SetNull)
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime  @default(now())
+  revokedAt DateTime?
+  ip        String?
+  userAgent String?
+  
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+}
+
+model Notification {
+  id        Int      @id @default(autoincrement())
+  userId    String
+  title     String
+  body      String
+  type      String   @default("GENERAL")
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+  
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Document {
+  id             String             @id @default(cuid())
+  title          String
+  originalName   String
+  sourcePath     String?
+  mimeType       String
+  sizeBytes      Int
+  checksumSha256 String             @unique
+  storageKey     String             @unique
+  visibility     DocumentVisibility @default(PUBLIC)
+  accessRoles    String[]           @default([])
+  accessJobRoles String[]           @default([])
+  ownerId        String?
+  description    String?
+  pageCount      Int?
+  language       String             @default("fa")
+  indexStatus    String             @default("PENDING")
+  indexedAt      DateTime?
+  isActive       Boolean            @default(true)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  
+  owner          User?              @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  indexJobs      DocumentIndexJob[]
+
+  @@index([visibility, isActive, createdAt])
+  @@index([ownerId, createdAt])
+  @@index([indexStatus, updatedAt])
+}
+
+model DocumentIndexJob {
+  id          String    @id @default(cuid())
+  documentId  String
+  status      String    @default("PENDING")
+  attempts    Int       @default(0)
+  availableAt DateTime  @default(now())
+  lockedAt    DateTime?
+  lastError   String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  
+  document    Document  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([status, availableAt, createdAt])
+  @@index([documentId, createdAt])
+}
+
+model SyncRecord {
+  id         String   @id @default(cuid())
+  userId     String
+  moduleName String
+  entityType String
+  entityId   String
+  version    Int      @default(1)
+  payload    Json
+  isDeleted  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, moduleName, entityType, entityId])
+  @@index([userId, updatedAt, id])
+}
+
+model SyncOperation {
+  id             String   @id @default(cuid())
+  operationId    String   @unique
+  userId         String
+  moduleName     String
+  entityType     String
+  entityId       String
+  operation      String
+  requestHash    String   @default("")
+  resultStatus   String
+  resultVersion  Int?
+  conflictReason String?
+  createdAt      DateTime @default(now())
+  
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model OcrJob {
+  id             String   @id @default(cuid())
+  userId         String
+  storageKey     String   @unique
+  storageDeleted Boolean  @default(false)
+  mimeType       String
+  sizeBytes      Int
+  checksumSha256 String
+  status         String   @default("PENDING")
+  attempts       Int      @default(0)
+  availableAt    DateTime @default(now())
+  lockedAt       DateTime?
+  resultText     String?
+  confidence     Float?
+  errorMessage   String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([status, availableAt, createdAt])
+}
+
+model CalculationHistory {
+  id          String   @id @default(uuid())
+  userId      String
+  clientId    String?
+  toolId      String
+  toolVersion String
+  inputData   Json
+  outputData  Json
+  sources     Json?
+  createdAt   DateTime @default(now())
+  
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, clientId])
+  @@index([userId, createdAt])
+}
+
+model Project {
+  id                   String        @id @default(cuid())
+  code                 String        @unique
+  name                 String
+  description          String?
+  type                 String
+  status               ProjectStatus @default(PLANNING)
+  startDate            DateTime?
+  expectedEndDate      DateTime?
+  organizationName     String?
+  employerName         String?
+  contractorName       String?
+  createdById          String
+  projectManagerUserId String?
+  employerUserId       String?
+  supervisorUserId     String?
+  contractorUserId     String?
+  technicalLeadUserId  String?
+  province             String?
+  county               String?
+  address              String?
+  latitude             Float?
+  longitude            Float?
+  archivedAt           DateTime?
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+  
+  createdBy            User          @relation("ProjectCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  projectManager       User?         @relation("ProjectManager", fields: [projectManagerUserId], references: [id], onDelete: SetNull)
+  employer             User?         @relation("ProjectEmployer", fields: [employerUserId], references: [id], onDelete: SetNull)
+  supervisor           User?         @relation("ProjectSupervisor", fields: [supervisorUserId], references: [id], onDelete: SetNull)
+  contractor           User?         @relation("ProjectContractor", fields: [contractorUserId], references: [id], onDelete: SetNull)
+  technicalLead        User?         @relation("ProjectTechnicalLead", fields: [technicalLeadUserId], references: [id], onDelete: SetNull)
+  
+  members              ProjectMember[]
+  roles                ProjectRole[]
+  workspace            ProjectWorkspace?
+  conversation         Conversation?
+
+  @@index([createdById, status, createdAt])
+  @@index([projectManagerUserId, status])
+  @@index([status, updatedAt])
+  @@index([province, county])
+}
+
+model ProjectMember {
+  id          String              @id @default(cuid())
+  projectId   String
+  userId      String
+  roleId      String
+  status      ProjectMemberStatus @default(ACTIVE)
+  joinedAt    DateTime            @default(now())
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  
+  project     Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user        User                @relation(fields: [userId], references: [id], onDelete: Restrict)
+  projectRole ProjectRole         @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@unique([projectId, userId])
+  @@index([userId, status])
+  @@index([projectId, status])
+  @@index([roleId])
+}
+
+model ProjectRole {
+  id          String                  @id @default(cuid())
+  projectId   String
+  key         String
+  name        String
+  isSystem    Boolean                 @default(false)
+  createdAt   DateTime                @default(now())
+  updatedAt   DateTime                @updatedAt
+  
+  project     Project                 @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  members     ProjectMember[]
+  permissions ProjectRolePermission[]
+
+  @@unique([projectId, key])
+  @@index([projectId, isSystem])
+}
+
+model ProjectRolePermission {
+  id            String      @id @default(cuid())
+  projectRoleId String
+  permission    String
+  createdAt     DateTime    @default(now())
+  
+  projectRole   ProjectRole @relation(fields: [projectRoleId], references: [id], onDelete: Cascade)
+
+  @@unique([projectRoleId, permission])
+  @@index([permission])
+}
+
+model ProjectWorkspace {
+  id        String   @id @default(cuid())
+  projectId String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model Conversation {
+  id        String                @id @default(cuid())
+  projectId String                @unique
+  title     String
+  createdAt DateTime              @default(now())
+  updatedAt DateTime              @updatedAt
+  
+  project   Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  members   ConversationMember[]
+  messages  ConversationMessage[]
+}
+
+model ConversationMember {
+  id             String                   @id @default(cuid())
+  conversationId String
+  userId         String
+  status         ConversationMemberStatus @default(ACTIVE)
+  joinedAt       DateTime                 @default(now())
+  leftAt         DateTime?
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
+  
+  conversation   Conversation             @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user           User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId])
+  @@index([userId, status])
+  @@index([conversationId, status])
+}
+
+model ConversationMessage {
+  id             String       @id @default(cuid())
+  conversationId String
+  senderId       String
+  content        String       @db.Text
+  editedAt       DateTime?
+  deletedAt      DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  
+  // اصلاح اصلی اینجا انجام شده است (تک خطی شدن relation ها)
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender         User         @relation("ConversationMessageSender", fields: [senderId], references: [id], onDelete: Restrict)
+
+  @@index([conversationId, createdAt, id])
+  @@index([senderId, createdAt])
+}
+
+enum MarketStoreStatus {
+  PENDING
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  SUSPENDED
+  RESTRICTED
+  CLOSED
+}
+
+enum MarketFinancialStatus {
+  ACTIVE
+  COMMISSION_PENDING
+  FINANCIAL_REVIEW
+  RESTRICTED
+  SUSPENDED
+  CLOSED
+}
+
+enum MarketPriceUpdateMode {
+  SELLER_REQUEST
+  PRICE_LOCKED
+  SUPPORT_MANAGED
+}
+
+enum MarketListingStatus {
+  DRAFT
+  PENDING_REVIEW
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum MarketAvailability {
+  IN_STOCK
+  OUT_OF_STOCK
+  ON_REQUEST
+}
+
+enum MarketMemberRole {
+  OWNER
+  MANAGER
+}
+
+model MarketCategory {
+  id        String           @id @default(cuid())
+  name      String
+  parentId  String?
+  isActive  Boolean          @default(true)
+  sortOrder Int              @default(0)
+  parent    MarketCategory?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children  MarketCategory[] @relation("CategoryTree")
+  products  MarketProduct[]
+
+  @@index([parentId])
+}
+
+model MarketManufacturer {
+  id       String          @id @default(cuid())
+  name     String          @unique
+  products MarketProduct[]
+}
+
+model MarketProduct {
+  id             String             @id @default(cuid())
+  code           String             @unique
+  name           String
+  description    String?
+  categoryId     String
+  brand          String?
+  manufacturerId String?
+  specs          Json?
+  images         String[]
+  documents      Json?
+  isActive       Boolean            @default(true)
+  viewCount      Int                @default(0)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  category       MarketCategory     @relation(fields: [categoryId], references: [id])
+  manufacturer   MarketManufacturer? @relation(fields: [manufacturerId], references: [id])
+  listings       MarketListing[]
+
+  @@index([categoryId])
+  @@index([name])
+}
+
+model MarketStore {
+  id               String                 @id @default(cuid())
+  code             String                 @unique
+  name             String
+  ownerUserId      String
+  address          String?
+  province         String?
+  city             String?
+  phone            String?
+  logoUrl          String?
+  status           MarketStoreStatus      @default(PENDING)
+  financialStatus  MarketFinancialStatus  @default(ACTIVE)
+  priceUpdateMode  MarketPriceUpdateMode  @default(SELLER_REQUEST)
+  commissionRate   Decimal?               @db.Decimal(5, 2)
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
+  owner            User                   @relation("MarketStoreOwner", fields: [ownerUserId], references: [id])
+  members          MarketStoreMember[]
+  listings         MarketListing[]
+
+  @@index([status])
+  @@index([province])
+}
+
+model MarketStoreMember {
+  id     String           @id @default(cuid())
+  storeId String
+  userId String
+  role   MarketMemberRole @default(MANAGER)
+  store  MarketStore      @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  user   User             @relation("MarketStoreMemberUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, userId])
+}
+
+model MarketListing {
+  id                String              @id @default(cuid())
+  productId         String
+  storeId           String
+  price             Decimal?            @db.Decimal(18, 0)
+  currency          String              @default("IRR")
+  inventoryQuantity Int                 @default(0)
+  minOrderQuantity  Int                 @default(1)
+  availability      MarketAvailability  @default(ON_REQUEST)
+  priceVerified     Boolean             @default(false)
+  lastPriceUpdate   DateTime?
+  status            MarketListingStatus @default(DRAFT)
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  product           MarketProduct       @relation(fields: [productId], references: [id])
+  store             MarketStore         @relation(fields: [storeId], references: [id])
+  priceHistory      MarketPriceHistory[]
+
+  @@unique([productId, storeId])
+  @@index([storeId])
+  @@index([status])
+}
+
+model MarketPriceHistory {
+  id        String        @id @default(cuid())
+  listingId String
+  oldPrice  Decimal?      @db.Decimal(18, 0)
+  newPrice  Decimal?      @db.Decimal(18, 0)
+  source    String
+  actorId   String?
+  reason    String?
+  createdAt DateTime      @default(now())
+  listing   MarketListing @relation(fields: [listingId], references: [id])
+
+  @@index([listingId, createdAt])
+}
+
+model MarketAuditLog {
+  id            String   @id @default(cuid())
+  actorId       String?
+  actorRole     String?
+  action        String
+  entity        String
+  entityId      String
+  previousValue Json?
+  newValue      Json?
+  reason        String?
+  createdAt     DateTime @default(now())
+
+  @@index([entity, entityId])
+  @@index([createdAt])
+}
