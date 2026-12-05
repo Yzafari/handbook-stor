@@ -3,10 +3,12 @@ import { expireDueSubscriptions, sendExpiryReminders } from './subscription.serv
 import { expirePendingPayments, reconcilePayments } from './payment.service.js';
 import { env } from '../config/env.js';
 import logger from '../utils/logger.util.js';
+import { ingestStoreFilesDirectory } from '../modules/market/market.excel.ingest.js';
 
 let isSubscriptionJobRunning = false;
 let isPaymentJobRunning = false;
 let isReconcileJobRunning = false;
+let isMarketIngestRunning = false;
 
 export function startCronJobs() {
   // در محیط تست، کرون‌جاب‌ها اجرا نشوند
@@ -55,6 +57,19 @@ export function startCronJobs() {
       logger.error('Error in payment reconciliation cron:', error);
     } finally {
       isReconcileJobRunning = false;
+    }
+  });
+
+  // market store files every 5 minutes
+  cron.schedule('*/5 * * * *', async () => {
+    if (isMarketIngestRunning) return;
+    isMarketIngestRunning = true;
+    try {
+      await ingestStoreFilesDirectory();
+    } catch (error) {
+      logger.error('Market store files ingest failed', { error: error.message });
+    } finally {
+      isMarketIngestRunning = false;
     }
   });
 }
