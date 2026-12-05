@@ -497,6 +497,8 @@ enum MarketListingStatus {
   ACTIVE
   INACTIVE
   SUSPENDED
+  UNAVAILABLE
+  HIDDEN
 }
 
 enum MarketAvailability {
@@ -542,6 +544,8 @@ model MarketProduct {
   documents      Json?
   isActive       Boolean            @default(true)
   viewCount      Int                @default(0)
+  ownerStoreId   String?
+  hasAvailable   Boolean            @default(false)
   createdAt      DateTime           @default(now())
   updatedAt      DateTime           @updatedAt
   category       MarketCategory     @relation(fields: [categoryId], references: [id])
@@ -550,6 +554,7 @@ model MarketProduct {
 
   @@index([categoryId])
   @@index([name])
+  @@index([hasAvailable])
 }
 
 model MarketStore {
@@ -579,6 +584,7 @@ model MarketStore {
   owner            User                   @relation("MarketStoreOwner", fields: [ownerUserId], references: [id])
   members          MarketStoreMember[]
   listings         MarketListing[]
+  file             MarketStoreFile?
 
   @@index([status])
   @@index([province])
@@ -646,4 +652,61 @@ model MarketAuditLog {
 
   @@index([entity, entityId])
   @@index([createdAt])
+}
+
+enum MarketImportStatus {
+  RUNNING
+  SUCCEEDED
+  PARTIAL
+  FAILED
+  SKIPPED
+}
+
+model MarketImportJob {
+  id          String              @id @default(cuid())
+  source      String
+  fileName    String
+  fileHash    String
+  fileSize    Int
+  status      MarketImportStatus  @default(RUNNING)
+  dryRun      Boolean             @default(false)
+  scopeStoreId String?
+  startedById String?
+  startedAt   DateTime            @default(now())
+  finishedAt  DateTime?
+  summary     Json?
+  errorCount  Int                 @default(0)
+  errors      MarketImportError[]
+
+  @@index([startedAt])
+  @@index([fileHash])
+  @@index([scopeStoreId])
+}
+
+model MarketImportError {
+  id        String          @id @default(cuid())
+  jobId     String
+  sheet     String?
+  row       Int?
+  column    String?
+  code      String
+  message   String
+  createdAt DateTime        @default(now())
+  job       MarketImportJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId])
+}
+
+model MarketStoreFile {
+  id           String      @id @default(cuid())
+  storeId      String      @unique
+  fileName     String
+  fileHash     String
+  source       String
+  content      Bytes?
+  reportContent Bytes?
+  reportJobId  String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  store        MarketStore @relation(fields: [storeId], references: [id], onDelete: Cascade)
 }
