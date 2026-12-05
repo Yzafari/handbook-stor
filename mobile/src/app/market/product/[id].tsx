@@ -18,6 +18,8 @@ import { MARKET_TEXTS } from '../../../features/market/texts';
 import {
   getMarketProduct,
   getMarketProductListings,
+  formatMarketDate,
+  formatMarketPrice,
   type MarketListing,
   type MarketProductDetail,
 } from '../../../core/network/market';
@@ -306,6 +308,98 @@ export default function MarketProductDetailScreen() {
                 ))}
               </View>
             )}
+
+          <View style={styles.detailSection}>
+            <Text style={[styles.sectionTitle, { color: ui.text, textAlign }]}>
+              {MARKET_TEXTS.sellersTitle}
+            </Text>
+            {listings.map((listing, index) => {
+              const phone = listing.store.phone;
+              const availabilityLabel =
+                listing.availability === 'IN_STOCK'
+                  ? MARKET_TEXTS.inStock
+                  : listing.availability === 'OUT_OF_STOCK'
+                    ? MARKET_TEXTS.outOfStock
+                    : MARKET_TEXTS.onRequest;
+              const canCall = typeof phone === 'string' && phone.trim().length > 0;
+
+              return (
+                <View
+                  key={listing.id}
+                  style={[
+                    styles.sellerCard,
+                    { backgroundColor: ui.surface, borderColor: ui.border },
+                  ]}
+                >
+                  <View style={[styles.sellerHeader, { flexDirection: rowDirection }]}>
+                    <View style={styles.sellerStoreInfo}>
+                      <Text style={[styles.sellerName, { color: ui.text, textAlign }]}>
+                        {listing.store.name}
+                      </Text>
+                      <Text style={[styles.sellerMeta, { color: ui.muted, textAlign }]}>
+                        {MARKET_TEXTS.storeCode}: {listing.store.code}
+                      </Text>
+                    </View>
+                    {index === 0 && listing.price.verified && (
+                      <View style={[styles.cheapestBadge, { backgroundColor: ui.accentSoft }]}>
+                        <Text style={[styles.cheapestText, { color: ui.accent }]}>
+                          {MARKET_TEXTS.cheapestBadge}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+
+                  {!!(listing.store.province || listing.store.city) && (
+                    <Text style={[styles.sellerMeta, { color: ui.muted, textAlign }]}>
+                      {[listing.store.province, listing.store.city].filter(Boolean).join('، ')}
+                    </Text>
+                  )}
+                  {!!listing.store.address && (
+                    <Text style={[styles.sellerMeta, { color: ui.muted, textAlign }]}>
+                      {listing.store.address}
+                    </Text>
+                  )}
+
+                  <Text
+                    style={[
+                      styles.sellerPrice,
+                      { color: listing.price.verified ? ui.accent : ui.muted, textAlign },
+                    ]}
+                  >
+                    {formatMarketPrice(listing.price)}
+                  </Text>
+
+                  <View style={[styles.sellerDetails, { flexDirection: rowDirection }]}>
+                    <Text style={[styles.sellerMeta, { color: ui.muted, textAlign }]}>
+                      {MARKET_TEXTS.minOrder}: {listing.minOrderQuantity}
+                    </Text>
+                    <View style={[styles.availabilityBadge, { backgroundColor: ui.accentSoft }]}>
+                      <Text style={[styles.availabilityText, { color: ui.accent }]}>
+                        {availabilityLabel}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {!!listing.lastPriceUpdate && (
+                    <Text style={[styles.sellerMeta, { color: ui.muted, textAlign }]}>
+                      {MARKET_TEXTS.lastUpdate}: {formatMarketDate(listing.lastPriceUpdate)}
+                    </Text>
+                  )}
+
+                  {canCall && (
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => void Linking.openURL(`tel:${phone}`)}
+                      style={[styles.callButton, { backgroundColor: ui.accent }]}
+                    >
+                      <Text style={styles.callButtonText}>{MARKET_TEXTS.callStore}</Text>
+                    </Pressable>
+                  )}
+                </View>
+              );
+            })}
+          </View>
+
           <View accessible={false} style={styles.hiddenData}>
             <Text>{product?.id}</Text>
             <Text>{String(listings.length)}</Text>
@@ -439,6 +533,72 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 12,
     fontWeight: '700',
+  },
+  sellerCard: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 10,
+  },
+  sellerHeader: {
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 6,
+  },
+  sellerStoreInfo: {
+    flex: 1,
+  },
+  sellerName: {
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  sellerMeta: {
+    fontSize: 10,
+    lineHeight: 17,
+    marginTop: 4,
+  },
+  sellerPrice: {
+    fontSize: 15,
+    fontWeight: '800',
+    marginTop: 9,
+  },
+  sellerDetails: {
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginTop: 6,
+  },
+  availabilityBadge: {
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  availabilityText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  cheapestBadge: {
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+  },
+  cheapestText: {
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  callButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 40,
+    borderRadius: 9,
+    marginTop: 10,
+    paddingHorizontal: 12,
+  },
+  callButtonText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '800',
   },
   hiddenData: {
     display: 'none',
