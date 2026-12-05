@@ -1,0 +1,38 @@
+# Build context for backend/Dockerfile and backend/Dockerfile.worker.
+# Keep the context to source + lockfile so `npm ci` is reproducible and fast.
+node_modules
+npm-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# Secrets and local env files. The documented template stays in the context.
+.env
+.env.*
+!.env.example
+
+# Build and test output that the image never needs.
+dist
+build
+coverage
+*.log
+tests
+jest.config.js
+fix-bcrypt.cjs
+fix-imports.cjs
+
+# Runtime data that belongs in volumes, never in the image.
+uploads
+logs
+tmp
+
+# VCS, editors, OS junk.
+.git
+.gitignore
+.github
+.vscode
+.idea
+.DS_Store
+
+# Documentation is not part of the runtime image.
+*.md
+!README.md

@@ -1,0 +1,14 @@
+[Unit]
+Description=Handbook Daily Database & Uploads Backup
+Documentation=scripts/backup.sh
+SetEnvironmentVariable=PGPASSWORD ${PGPASSWORD}
+PathStart=/workspace/chats/282c036c409c7ef25ee54e75/scripts
+# Run as the appropriate system user
+# User=handbook
+
+[Service]
+Type=oneshot
+ExecStart=/workspace/chats/282c036c409c7ef25ee54e75/scripts/backup.sh
+StandardOutput=append:/var/log/handbook-backup.log
+StandardError=append:/var/log/handbook-backup.log
+TimeoutStartSec=300

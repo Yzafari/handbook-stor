@@ -1,0 +1,231 @@
+# Development / single-host staging only.
+# Every service lives on the private `handbook_datacenter_net` bridge network and
+# is addressed by service name from other containers - never 127.0.0.1, which
+# inside a container points at the container itself. Ports published on
+# 127.0.0.1 are host-side control access only.
+#
+# TLS material is generated once per host by deploy/generate-certs.sh and mounted
+# read-only; no certificate or password is committed to the repository.
+services:
+  opensearch:
+    image: opensearchproject/opensearch:2.19.1
+    environment:
+      discovery.type: single-node
+      # The security plugin is mandatory here: it provides TLS on 9200 and
+      # authentication for every request (the old DISABLE_SECURITY_PLUGIN=true
+      # exposed full document text to anyone on the network).
+      plugins.security.disabled: "false"
+      plugins.security.allow_default_init_securityindex: "true"
+      # Certificates come from the mounted PKI, so the bundled demo installer
+      # (which would generate its own CA and rewrite opensearch.yml) is off. It is
+      # also the only consumer of OPENSEARCH_INITIAL_ADMIN_PASSWORD, which is why
+      # that variable is intentionally absent below.
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      plugins.security.ssl.http.enabled: "true"
+      plugins.security.ssl.http.pemcert_filepath: /usr/share/opensearch/config/certs/node.pem
+      plugins.security.ssl.http.pemkey_filepath: /usr/share/opensearch/config/certs/node-key.pem
+      plugins.security.ssl.http.pemtrustedcas_filepath: /usr/share/opensearch/config/certs/root-ca.pem
+      plugins.security.ssl.transport.enforce_hostname_verification: "false"
+      plugins.security.ssl.transport.pemcert_filepath: /usr/share/opensearch/config/certs/node.pem
+      plugins.security.ssl.transport.pemkey_filepath: /usr/share/opensearch/config/certs/node-key.pem
+      plugins.security.ssl.transport.pemtrustedcas_filepath: /usr/share/opensearch/config/certs/root-ca.pem
+      plugins.security.authcz.admin_dn: '["CN=admin"]'
+      plugins.security.nodes_dn: '["CN=opensearch"]'
+      # The admin password has exactly one source: the mounted
+      # certs/internal_users.yml (bcrypt hash of OPENSEARCH_ADMIN_PASS written by
+      # deploy/generate-certs.sh) and the security index it initializes. No
+      # password is set here or in the image.
+      #
+      # The two variables below are not OpenSearch settings: the container
+      # healthcheck reads them to authenticate, so they must match that hash.
+      OPENSEARCH_USERNAME: ${OPENSEARCH_USERNAME:-admin}
+      OPENSEARCH_PASSWORD: ${OPENSEARCH_ADMIN_PASS:?Set OPENSEARCH_ADMIN_PASS (see deploy/generate-certs.sh)}
+      OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m"
+    ports:
+      - "127.0.0.1:9200:9200"
+    volumes:
+      - handbook_search_data:/usr/share/opensearch/data
+      - ./certs:/usr/share/opensearch/config/certs:ro
+      # Single-file mount: the plugin still needs the image's other security files.
+      - ./certs/internal_users.yml:/usr/share/opensearch/config/opensearch-security/internal_users.yml:ro
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD-SHELL", "curl --cacert /usr/share/opensearch/config/certs/root-ca.pem -fsS -u \"$$OPENSEARCH_USERNAME:$$OPENSEARCH_PASSWORD\" https://localhost:9200/_cluster/health >/dev/null || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    networks:
+      - handbook_datacenter_net
+
+  redis:
+    image: redis:7.4-alpine
+    # TLS only: --port 0 closes the plaintext listener, so REDIS_URL must be
+    # rediss:// (backend/src/config/env.js enforces that in production).
+    command:
+      - redis-server
+      - --port
+      - "0"
+      - --tls-port
+      - "6379"
+      - --tls-cert-file
+      - /usr/local/etc/redis/certs/node.pem
+      - --tls-key-file
+      - /usr/local/etc/redis/certs/node-key.pem
+      - --tls-ca-cert-file
+      - /usr/local/etc/redis/certs/root-ca.pem
+      - --tls-auth-clients
+      - "no"
+      - --appendonly
+      - "yes"
+      - --requirepass
+      - "${REDIS_PASSWORD:?Set REDIS_PASSWORD}"
+      - --maxmemory
+      - "256mb"
+      - --maxmemory-policy
+      - allkeys-lru
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - handbook_redis_data:/data
+      - ./certs:/usr/local/etc/redis/certs:ro
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --tls --cacert /usr/local/etc/redis/certs/root-ca.pem ping | grep -q PONG"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    networks:
+      - handbook_datacenter_net
+
+  document-storage:
+    build:
+      context: ./datacenter
+    environment:
+      NODE_ENV: production
+      DATACENTER_PORT: 8081
+      DATACENTER_STORAGE_DIR: /var/lib/handbook-documents
+      DATACENTER_INTERNAL_TOKEN: ${DATACENTER_INTERNAL_TOKEN:?Set DATACENTER_INTERNAL_TOKEN in your shell or .env}
+      DATACENTER_SIGNING_SECRET: ${DATACENTER_SIGNING_SECRET:?Set DATACENTER_SIGNING_SECRET in your shell or .env}
+      DATACENTER_MAX_FILE_BYTES: ${DATACENTER_MAX_FILE_BYTES:-104857600}
+    ports:
+      - "127.0.0.1:8081:8081"
+    volumes:
+      - handbook_document_data:/var/lib/handbook-documents
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8081/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    networks:
+      - handbook_datacenter_net
+
+  document-index-worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.worker
+    env_file:
+      # Optional: the required values below are injected from the shell/.env.
+      # Compose `environment:` wins over env_file, so the internal service names
+      # below cannot be overridden by a host-oriented backend/.env.
+      - path: ./backend/.env
+        required: false
+    environment:
+      DATABASE_URL: ${WORKER_DATABASE_URL:?Set WORKER_DATABASE_URL for the worker container}
+      DATACENTER_URL: http://document-storage:8081
+      OPENSEARCH_URL: https://opensearch:9200
+      OPENSEARCH_USERNAME: ${OPENSEARCH_USERNAME:-admin}
+      OPENSEARCH_PASSWORD: ${OPENSEARCH_ADMIN_PASS:?Set OPENSEARCH_ADMIN_PASS (see deploy/generate-certs.sh)}
+      REDIS_URL: rediss://:${REDIS_PASSWORD:?Set REDIS_PASSWORD}@redis:6379
+      NODE_EXTRA_CA_CERTS: /usr/share/handbook-certs/root-ca.pem
+    command: ["node", "src/workers/document-index.worker.js"]
+    volumes:
+      - ./certs:/usr/share/handbook-certs:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      opensearch:
+        condition: service_healthy
+      document-storage:
+        condition: service_healthy
+    cpus: 1.0
+    mem_limit: 2g
+    pids_limit: 256
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    networks:
+      - handbook_datacenter_net
+
+  ocr-worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.worker
+    env_file:
+      # Optional: the required values below are injected from the shell/.env.
+      # Compose `environment:` wins over env_file, so the internal service names
+      # below cannot be overridden by a host-oriented backend/.env.
+      - path: ./backend/.env
+        required: false
+    environment:
+      DATABASE_URL: ${WORKER_DATABASE_URL:?Set WORKER_DATABASE_URL for the worker container}
+      DATACENTER_URL: http://document-storage:8081
+      OPENSEARCH_URL: https://opensearch:9200
+      OPENSEARCH_USERNAME: ${OPENSEARCH_USERNAME:-admin}
+      OPENSEARCH_PASSWORD: ${OPENSEARCH_ADMIN_PASS:?Set OPENSEARCH_ADMIN_PASS (see deploy/generate-certs.sh)}
+      REDIS_URL: rediss://:${REDIS_PASSWORD:?Set REDIS_PASSWORD}@redis:6379
+      NODE_EXTRA_CA_CERTS: /usr/share/handbook-certs/root-ca.pem
+    command: ["node", "src/workers/ocr.worker.js"]
+    volumes:
+      - ./certs:/usr/share/handbook-certs:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      document-storage:
+        condition: service_healthy
+    cpus: 2.0
+    mem_limit: 4g
+    pids_limit: 256
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    networks:
+      - handbook_datacenter_net
+
+volumes:
+  handbook_search_data:
+  handbook_document_data:
+  handbook_redis_data:
+
+networks:
+  # Named explicitly so docker-compose.yml can attach the backend to it as an
+  # external network; both files must agree on this name.
+  handbook_datacenter_net:
+    name: handbook_datacenter_net
+    driver: bridge

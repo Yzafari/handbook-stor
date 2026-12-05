@@ -1,0 +1,27 @@
+# Build context for datacenter/Dockerfile.
+node_modules
+npm-debug.log*
+
+# Secrets and local env files.
+.env
+.env.*
+!.env.example
+
+# Test and log output.
+coverage
+*.log
+
+# Stored documents belong in the mounted volume, never in the image.
+storage
+data
+
+# VCS, editors, OS junk.
+.git
+.gitignore
+.github
+.vscode
+.idea
+.DS_Store
+
+*.md
+!README.md

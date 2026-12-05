@@ -1,0 +1,447 @@
+@import "tailwindcss/base";
+@import "tailwindcss/components";
+@import "tailwindcss/utilities";
+@import "vazirmatn/Vazirmatn-font-face.css";
+
+:root {
+  font-family: "Vazirmatn", Tahoma, Arial, sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  color-scheme: light;
+  font-optical-sizing: auto;
+  font-weight: 400;
+}
+
+html {
+  min-width: 320px;
+  min-height: 100%;
+  scroll-behavior: smooth;
+  direction: rtl;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  background: #f8fafc;
+  color: #0f172a;
+  font-family: "Vazirmatn", Tahoma, Arial, sans-serif;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+.dark body {
+  background: #0f172a;
+  color: #f1f5f9;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+button,
+a,
+input,
+textarea,
+select {
+  -webkit-tap-highlight-color: transparent;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid #8b5cf6;
+  outline-offset: 3px;
+}
+
+::selection {
+  color: #fff;
+  background: #7c3aed;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ------------------------------------------------------------------------- *
+ * Component classes
+ *
+ * The marketing pages (Home/Pricing), the checkout flow and the payment result
+ * screen are written with plain BEM class names. Every class that appears in a
+ * className across src/ is defined here; nothing is left unstyled. Keep the two
+ * in sync: if you remove a class from a page, remove it from this block too.
+ * ------------------------------------------------------------------------- */
+@layer components {
+  /* Layout helpers used next to Tailwind's `container`. */
+  .container--narrow {
+    @apply max-w-3xl;
+  }
+
+  .section {
+    @apply py-16 md:py-24;
+  }
+
+  .section--alt {
+    @apply bg-slate-50 dark:bg-slate-950/60;
+  }
+
+  .section__title {
+    @apply text-center text-3xl font-black tracking-tight text-slate-900 md:text-4xl dark:text-white;
+  }
+
+  .section__subtitle {
+    @apply mx-auto mt-3 max-w-2xl text-center text-base text-slate-500 dark:text-slate-400;
+  }
+
+  /* Hero ------------------------------------------------------------------ */
+  .hero {
+    @apply relative overflow-hidden bg-gradient-to-br from-brand-700 via-brand-600 to-accent-700 text-white;
+  }
+
+  .hero__bg {
+    @apply pointer-events-none absolute inset-0 opacity-35;
+    background-image:
+      radial-gradient(circle at 20% 20%, rgba(255, 255, 255, 0.25), transparent 45%),
+      radial-gradient(circle at 80% 10%, rgba(255, 255, 255, 0.18), transparent 40%);
+  }
+
+  .hero__content {
+    @apply relative mx-auto max-w-7xl px-4 py-24 text-center md:py-32;
+  }
+
+  .hero__title {
+    @apply text-4xl font-black leading-tight tracking-tight md:text-6xl;
+  }
+
+  .hero__gradient {
+    @apply bg-gradient-to-l from-accent-200 via-white to-brand-200 bg-clip-text text-transparent;
+  }
+
+  .hero__subtitle {
+    @apply mx-auto mt-5 max-w-2xl text-base text-brand-100 md:text-lg;
+  }
+
+  .hero__actions {
+    @apply mt-8 flex flex-wrap items-center justify-center gap-3;
+  }
+
+  /* The outline button is tuned for light surfaces; on the gradient hero it
+     needs the inverted treatment to stay readable. */
+  .hero .btn--outline {
+    @apply border-white/60 text-white hover:bg-white/10 hover:text-white dark:border-white/60 dark:text-white dark:hover:text-white;
+  }
+
+  /* Feature cards --------------------------------------------------------- */
+  .feature-grid {
+    @apply mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3;
+  }
+
+  .feature-card {
+    @apply rounded-2xl border border-slate-200 bg-white p-6 text-start shadow-soft transition duration-200 ease-smooth hover:-translate-y-1 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900;
+  }
+
+  .feature-card__icon {
+    @apply mb-4 inline-flex size-12 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-900/40 dark:text-brand-300;
+  }
+
+  .feature-card__icon svg {
+    @apply size-6;
+  }
+
+  .feature-card__title,
+  .step__title {
+    @apply text-lg font-bold text-slate-900 dark:text-white;
+  }
+
+  /* Shared body copy of cards, steps, plan descriptions and the checkout summary. */
+  .feature-card__desc,
+  .step__desc,
+  .plan-card__desc,
+  .checkout-summary__desc {
+    @apply mt-2 text-sm leading-6 text-slate-500 dark:text-slate-400;
+  }
+
+  /* Steps ----------------------------------------------------------------- */
+  .steps {
+    @apply mt-12 grid gap-6 md:grid-cols-3;
+  }
+
+  .step {
+    @apply rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-soft dark:border-slate-800 dark:bg-slate-900;
+  }
+
+  .step__num {
+    @apply mx-auto mb-4 flex size-12 items-center justify-center rounded-full bg-brand-600 text-xl font-black text-white;
+  }
+
+  /* Plan cards ------------------------------------------------------------ */
+  .plan-grid {
+    @apply mt-10 grid items-stretch gap-6 md:grid-cols-3;
+  }
+
+  .plan-card {
+    @apply relative flex h-full flex-col rounded-3xl border border-slate-200 bg-white p-6 text-start shadow-soft transition duration-200 ease-smooth dark:border-slate-800 dark:bg-slate-900;
+  }
+
+  .plan-card--popular {
+    @apply border-brand-500 shadow-xl ring-2 ring-brand-500/30;
+  }
+
+  .plan-card__badge {
+    @apply absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-brand-600 px-3 py-1 text-xs font-bold text-white shadow-sm;
+  }
+
+  .plan-card__name {
+    @apply text-xl font-black text-slate-900 dark:text-white;
+  }
+
+  .plan-card__price {
+    @apply mt-4 flex items-baseline justify-start gap-1;
+  }
+
+  .plan-card__amount {
+    @apply text-3xl font-black text-brand-700 dark:text-brand-300;
+  }
+
+  .plan-card__duration {
+    @apply text-sm text-slate-500 dark:text-slate-400;
+  }
+
+  .plan-card__features {
+    @apply mt-5 flex-1 space-y-2 text-sm text-slate-600 dark:text-slate-300;
+  }
+
+  .plan-card__features > li {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+
+  .plan-card__features svg {
+    @apply mt-0.5 shrink-0 text-emerald-600;
+  }
+
+  /* Buttons --------------------------------------------------------------- */
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition duration-200 ease-smooth disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .btn--primary {
+    @apply bg-brand-600 text-white shadow-sm hover:bg-brand-700 active:bg-brand-800;
+  }
+
+  .btn--outline {
+    @apply border border-slate-300 bg-transparent text-slate-700 hover:border-brand-500 hover:text-brand-700 dark:border-slate-700 dark:text-slate-200 dark:hover:border-brand-400 dark:hover:text-brand-300;
+  }
+
+  .btn--lg {
+    @apply px-6 py-3 text-base;
+  }
+
+  .btn--block {
+    @apply w-full;
+  }
+
+  /* Feedback -------------------------------------------------------------- */
+  .alert {
+    @apply rounded-xl border px-4 py-3 text-sm;
+  }
+
+  .alert--error {
+    @apply border-red-200 bg-red-50 text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300;
+  }
+
+  .empty-state {
+    @apply rounded-2xl border border-dashed border-slate-300 bg-white/60 px-6 py-12 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-400;
+  }
+
+  .page-loader {
+    @apply flex min-h-[60vh] items-center justify-center;
+  }
+
+  /* FAQ ------------------------------------------------------------------- */
+  .faq {
+    @apply mx-auto mt-10 max-w-3xl divide-y divide-slate-200 overflow-hidden rounded-2xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900;
+  }
+
+  .faq__q {
+    @apply flex w-full items-center justify-between gap-4 px-5 py-4 text-start text-sm font-bold text-slate-800 dark:text-slate-100;
+  }
+
+  .faq__q svg {
+    @apply transition duration-200 ease-smooth;
+  }
+
+  .faq__item--open .faq__q svg {
+    @apply rotate-180;
+  }
+
+  .faq__a {
+    display: none;
+  }
+
+  .faq__item--open .faq__a {
+    display: block;
+  }
+
+  .faq__a p {
+    @apply px-5 pb-4 text-sm leading-6 text-slate-500 dark:text-slate-400;
+  }
+
+  /* Comparison table ------------------------------------------------------ */
+  .table-wrap {
+    @apply mt-8 overflow-x-auto rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900;
+  }
+
+  .compare-table {
+    @apply w-full border-collapse text-sm;
+  }
+
+  .compare-table th {
+    @apply bg-slate-50 px-4 py-3 text-start text-xs font-bold text-slate-600 dark:bg-slate-800/60 dark:text-slate-300;
+  }
+
+  .compare-table td {
+    @apply border-t border-slate-100 px-4 py-3 text-start text-slate-700 dark:border-slate-800 dark:text-slate-200;
+  }
+
+  .compare-table__cell {
+    @apply text-center;
+  }
+
+  .compare-table__yes {
+    @apply text-base font-black text-emerald-600 dark:text-emerald-400;
+  }
+
+  .compare-table__no {
+    @apply text-slate-300 dark:text-slate-600;
+  }
+
+  /* Final call to action -------------------------------------------------- */
+  .cta-final {
+    @apply px-4;
+  }
+
+  .cta-final__inner {
+    @apply rounded-3xl bg-gradient-to-br from-brand-700 to-accent-700 px-6 py-14 text-center text-white;
+  }
+
+  .cta-final__inner h2 {
+    @apply text-2xl font-black md:text-3xl;
+  }
+
+  .cta-final__inner p {
+    @apply mt-3 text-sm text-brand-100 md:text-base;
+  }
+
+  .cta-final__inner .btn {
+    @apply mt-7 bg-white text-brand-700 hover:bg-brand-50;
+  }
+
+  /* Checkout -------------------------------------------------------------- */
+  .checkout-summary {
+    @apply mx-auto mt-8 max-w-2xl rounded-3xl border border-slate-200 bg-white p-6 shadow-soft dark:border-slate-800 dark:bg-slate-900;
+  }
+
+  .checkout-summary h2 {
+    @apply text-xl font-black text-slate-900 dark:text-white;
+  }
+
+  .checkout-summary__list {
+    @apply mt-5 divide-y divide-slate-100 dark:divide-slate-800;
+  }
+
+  .checkout-summary__list > div {
+    @apply flex flex-wrap items-center justify-between gap-2 py-3 text-sm;
+  }
+
+  .checkout-summary__list dt {
+    @apply font-semibold text-slate-700 dark:text-slate-200;
+  }
+
+  .checkout-summary__list dd {
+    @apply text-slate-900 dark:text-slate-100;
+  }
+
+  .checkout-summary__list input {
+    @apply w-40 rounded-lg border border-slate-300 bg-white px-3 py-2 text-start text-sm text-slate-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-white;
+  }
+
+  .checkout-summary .btn--block {
+    @apply mt-6;
+  }
+
+  .modal__actions {
+    @apply mt-6 flex flex-wrap justify-end gap-3;
+  }
+
+  /* Payment result -------------------------------------------------------- */
+  .payment-result {
+    @apply mx-auto max-w-xl text-center;
+  }
+
+  .payment-result__icon {
+    @apply mx-auto mb-4 flex size-16 items-center justify-center rounded-full bg-slate-100 text-2xl dark:bg-slate-800;
+  }
+
+  .payment-result__icon--success {
+    @apply bg-emerald-100 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-300;
+  }
+
+  .payment-result__icon--fail {
+    @apply bg-red-100 text-red-600 dark:bg-red-900/40 dark:text-red-300;
+  }
+
+  .payment-result__title {
+    @apply text-2xl font-black text-slate-900 dark:text-white;
+  }
+
+  .payment-result__msg {
+    @apply mt-3 text-sm leading-6 text-slate-600 dark:text-slate-300;
+  }
+
+  .payment-result__details {
+    @apply mx-auto mt-6 max-w-sm space-y-2 rounded-2xl border border-slate-200 bg-white p-4 text-sm dark:border-slate-800 dark:bg-slate-900;
+  }
+
+  .payment-result__details > div {
+    @apply flex items-center justify-between gap-3;
+  }
+
+  .payment-result__details dt {
+    @apply text-slate-500 dark:text-slate-400;
+  }
+
+  .payment-result__details dd {
+    @apply font-semibold text-slate-900 dark:text-slate-100;
+  }
+
+  .payment-result__actions {
+    @apply mt-8 flex flex-wrap justify-center gap-3;
+  }
+}

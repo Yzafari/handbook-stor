@@ -1,0 +1,27 @@
+# Build context for frontend/Dockerfile. nginx.conf must stay here: the image
+# copies it over the default server block.
+node_modules
+npm-debug.log*
+yarn-error.log*
+
+# Rebuilt inside the image by `npm run build`.
+dist
+coverage
+*.log
+
+# Secrets and local env files.
+.env
+.env.*
+!.env.example
+
+# VCS, editors, OS junk.
+.git
+.gitignore
+.github
+.vscode
+.idea
+.DS_Store
+
+# Documentation is not part of the runtime image.
+*.md
+!README.md
