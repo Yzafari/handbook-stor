@@ -9,6 +9,7 @@ import {
   LogOut,
   Menu,
   ShieldCheck,
+  Store,
   Users,
   X
 } from 'lucide-react';
@@ -43,6 +44,11 @@ const ADMIN_NAVIGATION = [
     to: '/admin/documents',
     label: 'دیتاسنتر و اسناد',
     icon: Database
+  },
+  {
+    to: '/admin/market',
+    label: 'فروشگاهها',
+    icon: Store
   }
 ];
 

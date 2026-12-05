@@ -22,6 +22,7 @@ import Payments from '../pages/admin/Payments.jsx';
 import AuditLogs from '../pages/admin/AuditLogs.jsx';
 import Documents from '../pages/admin/Documents.jsx';
 import MarketStores from '../pages/admin/MarketStores.jsx';
+import MarketStores from '../pages/admin/MarketStores.jsx';
 
 const ADMIN_ROLES = ['ADMIN', 'SUPER_ADMIN'];
 
@@ -53,6 +54,7 @@ export function AppRoutes() {
           <Route path="/admin/payments" element={<Payments />} />
           <Route path="/admin/audit-logs" element={<AuditLogs />} />
           <Route path="/admin/documents" element={<Documents />} />
+          <Route path="/admin/market" element={<MarketStores />} />
           <Route path="/admin/market" element={<MarketStores />} />
         </Route>
       </Route>
