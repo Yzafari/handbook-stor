@@ -120,4 +120,81 @@ export function formatMarketDate(iso: string | null): string {
   }
 }
 
-void api;
+export async function getMarketCategories(): Promise<MarketCategory[]> {
+  const response = await api.get('/market/categories');
+  return response.data?.data as MarketCategory[];
+}
+
+export async function listMarketProducts(
+  params: MarketListParams = {}
+): Promise<MarketPage<MarketProductCard>> {
+  const endpoint = params.q?.trim() ? '/market/search' : '/market/products';
+  const response = await api.get(endpoint, { params });
+  const meta = response.data?.meta;
+
+  return {
+    items: response.data?.data as MarketProductCard[],
+    page: meta?.page,
+    limit: meta?.limit,
+    total: meta?.total,
+    hasMore: meta?.hasMore,
+  };
+}
+
+export async function getFeaturedMarketProducts(
+  limit = 8
+): Promise<MarketProductCard[]> {
+  const response = await api.get('/market/products/featured', {
+    params: { limit },
+  });
+  return response.data?.data as MarketProductCard[];
+}
+
+export async function getMarketProduct(
+  id: string
+): Promise<MarketProductDetail> {
+  const response = await api.get(
+    `/market/products/${encodeURIComponent(id)}`
+  );
+  return response.data?.data as MarketProductDetail;
+}
+
+export async function getMarketProductListings(
+  id: string
+): Promise<MarketListing[]> {
+  const response = await api.get(
+    `/market/products/${encodeURIComponent(id)}/listings`
+  );
+  return response.data?.data as MarketListing[];
+}
+
+async function listPublicMarketItems(
+  endpoint: '/market/auctions' | '/market/jobs',
+  limit: number
+): Promise<{ items: unknown[]; available: boolean }> {
+  try {
+    const response = await api.get(endpoint, { params: { limit } });
+    return {
+      items: response.data?.data as unknown[],
+      available: true,
+    };
+  } catch (error: any) {
+    if (error?.response?.status === 404) {
+      return { items: [], available: false };
+    }
+
+    throw error;
+  }
+}
+
+export async function listPublicAuctions(
+  limit = 3
+): Promise<{ items: unknown[]; available: boolean }> {
+  return listPublicMarketItems('/market/auctions', limit);
+}
+
+export async function listPublicJobs(
+  limit = 3
+): Promise<{ items: unknown[]; available: boolean }> {
+  return listPublicMarketItems('/market/jobs', limit);
+}
