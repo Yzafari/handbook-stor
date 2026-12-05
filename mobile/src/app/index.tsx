@@ -5,7 +5,7 @@ import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Bell, BookOpen, Calculator, Camera, ChevronLeft, ChevronRight, ClipboardList, CreditCard,
-  MessageCircle, Receipt, Search, ShieldCheck, Users, Zap,
+  MessageCircle, Receipt, Search, ShieldCheck, Store, Users, Zap,
   type LucideIcon,
 } from 'lucide-react-native';
 import { getHomeModules, type AppModule } from '../core/modules/registry';
@@ -14,6 +14,9 @@ import { useDesignTokens } from '../core/theme/useDesignTokens';
 import { getJobRoleAvatar } from '../core/localization/labels';
 import { useAuth } from '../core/auth/AuthContext';
 import { getUi, NAVY, photos, type Ui } from '../core/theme/gridhandUi';
+import { MARKET_TEXTS } from '../features/market/texts';
+import { MarketFeaturedCarousel } from '../features/market/MarketFeaturedCarousel';
+import { HomeOpportunitiesSection } from '../features/home/components/HomeOpportunitiesSection';
 
 const modules = getHomeModules();
 
@@ -137,6 +140,27 @@ export default function HomeScreen() {
             </View>
           </Pressable>
 
+          <View style={s.card}>
+            <View style={s.cardHead}>
+              <View style={s.iconBox}><Store size={20} color={ui.accent} /></View>
+              <View style={{ flex: 1 }}>
+                <Text style={s.cardTitle}>{MARKET_TEXTS.title}</Text>
+                <Text style={s.cardSub}>{MARKET_TEXTS.intro}</Text>
+              </View>
+            </View>
+            <MarketFeaturedCarousel />
+            <Pressable
+              style={{ alignItems: 'center', justifyContent: 'center', minHeight: 44, borderRadius: 12, backgroundColor: ui.accent, marginTop: 12 }}
+              onPress={() => router.push('/market' as Href)}
+              accessibilityRole="button"
+            >
+              <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '800' }}>
+                {MARKET_TEXTS.enterMarket}
+              </Text>
+            </Pressable>
+          </View>
+
+          <HomeOpportunitiesSection />
 
           <Text style={s.footer}>{t('devVersion')} · {t('appName')}</Text>
         </View>
