@@ -49,7 +49,7 @@ const ADMIN_SELECT = {
   },
 };
 
-async function notifyAdmins(title, body) {
+export async function notifyAdmins(title, body) {
   try {
     const admins = await prisma.user.findMany({
       where: {
