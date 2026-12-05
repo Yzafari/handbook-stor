@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
-import { Search } from 'lucide-react-native';
+import { Search, Store } from 'lucide-react-native';
 import { AppScreen } from '../../features/common/AppScreen';
 import { ProductCard } from '../../features/market/ProductCard';
 import { MARKET_TEXTS } from '../../features/market/texts';
@@ -196,6 +196,17 @@ export default function MarketScreen() {
         />
       </View>
 
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => router.push('/market/seller' as Href)}
+        style={[styles.sellerButton, { flexDirection: rowDirection, backgroundColor: ui.surface, borderColor: ui.border }]}
+      >
+        <Store size={18} color={ui.accent} />
+        <Text style={[styles.sellerButtonText, { color: ui.accent, textAlign }]}>
+          فروشنده شوید / فروشگاه من
+        </Text>
+      </Pressable>
+
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
         <Pressable
           onPress={() => setCategoryId(null)}
@@ -327,6 +338,20 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 44,
     fontSize: 12,
+  },
+  sellerButton: {
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 9,
+    borderWidth: 1,
+    borderRadius: 13,
+    paddingHorizontal: 12,
+    marginBottom: 10,
+  },
+  sellerButtonText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   chipRow: {
     flexDirection: 'row',
