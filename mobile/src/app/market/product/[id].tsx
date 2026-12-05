@@ -1,6 +1,17 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Image,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
+import { Camera, Package, X } from 'lucide-react-native';
 import { AppScreen } from '../../../features/common/AppScreen';
 import { MARKET_TEXTS } from '../../../features/market/texts';
 import {
@@ -24,6 +35,10 @@ export default function MarketProductDetailScreen() {
   const [listings, setListings] = useState<MarketListing[]>([]);
   const [status, setStatus] = useState<LoadStatus>('loading');
   const [retryKey, setRetryKey] = useState(0);
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const { width: screenWidth } = useWindowDimensions();
+  const galleryWidth = Math.max(0, screenWidth - 32);
 
   const loadProduct = useCallback(async () => {
     if (!productId) {
@@ -106,7 +121,97 @@ export default function MarketProductDetailScreen() {
         </View>
       ) : (
         <>
-          <View style={[styles.section, { flexDirection: rowDirection }]} />
+          <View style={styles.gallery}>
+            {product?.images.length ? (
+              <>
+                <FlatList
+                  data={product.images}
+                  horizontal
+                  pagingEnabled
+                  showsHorizontalScrollIndicator={false}
+                  keyExtractor={(image, index) => `${image}-${index}`}
+                  getItemLayout={(_, index) => ({
+                    length: galleryWidth,
+                    offset: galleryWidth * index,
+                    index,
+                  })}
+                  onMomentumScrollEnd={(event) => {
+                    const nextIndex = Math.round(
+                      event.nativeEvent.contentOffset.x / galleryWidth,
+                    );
+                    setActiveImageIndex(
+                      Math.min(Math.max(nextIndex, 0), product.images.length - 1),
+                    );
+                  }}
+                  renderItem={({ item: image }) => (
+                    <Pressable onPress={() => setSelectedImage(image)}>
+                      <Image
+                        source={{ uri: image }}
+                        resizeMode="cover"
+                        style={[styles.galleryImage, { width: galleryWidth }]}
+                      />
+                    </Pressable>
+                  )}
+                />
+                <View style={[styles.imageCountBadge, { flexDirection: rowDirection }]}>
+                  <Camera size={14} color="#FFFFFF" />
+                  <Text style={styles.imageCountText}>
+                    {product.images.length}
+                  </Text>
+                </View>
+                <View style={[styles.pagination, { flexDirection: rowDirection }]}>
+                  {product.images.map((image, index) => (
+                    <View
+                      key={`${image}-dot-${index}`}
+                      style={[
+                        styles.dot,
+                        {
+                          backgroundColor:
+                            index === activeImageIndex ? ui.accent : ui.border,
+                        },
+                      ]}
+                    />
+                  ))}
+                </View>
+              </>
+            ) : (
+              <View
+                style={[
+                  styles.galleryImage,
+                  styles.galleryPlaceholder,
+                  { width: galleryWidth, backgroundColor: ui.surfaceAlt },
+                ]}
+              >
+                <Package size={42} color={ui.muted} />
+              </View>
+            )}
+          </View>
+
+          <Modal
+            visible={selectedImage !== null}
+            transparent
+            animationType="fade"
+            onRequestClose={() => setSelectedImage(null)}
+          >
+            <View style={styles.modalContainer}>
+              {selectedImage && (
+                <Image
+                  source={{ uri: selectedImage }}
+                  resizeMode="contain"
+                  style={styles.fullscreenImage}
+                />
+              )}
+              <Pressable
+                onPress={() => setSelectedImage(null)}
+                accessibilityRole="button"
+                accessibilityLabel="بستن"
+                style={styles.closeButton}
+              >
+                <X size={25} color="#FFFFFF" />
+              </Pressable>
+            </View>
+          </Modal>
+
           <View style={[styles.section, { flexDirection: rowDirection }]} />
           <View style={[styles.section, { flexDirection: rowDirection }]} />
           <View style={[styles.section, { flexDirection: rowDirection }]} />
@@ -122,6 +227,65 @@ export default function MarketProductDetailScreen() {
 }
 
 const styles = StyleSheet.create({
+  gallery: {
+    marginBottom: 12,
+  },
+  galleryImage: {
+    aspectRatio: 4 / 3,
+    borderRadius: 14,
+  },
+  galleryPlaceholder: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  imageCountBadge: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    alignItems: 'center',
+    gap: 5,
+    borderRadius: 16,
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+  },
+  imageCountText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  pagination: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 10,
+  },
+  dot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+  },
+  modalContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#000000',
+  },
+  fullscreenImage: {
+    width: '100%',
+    height: '100%',
+  },
+  closeButton: {
+    position: 'absolute',
+    top: 55,
+    right: 20,
+    width: 42,
+    height: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 21,
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+  },
   center: {
     alignItems: 'center',
     justifyContent: 'center',
