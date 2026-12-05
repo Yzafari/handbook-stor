@@ -1,6 +1,8 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
   ActivityIndicator,
+  Animated,
   Image,
   Pressable,
   StyleSheet,
@@ -27,8 +29,72 @@ export function MarketFeaturedCarousel() {
   const ui = getUi(isDark);
   const [items, setItems] = useState<MarketProductCard[]>([]);
   const [status, setStatus] = useState<Status>('loading');
+  const [shownIndex, setShownIndex] = useState(0);
+  const [reduceMotion, setReduceMotion] = useState<boolean | null>(null);
   const { index, goTo, setHolding } = useRotatingIndex(items.length, 5000);
-  const selectedItem = items[index];
+  const selectedItem = items[shownIndex];
+  const opacity = useRef(new Animated.Value(1)).current;
+  const mountedRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    let active = true;
+
+    void AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
+      if (active && mountedRef.current) {
+        setReduceMotion(enabled);
+      }
+    });
+
+    const subscription = AccessibilityInfo.addEventListener(
+      'reduceMotionChanged',
+      (enabled) => {
+        if (mountedRef.current) {
+          setReduceMotion(enabled);
+        }
+      },
+    );
+
+    return () => {
+      active = false;
+      mountedRef.current = false;
+      subscription.remove();
+      opacity.stopAnimation();
+    };
+  }, [opacity]);
+
+  useEffect(() => {
+    if (reduceMotion === null) return undefined;
+
+    if (reduceMotion) {
+      opacity.stopAnimation();
+      opacity.setValue(1);
+      setShownIndex(index);
+      return undefined;
+    }
+
+    const fadeOut = Animated.timing(opacity, {
+      toValue: 0,
+      duration: 140,
+      useNativeDriver: true,
+    });
+
+    fadeOut.start(({ finished }) => {
+      if (!finished || !mountedRef.current) return;
+
+      setShownIndex(index);
+      Animated.timing(opacity, {
+        toValue: 1,
+        duration: 220,
+        useNativeDriver: true,
+      }).start();
+    });
+
+    return () => {
+      fadeOut.stop();
+      opacity.stopAnimation();
+    };
+  }, [index, opacity, reduceMotion]);
 
   const loadFeatured = useCallback(async (cancelled: () => boolean) => {
     setStatus('loading');
@@ -105,6 +171,7 @@ export function MarketFeaturedCarousel() {
           onPressOut={() => setHolding(false)}
           onTouchCancel={() => setHolding(false)}
         >
+          <Animated.View style={{ opacity }}>
           <View style={[styles.row, { flexDirection: rowDirection }]}>
             {selectedItem.image ? (
               <Image
@@ -123,7 +190,7 @@ export function MarketFeaturedCarousel() {
                 <Package size={28} color={ui.muted} />
               </View>
             )}
-            <View style={styles.textColumn}>
+            <View style={styles.textColumn} accessibilityLiveRegion="polite">
               <Text
                 numberOfLines={2}
                 style={[styles.name, { color: ui.text, textAlign }]}
@@ -173,13 +240,14 @@ export function MarketFeaturedCarousel() {
                 style={[
                   styles.dot,
                   {
-                    width: dotIndex === index ? 18 : 7,
-                    backgroundColor: dotIndex === index ? ui.accent : ui.border,
+                    width: dotIndex === shownIndex ? 18 : 7,
+                    backgroundColor: dotIndex === shownIndex ? ui.accent : ui.border,
                   },
                 ]}
               />
             ))}
           </View>
+          </Animated.View>
         </Pressable>
       ) : (
         <Text style={[styles.message, { color: ui.muted, textAlign }]}>
