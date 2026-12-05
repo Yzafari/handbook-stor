@@ -1,0 +1,19 @@
+import { Router } from 'express';
+import { optionalAuthenticate } from '../../middlewares/auth.middleware.js';
+import * as controller from './market.controller.js';
+
+const router = Router();
+
+router.use(optionalAuthenticate);
+
+router.get('/categories', controller.categories);
+router.get('/products/featured', controller.featuredProducts);
+router.get('/products', controller.products);
+router.get('/products/:id', controller.productDetail);
+router.get('/products/:id/listings', controller.productListings);
+router.get('/products/:id/price-history', controller.productPriceHistory);
+router.get('/stores', controller.stores);
+router.get('/stores/:id', controller.storeDetail);
+router.get('/search', controller.search);
+
+export default router;

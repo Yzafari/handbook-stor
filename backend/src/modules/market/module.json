@@ -1,0 +1,1 @@
+{"enabled": true, "name": "market", "version": "1.0.0", "basePath": "/market", "dependencies": [], "requires": ["auth", "postgresql"]}
