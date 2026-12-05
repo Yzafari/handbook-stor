@@ -19,6 +19,13 @@ function normalizeName(value) {
 
 const PRODUCT_CHUNK_SIZE = 500;
 
+class DryRunRollback extends Error {
+  constructor(result) {
+    super('Dry run transaction rollback');
+    this.result = result;
+  }
+}
+
 function splitIntoChunks(values, size = PRODUCT_CHUNK_SIZE) {
   const result = [];
   for (let index = 0; index < values.length; index += size) {
@@ -27,7 +34,7 @@ function splitIntoChunks(values, size = PRODUCT_CHUNK_SIZE) {
   return result;
 }
 
-async function applySheet(sheet) {
+async function applySheet(sheet, { actor, dryRun = false } = {}) {
   const summary = {
     hidden: false,
     rowsOk: 0,
@@ -44,6 +51,7 @@ async function applySheet(sheet) {
   const rowResults = new Map();
   const errorsList = [];
   const touchedProductIds = new Set();
+  let storeId = null;
 
   if (sheet.structuralErrors.length > 0) {
     for (const error of sheet.structuralErrors) {
@@ -98,6 +106,8 @@ async function applySheet(sheet) {
         });
         return;
       }
+
+      storeId = store.id;
 
       const listings = await tx.marketListing.findMany({
         where: { storeId: store.id },
@@ -406,9 +416,52 @@ async function applySheet(sheet) {
         summary.rowsOk += 1;
       }
 
+      const sheetProductCodes = new Set(
+        sheet.rows.map(row => row.values?.Product_ID).filter(Boolean),
+      );
+      const removedListings = listings.filter(listing =>
+        !sheetProductCodes.has(listing.product.code)
+        && ['ACTIVE', 'HIDDEN'].includes(listing.status),
+      );
+
+      if (removedListings.length > 0) {
+        await tx.marketListing.updateMany({
+          where: {
+            storeId: store.id,
+            productId: { in: removedListings.map(listing => listing.productId) },
+            status: { in: ['ACTIVE', 'HIDDEN'] },
+          },
+          data: { status: 'UNAVAILABLE' },
+        });
+        summary.listingsRemovedUnavailable = removedListings.length;
+        for (const listing of removedListings) touchedProductIds.add(listing.productId);
+      }
+
       await recomputeHasAvailable(tx, [...touchedProductIds]);
+
+      if (dryRun) {
+        throw new DryRunRollback({
+          summary,
+          rowResults,
+          errorsList,
+          touchedProductIds: [...touchedProductIds],
+          storeId: store.id,
+        });
+      }
     }, { timeout: 120000, maxWait: 10000 });
   } catch (error) {
+    if (error instanceof DryRunRollback) {
+      return {
+        sheet: sheet.name,
+        status: 'APPLIED',
+        summary: error.result.summary,
+        rowResults: error.result.rowResults,
+        errorsList: error.result.errorsList,
+        touchedProductIds: error.result.touchedProductIds,
+        storeId: error.result.storeId,
+        rolledBack: true,
+      };
+    }
     logger.error(error);
     errorsList.push({
       sheet: sheet.name,
@@ -423,14 +476,28 @@ async function applySheet(sheet) {
   const skipped = errorsList.some(error =>
     ['STORE_IMPORT_BUSY', 'STORE_NOT_FOUND', 'STORE_NOT_APPROVED'].includes(error.code),
   );
-  return {
+  const result = {
     sheet: sheet.name,
     status: skipped ? 'SKIPPED' : 'APPLIED',
     summary,
     rowResults,
     errorsList,
-    touchedProductIds,
+    touchedProductIds: [...touchedProductIds],
+    storeId,
   };
+
+  if (result.status === 'APPLIED' && !dryRun) {
+    await writeAudit(prisma, {
+      actor,
+      action: 'MARKET_IMPORT_SHEET_APPLIED',
+      entity: 'MARKET_IMPORT_JOB',
+      entityId: result.storeId,
+      previous: null,
+      next: { jobId: undefined, sheet: sheet.name, summary },
+    });
+  }
+
+  return result;
 }
 
 export async function runStoreImport({
@@ -515,22 +582,137 @@ export async function runStoreImport({
   const sheetResults = [];
   for (const sheet of sheets) {
     try {
-      sheetResults.push(await applySheet(sheet));
+      sheetResults.push(await applySheet(sheet, { actor, dryRun }));
     } catch (err) {
       logger.error(err);
-      sheetResults.push({ sheet: sheet.name, status: 'FAILED' });
+      sheetResults.push({
+        sheet: sheet.name,
+        status: 'FAILED',
+        errorsList: [{
+          sheet: sheet.name,
+          row: null,
+          column: null,
+          code: 'SHEET_IMPORT_FAILED',
+          message: err.message ?? 'Sheet import failed.',
+        }],
+      });
     }
   }
 
-  return prisma.marketImportJob.update({
+  if (sheets.length === 1 && !dryRun && sheetResults[0]?.status === 'APPLIED') {
+    const result = sheetResults[0];
+    const reportContent = await buildStoreReport(
+      buffer,
+      sheets[0].storeCode,
+      result.rowResults,
+      {
+        ...result.summary,
+        removedCount: result.summary.listingsRemovedUnavailable ?? 0,
+      },
+    );
+    if (result.storeId) {
+      await prisma.marketStoreFile.upsert({
+        where: { storeId: result.storeId },
+        create: {
+          storeId: result.storeId,
+          fileName,
+          fileHash: sha256(buffer),
+          source,
+          content: buffer,
+          reportContent,
+          reportJobId: job.id,
+        },
+        update: {
+          fileName,
+          fileHash: sha256(buffer),
+          source,
+          content: buffer,
+          reportContent,
+          reportJobId: job.id,
+        },
+      });
+    }
+  }
+
+  const allErrors = [
+    ...errors,
+    ...sheetResults.flatMap(result => result.errorsList ?? []),
+  ].slice(0, 1000);
+
+  if (allErrors.length > 0) {
+    await prisma.marketImportError.createMany({
+      data: allErrors.map(error => ({
+        jobId: job.id,
+        sheet: error.sheet ?? null,
+        row: error.row ?? null,
+        column: error.column ?? null,
+        code: error.code,
+        message: error.message ?? error.code,
+      })),
+    });
+  }
+
+  const hasFailed = sheetResults.some(result => result.status === 'FAILED');
+  const hasIssues = allErrors.length > 0
+    || sheetResults.some(result => result.status === 'SKIPPED')
+    || sheetResults.some(result => (result.summary?.rowsError ?? 0) > 0);
+  const status = hasFailed && sheetResults.every(result => result.status === 'FAILED')
+    ? 'FAILED'
+    : hasIssues
+      ? 'PARTIAL'
+      : 'SUCCEEDED';
+
+  const summary = {
+    sheets: sheets.length,
+    sheetsApplied: sheetResults.filter(result => result.status === 'APPLIED').length,
+    sheetsSkipped: sheetResults.filter(result => result.status === 'SKIPPED').length,
+    sheetsFailed: sheetResults.filter(result => result.status === 'FAILED').length,
+    ...Object.fromEntries(
+      [
+        'productsCreated',
+        'productsUpdated',
+        'listingsCreated',
+        'listingsUpdated',
+        'listingsUnchanged',
+        'priceChanges',
+        'priceLockedSkipped',
+        'listingsMarkedUnavailable',
+        'listingsRemovedUnavailable',
+        'listingsHidden',
+        'rowsOk',
+        'rowsError',
+      ].map(key => [
+        key,
+        sheetResults.reduce((total, result) => total + (result.summary?.[key] ?? 0), 0),
+      ]),
+    ),
+  };
+
+  const finishedJob = await prisma.marketImportJob.update({
     where: { id: job.id },
     data: {
+      status,
       finishedAt: new Date(),
-      summary: {
-        sheets: sheets.length,
-        sheetsApplied: sheetResults.filter(result => result.status === 'APPLIED').length,
-        sheetsSkipped: sheetResults.filter(result => result.status === 'SKIPPED').length,
-      },
+      errorCount: allErrors.length,
+      summary,
     },
   });
+
+  await writeAudit(prisma, {
+    actor,
+    action: 'MARKET_IMPORT_RUN',
+    entity: 'MARKET_IMPORT_JOB',
+    entityId: job.id,
+    previous: null,
+    next: { status, summary },
+  });
+
+  if (status === 'FAILED') {
+    await notifyAdmins(
+      'فایل ورود اطلاعات بازار ناموفق بود',
+      `ورود فایل ${fileName} با خطا مواجه شد.`,
+    );
+  }
+
+  return finishedJob;
 }
