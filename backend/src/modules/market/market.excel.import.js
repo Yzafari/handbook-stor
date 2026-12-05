@@ -8,8 +8,429 @@ import { parseStoreWorkbook, sha256 } from './market.excel.parser.js';
 
 // POLICY: every sheet belongs to exactly one store; every row is independent; an invalid row never blocks other rows; an existing listing of an invalid row becomes UNAVAILABLE; a row removed from the sheet makes its listing UNAVAILABLE; a sheet with SHEET_ACTIVE = NO hides all listings of that store (HIDDEN); nothing is ever deleted; product-level fields (name, description, images, brand, specs, category, manufacturer) can be changed only by the store recorded in MarketProduct.ownerStoreId; INACTIVE, SUSPENDED, PENDING_REVIEW and DRAFT listings are decided by support and the import never changes their status.
 
+function normalizeName(value) {
+  return String(value ?? '')
+    .trim()
+    .replace(/ي/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .replace(/\u200c/g, ' ')
+    .replace(/\s+/g, ' ');
+}
+
+const PRODUCT_CHUNK_SIZE = 500;
+
+function splitIntoChunks(values, size = PRODUCT_CHUNK_SIZE) {
+  const result = [];
+  for (let index = 0; index < values.length; index += size) {
+    result.push(values.slice(index, index + size));
+  }
+  return result;
+}
+
 async function applySheet(sheet) {
-  return { sheet: sheet.name, status: 'SKIPPED' };
+  const summary = {
+    hidden: false,
+    rowsOk: 0,
+    rowsError: 0,
+    productsCreated: 0,
+    productsUpdated: 0,
+    listingsCreated: 0,
+    listingsUpdated: 0,
+    listingsUnchanged: 0,
+    priceChanges: 0,
+    priceLockedSkipped: 0,
+    listingsMarkedUnavailable: 0,
+  };
+  const rowResults = new Map();
+  const errorsList = [];
+  const touchedProductIds = new Set();
+
+  if (sheet.structuralErrors.length > 0) {
+    for (const error of sheet.structuralErrors) {
+      errorsList.push({
+        sheet: sheet.name,
+        row: null,
+        column: error.column ?? null,
+        code: error.code,
+        message: error.message ?? error.code,
+      });
+    }
+    return { sheet: sheet.name, status: 'SKIPPED', summary, rowResults, errorsList };
+  }
+
+  try {
+    await prisma.$transaction(async tx => {
+      const [lock] = await tx.$queryRaw`
+        SELECT pg_try_advisory_xact_lock(hashtext(${sheet.storeCode})) AS locked
+      `;
+      if (!lock?.locked) {
+        errorsList.push({
+          sheet: sheet.name,
+          row: null,
+          column: null,
+          code: 'STORE_IMPORT_BUSY',
+          message: 'Another import is already processing this store.',
+        });
+        return;
+      }
+
+      const store = await tx.marketStore.findUnique({
+        where: { code: sheet.storeCode },
+        select: { id: true, status: true, priceUpdateMode: true },
+      });
+      if (!store) {
+        errorsList.push({
+          sheet: sheet.name,
+          row: null,
+          column: null,
+          code: 'STORE_NOT_FOUND',
+          message: 'Store was not found.',
+        });
+        return;
+      }
+      if (store.status !== 'APPROVED') {
+        errorsList.push({
+          sheet: sheet.name,
+          row: null,
+          column: null,
+          code: 'STORE_NOT_APPROVED',
+          message: 'Store is not approved.',
+        });
+        return;
+      }
+
+      const listings = await tx.marketListing.findMany({
+        where: { storeId: store.id },
+        include: { product: { select: { id: true, code: true } } },
+      });
+      const listingsByCode = new Map(
+        listings.map(listing => [listing.product.code, listing]),
+      );
+
+      if (!sheet.active) {
+        const hidden = await tx.marketListing.updateMany({
+          where: {
+            storeId: store.id,
+            status: { in: ['ACTIVE', 'UNAVAILABLE'] },
+          },
+          data: { status: 'HIDDEN' },
+        });
+        summary.hidden = true;
+        summary.listingsHidden = hidden.count;
+        for (const listing of listings) touchedProductIds.add(listing.productId);
+        await recomputeHasAvailable(tx, [...touchedProductIds]);
+        return;
+      }
+
+      const categories = await tx.marketCategory.findMany({
+        where: { isActive: true },
+        select: { id: true, name: true },
+      });
+      const categoriesByName = new Map(
+        categories.map(category => [normalizeName(category.name), category.id]),
+      );
+
+      const manufacturerNames = [
+        ...new Set(
+          sheet.rows
+            .filter(row => row.data?.manufacturerName)
+            .map(row => row.data.manufacturerName.trim()),
+        ),
+      ];
+      if (manufacturerNames.length > 0) {
+        await tx.marketManufacturer.createMany({
+          data: manufacturerNames.map(name => ({ name })),
+          skipDuplicates: true,
+        });
+      }
+      const manufacturers = manufacturerNames.length > 0
+        ? await tx.marketManufacturer.findMany({
+          where: { name: { in: manufacturerNames } },
+          select: { id: true, name: true },
+        })
+        : [];
+      const manufacturersByName = new Map(
+        manufacturers.map(manufacturer => [normalizeName(manufacturer.name), manufacturer.id]),
+      );
+
+      const rowStates = sheet.rows.map(row => {
+        if (row.errors.length > 0) return { row, kind: 'ERROR', errors: row.errors };
+        const categoryId = categoriesByName.get(normalizeName(row.data.categoryName));
+        if (!categoryId) {
+          return {
+            row,
+            kind: 'ERROR',
+            errors: [{
+              column: 'Category',
+              code: 'CATEGORY_UNKNOWN',
+              message: 'دسته‌بندی در سامانه پیدا نشد',
+            }],
+          };
+        }
+        return {
+          row,
+          kind: 'VALID',
+          categoryId,
+          manufacturerId: row.data.manufacturerName
+            ? manufacturersByName.get(normalizeName(row.data.manufacturerName)) ?? null
+            : null,
+        };
+      });
+
+      const productCodes = [...new Set(
+        rowStates
+          .filter(state => state.kind === 'VALID')
+          .map(state => state.row.data.productCode),
+      )];
+      const productsByCode = new Map();
+      for (const codeChunk of splitIntoChunks(productCodes)) {
+        const products = await tx.marketProduct.findMany({
+          where: { code: { in: codeChunk } },
+        });
+        for (const product of products) productsByCode.set(product.code, product);
+      }
+
+      const productsToCreate = [];
+      for (const state of rowStates) {
+        if (state.kind !== 'VALID') continue;
+        const { row } = state;
+        const data = row.data;
+        const product = productsByCode.get(data.productCode);
+        if (!product) {
+          productsToCreate.push({
+            code: data.productCode,
+            name: data.name,
+            description: data.description,
+            categoryId: state.categoryId,
+            brand: data.brand,
+            manufacturerId: state.manufacturerId,
+            specs: data.specs ?? undefined,
+            images: data.images,
+            documents: data.documents,
+            ownerStoreId: store.id,
+            isActive: true,
+          });
+          state.productNeedsCreate = true;
+          continue;
+        }
+
+        if (product.ownerStoreId !== store.id) {
+          state.ownerMismatch = true;
+          continue;
+        }
+
+        const productData = {
+          name: data.name,
+          description: data.description,
+          categoryId: state.categoryId,
+          brand: data.brand,
+          manufacturerId: state.manufacturerId,
+          specs: data.specs ?? null,
+          images: data.images,
+        };
+        const changed = Object.entries(productData).some(([key, value]) => (
+          JSON.stringify(product[key] ?? null) !== JSON.stringify(value ?? null)
+        ));
+        if (changed) {
+          await tx.marketProduct.update({
+            where: { id: product.id },
+            data: productData,
+          });
+          Object.assign(product, productData);
+          summary.productsUpdated += 1;
+        }
+      }
+
+      if (productsToCreate.length > 0) {
+        const created = await tx.marketProduct.createMany({
+          data: productsToCreate,
+          skipDuplicates: true,
+        });
+        summary.productsCreated += created.count;
+        for (const codeChunk of splitIntoChunks(productsToCreate.map(product => product.code))) {
+          const products = await tx.marketProduct.findMany({
+            where: { code: { in: codeChunk } },
+          });
+          for (const product of products) productsByCode.set(product.code, product);
+        }
+      }
+
+      for (const state of rowStates) {
+        if (state.kind !== 'VALID') continue;
+        const { row } = state;
+        const product = productsByCode.get(row.data.productCode);
+        if (!product) {
+          state.kind = 'ERROR';
+          state.errors = [{
+            column: 'Product_ID',
+            code: 'PRODUCT_CREATE_FAILED',
+            message: 'محصول ایجاد نشد',
+          }];
+          continue;
+        }
+
+        const existing = listingsByCode.get(row.data.productCode);
+        const desiredStatus = row.data.availability === 'OUT_OF_STOCK'
+          ? 'UNAVAILABLE'
+          : 'ACTIVE';
+        const price = row.data.price;
+        const priceValue = price === null ? null : price;
+        const listingData = {
+          inventoryQuantity: row.data.inventoryQuantity,
+          minOrderQuantity: row.data.minOrderQuantity,
+          availability: row.data.availability,
+          currency: row.data.currency,
+        };
+
+        if (!existing) {
+          const listing = await tx.marketListing.create({
+            data: {
+              productId: product.id,
+              storeId: store.id,
+              ...listingData,
+              price: priceValue,
+              priceVerified: row.data.priceVerified,
+              lastPriceUpdate: priceValue === null ? null : new Date(),
+              status: desiredStatus,
+            },
+          });
+          listingsByCode.set(row.data.productCode, { ...listing, product });
+          summary.listingsCreated += 1;
+          touchedProductIds.add(product.id);
+          if (priceValue !== null) {
+            await tx.marketPriceHistory.create({
+              data: {
+                listingId: listing.id,
+                oldPrice: null,
+                newPrice: priceValue,
+                source: 'IMPORT',
+                actorId: actor?.id ?? null,
+              },
+            });
+            summary.priceChanges += 1;
+          }
+          continue;
+        }
+
+        const locked = store.priceUpdateMode === 'PRICE_LOCKED';
+        const updateData = { ...listingData };
+        let priceChanged = false;
+        const existingPrice = existing.price === null ? null : String(existing.price);
+        if (locked) {
+          summary.priceLockedSkipped += 1;
+          state.messages = [...(state.messages ?? []), 'قیمت به‌دلیل قفل قیمت تغییر نکرد'];
+        } else if (priceValue !== existingPrice) {
+          updateData.price = priceValue;
+          updateData.priceVerified = row.data.priceVerified;
+          updateData.lastPriceUpdate = priceValue === null ? null : new Date();
+          priceChanged = true;
+        }
+
+        if (['ACTIVE', 'UNAVAILABLE', 'HIDDEN'].includes(existing.status)) {
+          updateData.status = desiredStatus;
+        }
+
+        const changed = Object.entries(updateData).some(([key, value]) => {
+          if (key === 'price') {
+            return (existing.price === null ? null : String(existing.price)) !== value;
+          }
+          return existing[key] !== value;
+        });
+
+        if (changed) {
+          await tx.marketListing.update({
+            where: { id: existing.id },
+            data: updateData,
+          });
+          Object.assign(existing, updateData);
+          summary.listingsUpdated += 1;
+          touchedProductIds.add(product.id);
+        } else {
+          summary.listingsUnchanged += 1;
+        }
+
+        if (priceChanged) {
+          await tx.marketPriceHistory.create({
+            data: {
+              listingId: existing.id,
+              oldPrice: existingPrice,
+              newPrice: priceValue,
+              source: 'IMPORT',
+              actorId: actor?.id ?? null,
+            },
+          });
+          summary.priceChanges += 1;
+        }
+      }
+
+      for (const state of rowStates) {
+        const { row } = state;
+        if (state.kind === 'ERROR') {
+          const message = state.errors.map(error => error.message).join('; ');
+          rowResults.set(row.rowNumber, { ok: false, message });
+          summary.rowsError += 1;
+          for (const error of state.errors) {
+            errorsList.push({
+              sheet: sheet.name,
+              row: row.rowNumber,
+              column: error.column ?? null,
+              code: error.code,
+              message: error.message,
+            });
+          }
+
+          const existing = row.values?.Product_ID
+            ? listingsByCode.get(row.values.Product_ID)
+            : null;
+          if (existing && ['ACTIVE', 'HIDDEN'].includes(existing.status)) {
+            await tx.marketListing.update({
+              where: { id: existing.id },
+              data: { status: 'UNAVAILABLE' },
+            });
+            existing.status = 'UNAVAILABLE';
+            summary.listingsMarkedUnavailable += 1;
+            touchedProductIds.add(existing.productId);
+          }
+          continue;
+        }
+
+        const messages = [];
+        if (state.ownerMismatch) {
+          messages.push('اطلاعات محصول متعلق به فروشگاه دیگری است و تغییر نکرد');
+        }
+        messages.push(...(state.messages ?? []));
+        rowResults.set(row.rowNumber, {
+          ok: true,
+          message: messages.join('؛ ') || 'با موفقیت وارد شد',
+        });
+        summary.rowsOk += 1;
+      }
+
+      await recomputeHasAvailable(tx, [...touchedProductIds]);
+    }, { timeout: 120000, maxWait: 10000 });
+  } catch (error) {
+    logger.error(error);
+    errorsList.push({
+      sheet: sheet.name,
+      row: null,
+      column: null,
+      code: 'SHEET_IMPORT_FAILED',
+      message: error.message ?? 'Sheet import failed.',
+    });
+    return { sheet: sheet.name, status: 'FAILED', summary, rowResults, errorsList };
+  }
+
+  const skipped = errorsList.some(error =>
+    ['STORE_IMPORT_BUSY', 'STORE_NOT_FOUND', 'STORE_NOT_APPROVED'].includes(error.code),
+  );
+  return {
+    sheet: sheet.name,
+    status: skipped ? 'SKIPPED' : 'APPLIED',
+    summary,
+    rowResults,
+    errorsList,
+    touchedProductIds,
+  };
 }
 
 export async function runStoreImport({
