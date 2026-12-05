@@ -1,5 +1,13 @@
 import express from 'express';
-import { registerHandler, loginHandler, refreshHandler, logoutHandler, changePasswordHandler } from '../controllers/auth.controller.js';
+import {
+  registerHandler,
+  loginHandler,
+  refreshHandler,
+  logoutHandler,
+  changePasswordHandler,
+  deleteAccountHandler,
+  exportAccountHandler,
+} from '../controllers/auth.controller.js';
 import { authenticate } from '../middlewares/auth.middleware.js';
 import { authLimiter, sessionLimiter } from '../middlewares/rateLimit.middleware.js';
 import { csrfProtect } from '../middlewares/security.middleware.js';
