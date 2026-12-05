@@ -108,3 +108,70 @@ export async function buildStoreTemplate({ code, phone }) {
 
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }
+
+export async function buildStoreReport(originalBuffer, code, rowResults, summary) {
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(originalBuffer);
+
+  const worksheet = workbook.getWorksheet(`Store_${code}`);
+  if (!worksheet) return originalBuffer;
+
+  const headerRow = worksheet.getRow(LAYOUT.headerRow);
+  const headerColumns = new Map();
+
+  headerRow.eachCell({ includeEmpty: false }, (cell, columnNumber) => {
+    headerColumns.set(String(cell.value ?? '').trim(), columnNumber);
+  });
+
+  let nextColumn = Math.max(headerRow.cellCount, 0) + 1;
+  for (const column of OUTPUT_COLUMNS) {
+    if (!headerColumns.has(column)) {
+      headerRow.getCell(nextColumn).value = column;
+      headerColumns.set(column, nextColumn);
+      nextColumn += 1;
+    }
+  }
+
+  const statusColumn = headerColumns.get('Import_Status');
+  const messageColumn = headerColumns.get('Import_Message');
+
+  for (const [rowNumber, result] of rowResults) {
+    const statusCell = worksheet.getRow(rowNumber).getCell(statusColumn);
+    statusCell.value = result.ok ? 'موفق' : 'خطا';
+
+    if (result.ok) {
+      statusCell.font = { ...statusCell.font, color: { argb: 'FF008000' } };
+    } else {
+      statusCell.font = { ...statusCell.font, bold: true, color: { argb: 'FFFF0000' } };
+      statusCell.fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FFFDE2E2' },
+      };
+    }
+
+    worksheet.getRow(rowNumber).getCell(messageColumn).value = result.message;
+  }
+
+  const statusLabel = 'آخرین ورود اطلاعات';
+  const statusBoxLabelCell = worksheet.getCell('D1');
+
+  if (statusBoxLabelCell.value === statusLabel) {
+    worksheet.getCell('E1').value = new Date().toISOString();
+    worksheet.getCell('E2').value = summary.hidden
+      ? 'برگه غیرفعال است و آگهیها مخفی شدند'
+      : `${summary.rowsOk} ردیف موفق ${summary.rowsError} ردیف خطادار`;
+    worksheet.getCell('E3').value = summary.removedCount;
+  } else if (statusBoxLabelCell.value === null || statusBoxLabelCell.value === undefined || statusBoxLabelCell.value === '') {
+    worksheet.getCell('D1').value = statusLabel;
+    worksheet.getCell('E1').value = new Date().toISOString();
+    worksheet.getCell('D2').value = 'نتیجه';
+    worksheet.getCell('E2').value = summary.hidden
+      ? 'برگه غیرفعال است و آگهیها مخفی شدند'
+      : `${summary.rowsOk} ردیف موفق ${summary.rowsError} ردیف خطادار`;
+    worksheet.getCell('D3').value = 'ردیفهای حذفشده از فایل (ناموجود شدند)';
+    worksheet.getCell('E3').value = summary.removedCount;
+  }
+
+  return Buffer.from(await workbook.xlsx.writeBuffer());
+}
