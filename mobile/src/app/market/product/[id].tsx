@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   FlatList,
   Image,
+  Linking,
   Modal,
   Pressable,
   StyleSheet,
@@ -212,10 +213,99 @@ export default function MarketProductDetailScreen() {
             </View>
           </Modal>
 
-          <View style={[styles.section, { flexDirection: rowDirection }]} />
-          <View style={[styles.section, { flexDirection: rowDirection }]} />
-          <View style={[styles.section, { flexDirection: rowDirection }]} />
-          <View style={[styles.section, { flexDirection: rowDirection }]} />
+          <View style={styles.infoCard}>
+            <Text style={[styles.productName, { color: ui.text, textAlign }]}>
+              {product.name}
+            </Text>
+            <Text style={[styles.metaText, { color: ui.muted, textAlign }]}>
+              {MARKET_TEXTS.productCode}: {product.code}
+            </Text>
+            {!!product.brand && (
+              <Text style={[styles.metaText, { color: ui.muted, textAlign }]}>
+                برند: {product.brand}
+              </Text>
+            )}
+            {!!product.manufacturer && (
+              <Text style={[styles.metaText, { color: ui.muted, textAlign }]}>
+                تولیدکننده: {product.manufacturer.name}
+              </Text>
+            )}
+            <Text style={[styles.metaText, { color: ui.muted, textAlign }]}>
+              دسته‌بندی: {product.category.name}
+            </Text>
+          </View>
+
+          {!!product.description && (
+            <View style={styles.detailSection}>
+              <Text style={[styles.sectionTitle, { color: ui.text, textAlign }]}>
+                {MARKET_TEXTS.descriptionTitle}
+              </Text>
+              <Text style={[styles.description, { color: ui.muted, textAlign }]}>
+                {product.description}
+              </Text>
+            </View>
+          )}
+
+          {product.specs !== null &&
+            typeof product.specs === 'object' &&
+            !Array.isArray(product.specs) && (
+              <View style={styles.detailSection}>
+                <Text style={[styles.sectionTitle, { color: ui.text, textAlign }]}>
+                  {MARKET_TEXTS.specsTitle}
+                </Text>
+                <View style={[styles.specsTable, { borderColor: ui.border }]}>
+                  {Object.entries(product.specs).map(([key, value]) => (
+                    <View
+                      key={key}
+                      style={[
+                        styles.specRow,
+                        { flexDirection: rowDirection, borderBottomColor: ui.border },
+                      ]}
+                    >
+                      <Text style={[styles.specCell, { color: ui.muted, textAlign }]}>
+                        {key}
+                      </Text>
+                      <Text style={[styles.specCell, { color: ui.text, textAlign }]}>
+                        {value !== null && typeof value === 'object'
+                          ? JSON.stringify(value)
+                          : String(value)}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            )}
+
+          {Array.isArray(product.documents) &&
+            product.documents.every(
+              (document) =>
+                document !== null &&
+                typeof document === 'object' &&
+                typeof document.title === 'string' &&
+                typeof document.url === 'string',
+            ) && (
+              <View style={styles.detailSection}>
+                <Text style={[styles.sectionTitle, { color: ui.text, textAlign }]}>
+                  {MARKET_TEXTS.documentsTitle}
+                </Text>
+                {product.documents.map((document, index) => (
+                  <Pressable
+                    key={`${document.url}-${index}`}
+                    disabled={!document.url.startsWith('https://')}
+                    onPress={() => {
+                      if (document.url.startsWith('https://')) {
+                        void Linking.openURL(document.url);
+                      }
+                    }}
+                    style={[styles.documentRow, { flexDirection: rowDirection }]}
+                  >
+                    <Text style={[styles.documentTitle, { color: ui.accent, textAlign }]}>
+                      {document.title}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
           <View accessible={false} style={styles.hiddenData}>
             <Text>{product?.id}</Text>
             <Text>{String(listings.length)}</Text>
@@ -303,6 +393,52 @@ const styles = StyleSheet.create({
   },
   section: {
     minHeight: 1,
+  },
+  infoCard: {
+    paddingVertical: 12,
+  },
+  productName: {
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  metaText: {
+    fontSize: 11,
+    marginTop: 6,
+  },
+  detailSection: {
+    marginTop: 16,
+  },
+  sectionTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    marginBottom: 8,
+  },
+  description: {
+    fontSize: 12,
+    lineHeight: 21,
+  },
+  specsTable: {
+    borderWidth: 1,
+    borderRadius: 10,
+    overflow: 'hidden',
+  },
+  specRow: {
+    gap: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+  },
+  specCell: {
+    flex: 1,
+    fontSize: 11,
+  },
+  documentRow: {
+    paddingVertical: 10,
+  },
+  documentTitle: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '700',
   },
   hiddenData: {
     display: 'none',
