@@ -232,22 +232,146 @@ export async function parseStoreWorkbook(buffer) {
       }
     }
 
-    let dataRowCount = 0;
+    const dataRows = [];
     if (active) {
       worksheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
         if (rowNumber < LAYOUT.firstDataRow) return;
 
-        let hasData = false;
-        row.eachCell({ includeEmpty: false }, (cell) => {
-          if (cellText(cell.value) !== '') hasData = true;
-        });
-        if (hasData) dataRowCount += 1;
+        const values = Object.fromEntries(
+          MASTER_COLUMNS.map((column) => {
+            const columnIndex = headers.indexOf(column);
+            return [column, columnIndex === -1 ? '' : cellText(row.getCell(columnIndex + 1).value)];
+          }),
+        );
+        if (Object.values(values).every((value) => value === '')) return;
+        dataRows.push({ rowNumber, values });
       });
     }
 
-    if (dataRowCount > getMaxRows()) {
-      structuralErrors.push({ code: 'TOO_MANY_ROWS' });
-    }
+    const tooManyRows = dataRows.length > getMaxRows();
+    if (tooManyRows) structuralErrors.push({ code: 'TOO_MANY_ROWS' });
+
+    const seenProductCodes = new Set();
+    const rows = tooManyRows ? [] : dataRows.map(({ rowNumber, values }) => {
+      const errors = [];
+      const addError = (column, code, message) => errors.push({ column, code, message });
+      const productCode = values.Product_ID;
+      const name = values.Product_Name;
+      const categoryName = values.Category;
+
+      if (!productCode) {
+        addError('Product_ID', 'PRODUCT_ID_REQUIRED', 'شناسه محصول الزامی است');
+      } else if (!/^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$/.test(productCode)) {
+        addError('Product_ID', 'PRODUCT_ID_INVALID', 'شناسه محصول معتبر نیست');
+      }
+
+      if (!name) {
+        addError('Product_Name', 'PRODUCT_NAME_REQUIRED', 'نام محصول الزامی است');
+      } else if (name.length > 200) {
+        addError('Product_Name', 'PRODUCT_NAME_TOO_LONG', 'نام محصول نباید بیشتر از ۲۰۰ نویسه باشد');
+      }
+
+      if (!categoryName) {
+        addError('Category', 'CATEGORY_REQUIRED', 'دسته‌بندی الزامی است');
+      } else if (categoryName.length > 120) {
+        addError('Category', 'CATEGORY_TOO_LONG', 'دسته‌بندی نباید بیشتر از ۱۲۰ نویسه باشد');
+      }
+
+      for (const column of ['Brand', 'Manufacturer']) {
+        if (values[column].length > 120) {
+          addError(column, `${column.toUpperCase()}_TOO_LONG`, 'مقدار نباید بیشتر از ۱۲۰ نویسه باشد');
+        }
+      }
+
+      if (countWords(values.Description) > 30 || values.Description.length > 600) {
+        addError('Description', 'DESCRIPTION_TOO_LONG', 'توضیحات از حد مجاز طولانی‌تر است');
+      }
+
+      const specs = parseSpecs(values.Technical_Specifications);
+      if (specs?.error) {
+        addError('Technical_Specifications', 'SPECS_INVALID', 'مشخصات فنی معتبر نیست');
+      }
+
+      const parsedPrice = parsePrice(values.Price);
+      if (!parsedPrice.ok) {
+        addError('Price', 'PRICE_INVALID', 'قیمت معتبر نیست');
+      }
+
+      const currency = values.Currency || 'IRR';
+      if (!['IRR', 'IRT'].includes(currency)) {
+        addError('Currency', 'CURRENCY_INVALID', 'واحد پول معتبر نیست');
+      }
+
+      const parsedInventory = parseIntStrict(values.Inventory_Quantity, { min: 0, max: 1000000000 });
+      if (!parsedInventory.ok) {
+        addError('Inventory_Quantity', 'INVENTORY_QUANTITY_INVALID', 'موجودی معتبر نیست');
+      }
+
+      const parsedMinOrder = parseIntStrict(values.Min_Order_Quantity, { min: 1, max: 1000000 });
+      if (!parsedMinOrder.ok) {
+        addError('Min_Order_Quantity', 'MIN_ORDER_QUANTITY_INVALID', 'حداقل تعداد سفارش معتبر نیست');
+      }
+
+      const availability = values.Availability_Status.toUpperCase();
+      if (!['IN_STOCK', 'OUT_OF_STOCK', 'ON_REQUEST'].includes(availability)) {
+        addError('Availability_Status', 'AVAILABILITY_INVALID', 'وضعیت موجودی معتبر نیست');
+      }
+
+      const verificationStatus = values.Price_Verification_Status.toUpperCase();
+      if (!['', 'VERIFIED', 'UNVERIFIED'].includes(verificationStatus)) {
+        addError('Price_Verification_Status', 'PRICE_VERIFICATION_STATUS_INVALID', 'وضعیت تأیید قیمت معتبر نیست');
+      }
+
+      const imageUrls = [];
+      for (const column of ['Image_URL', 'Image_URL_2']) {
+        const url = values[column];
+        if (!url) continue;
+        if (!isHttpsUrl(url)) {
+          addError(column, 'URL_INVALID', 'نشانی اینترنتی معتبر نیست');
+        } else {
+          imageUrls.push(url);
+        }
+      }
+
+      const documentUrl = values.Document_URL;
+      if (documentUrl && !isHttpsUrl(documentUrl)) {
+        addError('Document_URL', 'URL_INVALID', 'نشانی اینترنتی معتبر نیست');
+      }
+
+      let validProductCode = productCode && /^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$/.test(productCode)
+        ? productCode
+        : null;
+      if (validProductCode && seenProductCodes.has(validProductCode)) {
+        addError('Product_ID', 'DUPLICATE_PRODUCT_ID', 'شناسه محصول در این برگه تکراری است');
+        validProductCode = null;
+      } else if (validProductCode) {
+        seenProductCodes.add(validProductCode);
+      }
+
+      let data = null;
+      if (errors.length === 0) {
+        data = {
+          productCode: validProductCode,
+          name,
+          categoryName,
+          brand: values.Brand || null,
+          manufacturerName: values.Manufacturer || null,
+          description: values.Description || null,
+          specs,
+          price: parsedPrice.value,
+          currency,
+          inventoryQuantity: parsedInventory.value ?? 0,
+          minOrderQuantity: parsedMinOrder.value ?? 1,
+          availability,
+          priceVerified: verificationStatus === 'VERIFIED' && parsedPrice.value !== null,
+          unit: values.Unit || null,
+          images: imageUrls,
+          documents: documentUrl ? [{ title: 'کاتالوگ', url: documentUrl }] : [],
+        };
+      }
+
+      return { rowNumber, values, productCode: validProductCode, errors, data };
+    });
 
     sheets.push({
       name,
@@ -256,7 +380,7 @@ export async function parseStoreWorkbook(buffer) {
       phone,
       headers,
       structuralErrors,
-      rows: dataRowCount > getMaxRows() ? [] : [],
+      rows,
     });
   }
 
