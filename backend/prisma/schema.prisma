@@ -568,6 +568,14 @@ model MarketStore {
   commissionRate   Decimal?               @db.Decimal(5, 2)
   createdAt        DateTime               @default(now())
   updatedAt        DateTime               @updatedAt
+  managerName      String?
+  description      String?
+  licenseNumber    String?
+  documents        Json?
+  reviewNote       String?
+  needsCorrection  Boolean                @default(false)
+  reviewedAt       DateTime?
+  reviewedById     String?
   owner            User                   @relation("MarketStoreOwner", fields: [ownerUserId], references: [id])
   members          MarketStoreMember[]
   listings         MarketListing[]
