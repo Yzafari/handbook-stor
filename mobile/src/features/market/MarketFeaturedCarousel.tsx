@@ -225,6 +225,12 @@ export function MarketFeaturedCarousel() {
                   {selectedItem.cheapestStore.name}
                 </Text>
               )}
+              <Text
+                numberOfLines={2}
+                style={[styles.guarantee, { color: ui.muted, textAlign }]}
+              >
+                {MARKET_TEXTS.guarantee}
+              </Text>
             </View>
           </View>
           <View style={[styles.dots, { flexDirection: rowDirection }]}>
@@ -297,6 +303,10 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   store: {
+    fontSize: 10,
+    marginTop: 4,
+  },
+  guarantee: {
     fontSize: 10,
     marginTop: 4,
   },
