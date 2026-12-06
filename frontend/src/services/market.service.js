@@ -30,3 +30,59 @@ export async function setAdminMarketStorePriceMode(id, mode, reason) {
   );
   return response.data?.data;
 }
+
+const DEFAULT_STORE_FILE_NAME = 'store-file.xlsx';
+
+function getFileNameFromDisposition(header) {
+  if (typeof header !== 'string' || !header) return null;
+
+  const encodedMatch = /filename\*=UTF-8''([^;]+)/i.exec(header);
+  if (encodedMatch) {
+    try {
+      return decodeURIComponent(encodedMatch[1].trim().replace(/^"|"$/g, ''));
+    } catch {
+      return null;
+    }
+  }
+
+  const plainMatch = /filename="?([^";]+)"?/i.exec(header);
+  return plainMatch ? plainMatch[1].trim() : null;
+}
+
+export async function downloadAdminStoreFile(id) {
+  const response = await api.get(
+    `/v1/market/admin/stores/${encodeURIComponent(id)}/file`,
+    { responseType: 'blob' }
+  );
+  const fileName =
+    getFileNameFromDisposition(response.headers?.['content-disposition']) ||
+    DEFAULT_STORE_FILE_NAME;
+
+  return { blob: response.data, fileName };
+}
+
+export async function uploadAdminStoreFile(id, file) {
+  const formData = new FormData();
+  formData.append('file', file);
+
+  const response = await api.post(
+    `/v1/market/admin/stores/${encodeURIComponent(id)}/file`,
+    formData
+  );
+  return response.data?.data;
+}
+
+export async function fetchAdminImportHistory(params) {
+  const response = await api.get('/v1/market/admin/import-history', { params });
+  return {
+    items: response.data?.data ?? [],
+    meta: response.data?.meta ?? {}
+  };
+}
+
+export async function fetchAdminImportJob(id) {
+  const response = await api.get(
+    `/v1/market/admin/import-history/${encodeURIComponent(id)}`
+  );
+  return response.data?.data;
+}

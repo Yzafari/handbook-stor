@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Search, Store } from 'lucide-react';
 import {
+  downloadAdminStoreFile,
   fetchAdminMarketStore,
   fetchAdminMarketStores,
   runAdminMarketStoreAction,
-  setAdminMarketStorePriceMode
+  setAdminMarketStorePriceMode,
+  uploadAdminStoreFile
 } from '../../services/market.service.js';
 import { useDebounce } from '../../hooks/useDebounce.js';
 import { useToast } from '../../hooks/useToast.js';
@@ -16,6 +18,14 @@ import { Modal } from '../../components/common/Modal.jsx';
 import Pagination from '../../components/common/Pagination.jsx';
 
 const PAGE_SIZE = 20;
+const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
+const IMPORT_STATUS_LABELS = {
+  SUCCEEDED: 'موفق',
+  PARTIAL: 'موفق با خطا',
+  FAILED: 'ناموفق',
+  RUNNING: 'در حال پردازش',
+  SKIPPED: 'رد شده'
+};
 const STATUS_OPTIONS = [
   ['', 'همه وضعیت‌ها'],
   ['PENDING', 'در انتظار بررسی'],
@@ -71,6 +81,8 @@ export default function MarketStores() {
   const [priceMode, setPriceMode] = useState('');
   const [priceModeReason, setPriceModeReason] = useState('');
   const [priceModeLoading, setPriceModeLoading] = useState(false);
+  const [uploadFile, setUploadFile] = useState(null);
+  const [uploadLoading, setUploadLoading] = useState(false);
   const detailsRequestSequence = useRef(0);
   const debouncedQuery = useDebounce(query, 400);
 
@@ -219,6 +231,60 @@ export default function MarketStores() {
       showToast(getErrorMessage(requestError, 'تغییر حالت قیمت ناموفق بود'), 'error');
     } finally {
       setPriceModeLoading(false);
+    }
+  };
+
+  const downloadStoreFile = async () => {
+    if (!selectedStore) return;
+
+    try {
+      const { blob, fileName } = await downloadAdminStoreFile(selectedStore.id);
+      const objectUrl = URL.createObjectURL(blob);
+
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
+    } catch (requestError) {
+      showToast(getErrorMessage(requestError, 'دریافت فایل فروشگاه ناموفق بود'), 'error');
+    }
+  };
+
+  const uploadStoreFile = async () => {
+    if (!selectedStore || uploadLoading) return;
+
+    if (!uploadFile) {
+      showToast('ابتدا یک فایل اکسل انتخاب کنید.', 'error');
+      return;
+    }
+
+    if (!uploadFile.name.toLowerCase().endsWith('.xlsx')) {
+      showToast('فقط فایل با پسوند xlsx مجاز است.', 'error');
+      return;
+    }
+
+    if (uploadFile.size >= MAX_FILE_SIZE_BYTES) {
+      showToast('حجم فایل باید کمتر از ۱۰ مگابایت باشد.', 'error');
+      return;
+    }
+
+    setUploadLoading(true);
+    try {
+      const result = await uploadAdminStoreFile(selectedStore.id, uploadFile);
+      const totals = result?.summary?.totals;
+      const statusLabel = IMPORT_STATUS_LABELS[result?.status] ?? result?.status ?? 'نامشخص';
+      showToast(
+        `وضعیت: ${statusLabel} | تعداد خطاها: ${toPersianDigits(Number(result?.errorCount) || 0)} | ردیف‌های صحیح: ${toPersianDigits(Number(totals?.rowsOk) || 0)} | ردیف‌های دارای خطا: ${toPersianDigits(Number(totals?.rowsError) || 0)}`,
+        'success'
+      );
+    } catch (requestError) {
+      showToast(getErrorMessage(requestError, 'بارگذاری فایل فروشگاه ناموفق بود'), 'error');
+    } finally {
+      setUploadLoading(false);
     }
   };
 
@@ -463,6 +529,20 @@ export default function MarketStores() {
                   </div>
                 </section>
 
+                {selectedStore.status === 'APPROVED' && (
+                  <div>
+                    <h3>فایل اکسل فروشگاه</h3>
+                    <Button variant="secondary" onClick={() => void downloadStoreFile()}>دریافت فایل</Button>
+                    <input
+                      type="file"
+                      accept=".xlsx"
+                      onChange={(event) => setUploadFile(event.target.files?.[0] ?? null)}
+                      disabled={uploadLoading}
+                      className="mt-2 block w-full text-sm"
+                    />
+                    <Button className="mt-2" onClick={() => void uploadStoreFile()} loading={uploadLoading} disabled={uploadLoading || !uploadFile}>بارگذاری و بررسی</Button>
+                  </div>
+                )}
                 <div className="flex flex-wrap justify-end gap-2">
                   {['PENDING', 'UNDER_REVIEW'].includes(selectedStore.status) && (
                     <>

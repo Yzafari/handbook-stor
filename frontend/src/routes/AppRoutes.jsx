@@ -10,6 +10,7 @@ import Login from '../pages/Login.jsx';
 import Register from '../pages/Register.jsx';
 import Dashboard from '../pages/Dashboard.jsx';
 import Profile from '../pages/Profile.jsx';
+import StoreFiles from '../pages/StoreFiles.jsx';
 import Pricing from '../pages/Pricing.jsx';
 import Checkout from '../pages/Checkout.jsx';
 import PaymentResult from '../pages/PaymentResult.jsx';
@@ -42,6 +43,7 @@ export function AppRoutes() {
         <Route element={<DashboardLayout />}>
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/profile" element={<Profile />} />
+          <Route path="/store" element={<StoreFiles />} />
           <Route path="/checkout" element={<Navigate to="/pricing" replace />} />
           <Route path="/checkout/:planId" element={<Checkout />} />
         </Route>
