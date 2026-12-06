@@ -7,8 +7,10 @@ import {
   buildProductWhere,
   normalizeSort,
   parsePagination,
+  PRODUCT_AVAILABLE_FIRST,
   publicListingWhere,
   serializePrice,
+  visibleListingWhere,
 } from '../src/modules/market/market.logic.js';
 
 test('publicListingWhere enforces public status despite overrides', () => {
@@ -87,4 +89,30 @@ test('buildProductWhere includes a public listing constraint', () => {
 
 test('normalizeSort defaults unknown sort values to newest', () => {
   assert.equal(normalizeSort('x'), 'newest');
+});
+
+test('visibleListingWhere forces visible statuses despite overrides', () => {
+  const where = visibleListingWhere({ status: 'HIDDEN' });
+
+  assert.deepEqual(where.status, { in: ['ACTIVE', 'UNAVAILABLE'] });
+});
+
+test('publicListingWhere only allows ACTIVE status', () => {
+  assert.equal(publicListingWhere().status, 'ACTIVE');
+});
+
+test('buildProductWhere uses visible statuses when no sellable filter is set', () => {
+  const where = buildProductWhere({});
+
+  assert.deepEqual(where.listings.some.status, { in: ['ACTIVE', 'UNAVAILABLE'] });
+});
+
+test('buildProductWhere requires ACTIVE listings for sellable filters', () => {
+  const where = buildProductWhere({}, { priceVerified: true });
+
+  assert.equal(where.listings.some.status, 'ACTIVE');
+});
+
+test('PRODUCT_AVAILABLE_FIRST sorts available products first', () => {
+  assert.deepEqual(PRODUCT_AVAILABLE_FIRST, { hasAvailable: 'desc' });
 });
