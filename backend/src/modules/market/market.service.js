@@ -9,6 +9,7 @@ import {
   buildProductFilter,
   buildProductWhere,
   normalizeSort,
+  PRODUCT_AVAILABLE_FIRST,
 } from './market.logic.js';
 
 const categorySelect = {
@@ -80,6 +81,7 @@ export function toCard(product) {
   const listings = product.listings ?? [];
   const firstListing = listings[0] ?? null;
   const availableListing = listings.find(listing => listing.availability === 'IN_STOCK') ?? null;
+  const sellersCount = product._count?.listings ?? 0;
 
   return {
     id: product.id,
@@ -95,7 +97,8 @@ export function toCard(product) {
     createdAt: product.createdAt,
     category: product.category,
     manufacturer: product.manufacturer,
-    sellersCount: product._count?.listings ?? 0,
+    sellersCount,
+    available: sellersCount > 0,
     bestPrice: firstListing ? serializePrice(firstListing) : null,
     cheapestStore: firstListing?.store ?? null,
     availability: availableListing
@@ -182,11 +185,14 @@ export async function listProducts(query = {}) {
     };
   }
 
-  const orderBy = {
-    newest: { createdAt: 'desc' },
-    mostViewed: { viewCount: 'desc' },
-    mostSellers: { listings: { _count: 'desc' } },
-  }[sort] ?? { createdAt: 'desc' };
+  const orderBy = [
+    PRODUCT_AVAILABLE_FIRST,
+    {
+      newest: { createdAt: 'desc' },
+      mostViewed: { viewCount: 'desc' },
+      mostSellers: { listings: { _count: 'desc' } },
+    }[sort] ?? { createdAt: 'desc' },
+  ];
 
   const [products, total] = await Promise.all([
     prisma.marketProduct.findMany({
@@ -224,7 +230,11 @@ export async function getProduct(id) {
     select: { id: true },
   }).catch(() => {});
 
-  return toCard(product);
+  const available = (await prisma.marketListing.count({
+    where: publicListingWhere({ productId: id }),
+  })) > 0;
+
+  return { ...toCard(product), available };
 }
 
 export async function getProductListings(id) {

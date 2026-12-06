@@ -3,6 +3,7 @@ import { AppError } from '../../utils/response.util.js';
 import { createNotification } from '../../services/notification.service.js';
 import { writeAudit } from './market.audit.js';
 import { checkStoreAction, storeNotification } from './market.store-rules.js';
+import { recomputeForStore } from './market.availability.js';
 import { parsePagination } from './market.logic.js';
 
 const BLOCKING_STATUSES = [
@@ -216,4 +217,84 @@ export async function listMyApplications(user) {
     orderBy: { createdAt: 'desc' },
     select: OWNER_SELECT,
   });
+}
+
+const TRANSITION_ERROR_MESSAGES = {
+  INVALID_ACTION: 'عملیات نامعتبر است',
+  FORBIDDEN_ROLE: 'شما اجازه انجام این عملیات را ندارید',
+  INVALID_STATE: 'این عملیات برای وضعیت فعلی فروشگاه مجاز نیست',
+  REASON_REQUIRED: 'ذکر دلیل الزامی است',
+};
+
+export async function transitionStore(actor, id, action, reason) {
+  const store = await prisma.marketStore.findUnique({
+    where: { id },
+    select: { ...ADMIN_SELECT, ownerUserId: true },
+  });
+
+  if (!store) {
+    throw new AppError(404, 'STORE_NOT_FOUND', 'فروشگاه یافت نشد');
+  }
+
+  const check = checkStoreAction({
+    action,
+    currentStatus: store.status,
+    role: actor.role,
+    reason,
+  });
+
+  if (!check.ok) {
+    throw new AppError(
+      check.status,
+      check.code,
+      TRANSITION_ERROR_MESSAGES[check.code] ?? TRANSITION_ERROR_MESSAGES.INVALID_STATE,
+    );
+  }
+
+  const trimmedReason = typeof reason === 'string' && reason.trim() !== ''
+    ? reason.trim()
+    : null;
+
+  const updatedStore = await prisma.$transaction(async tx => {
+    const result = await tx.marketStore.updateMany({
+      where: { id, status: store.status },
+      data: {
+        status: check.def.to,
+        needsCorrection: check.def.needsCorrection,
+        reviewNote: trimmedReason,
+        reviewedAt: new Date(),
+        reviewedById: actor.id,
+      },
+    });
+
+    if (result.count === 0) {
+      throw new AppError(409, 'INVALID_STATE', 'وضعیت فروشگاه تغییر کرده است');
+    }
+
+    await recomputeForStore(tx, id);
+
+    const next = await tx.marketStore.findUnique({
+      where: { id },
+      select: ADMIN_SELECT,
+    });
+
+    await writeAudit(tx, {
+      actor,
+      action: `STORE_${String(action).toUpperCase()}`,
+      entity: 'MARKET_STORE',
+      entityId: id,
+      previous: store,
+      next,
+      reason: trimmedReason,
+    });
+
+    return next;
+  });
+
+  await notifyOwner(
+    store.ownerUserId,
+    storeNotification(action, updatedStore.name, trimmedReason),
+  );
+
+  return updatedStore;
 }
