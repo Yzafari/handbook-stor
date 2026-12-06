@@ -16,6 +16,19 @@ export function publicListingWhere(extra = {}) {
   };
 }
 
+export const VISIBLE_LISTING_STATUSES = ['ACTIVE', 'UNAVAILABLE'];
+
+export function visibleListingWhere(extra = {}) {
+  const { store, product, ...rest } = extra;
+
+  return {
+    ...rest,
+    store: { ...(store || {}), ...PUBLIC_STORE_WHERE },
+    product: { ...(product || {}), isActive: true },
+    status: { in: VISIBLE_LISTING_STATUSES },
+  };
+}
+
 export function serializePrice(listing) {
   const currency = listing.currency ?? 'IRR';
 
@@ -116,11 +129,20 @@ export function buildProductFilter({ q, categoryIds, brand, manufacturerId } = {
 }
 
 export function buildProductWhere(filters, listingExtra = {}) {
+  const needsSellable = ['price', 'priceVerified', 'availability', 'inventoryQuantity']
+    .some((key) => Object.prototype.hasOwnProperty.call(listingExtra, key));
+
   return {
     ...buildProductFilter(filters),
-    listings: { some: publicListingWhere(listingExtra) },
+    listings: {
+      some: needsSellable
+        ? publicListingWhere(listingExtra)
+        : visibleListingWhere(listingExtra),
+    },
   };
 }
+
+export const PRODUCT_AVAILABLE_FIRST = { hasAvailable: 'desc' };
 
 export const PRODUCT_SORTS = ['newest', 'cheapest', 'expensive', 'mostViewed', 'mostSellers'];
 
