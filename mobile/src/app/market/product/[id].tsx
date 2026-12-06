@@ -235,6 +235,9 @@ export default function MarketProductDetailScreen() {
             <Text style={[styles.metaText, { color: ui.muted, textAlign }]}>
               دسته‌بندی: {product.category.name}
             </Text>
+            <Text style={[styles.metaText, { color: ui.muted, textAlign }]}>
+              {MARKET_TEXTS.guarantee}
+            </Text>
           </View>
 
           {!!product.description && (
@@ -309,19 +312,29 @@ export default function MarketProductDetailScreen() {
               </View>
             )}
 
+          {product.available === false ? (
+            <View
+              style={[
+                styles.unavailableCard,
+                { backgroundColor: ui.dangerSoft, borderColor: ui.danger },
+              ]}
+            >
+              <Text style={[styles.unavailableText, { color: ui.danger, textAlign }]}>
+                {MARKET_TEXTS.unavailable}
+              </Text>
+            </View>
+          ) : (
           <View style={styles.detailSection}>
             <Text style={[styles.sectionTitle, { color: ui.text, textAlign }]}>
               {MARKET_TEXTS.sellersTitle}
             </Text>
             {listings.map((listing, index) => {
-              const phone = listing.store.phone;
               const availabilityLabel =
                 listing.availability === 'IN_STOCK'
                   ? MARKET_TEXTS.inStock
                   : listing.availability === 'OUT_OF_STOCK'
                     ? MARKET_TEXTS.outOfStock
                     : MARKET_TEXTS.onRequest;
-              const canCall = typeof phone === 'string' && phone.trim().length > 0;
 
               return (
                 <View
@@ -386,19 +399,14 @@ export default function MarketProductDetailScreen() {
                     </Text>
                   )}
 
-                  {canCall && (
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={() => void Linking.openURL(`tel:${phone}`)}
-                      style={[styles.callButton, { backgroundColor: ui.accent }]}
-                    >
-                      <Text style={styles.callButtonText}>{MARKET_TEXTS.callStore}</Text>
-                    </Pressable>
-                  )}
+                  <Text style={[styles.sellerMeta, { color: ui.muted, textAlign }]}>
+                    {MARKET_TEXTS.guarantee}
+                  </Text>
                 </View>
               );
             })}
           </View>
+          )}
 
           <View accessible={false} style={styles.hiddenData}>
             <Text>{product?.id}</Text>
@@ -587,18 +595,16 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '800',
   },
-  callButton: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 40,
-    borderRadius: 9,
-    marginTop: 10,
-    paddingHorizontal: 12,
+  unavailableCard: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 16,
+    marginTop: 16,
   },
-  callButtonText: {
-    color: '#FFFFFF',
-    fontSize: 11,
+  unavailableText: {
+    fontSize: 14,
     fontWeight: '800',
+    lineHeight: 22,
   },
   hiddenData: {
     display: 'none',

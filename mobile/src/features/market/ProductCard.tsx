@@ -29,12 +29,16 @@ export function ProductCard({ item, onPress }: Props) {
       : MARKET_TEXTS.onRequest;
   const availabilityColor = item.availability === 'IN_STOCK' ? ui.accent : ui.muted;
   const brandName = item.brand || item.manufacturer?.name;
+  const description = item.description?.trim();
+  const accessibilityLabel = item.available
+    ? `${item.name}, ${price}`
+    : `${item.name}, ${MARKET_TEXTS.unavailable}`;
 
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${item.name}, ${price}`}
+      accessibilityLabel={accessibilityLabel}
       style={[
         styles.card,
         {
@@ -56,6 +60,11 @@ export function ProductCard({ item, onPress }: Props) {
         <Text numberOfLines={2} style={[styles.name, { color: ui.text, textAlign }]}>
           {item.name}
         </Text>
+        {!!description && (
+          <Text numberOfLines={2} style={[styles.description, { color: ui.muted, textAlign }]}>
+            {description}
+          </Text>
+        )}
         {!!brandName && (
           <Text numberOfLines={1} style={[styles.brand, { color: ui.muted, textAlign }]}>
             {brandName}
@@ -65,32 +74,44 @@ export function ProductCard({ item, onPress }: Props) {
           {MARKET_TEXTS.productCode}: {item.code}
         </Text>
 
-        <Text
-          numberOfLines={1}
-          style={[
-            styles.price,
-            { color: item.bestPrice.verified ? ui.accent : ui.muted, textAlign },
-          ]}
-        >
-          {price}
-        </Text>
+        {item.available ? (
+          <>
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.price,
+                { color: item.bestPrice.verified ? ui.accent : ui.muted, textAlign },
+              ]}
+            >
+              {price}
+            </Text>
 
-        {!!item.cheapestStore && (
-          <Text numberOfLines={1} style={[styles.store, { color: ui.muted, textAlign }]}>
-            {item.cheapestStore.name}
+            {!!item.cheapestStore && (
+              <Text numberOfLines={1} style={[styles.store, { color: ui.muted, textAlign }]}>
+                {item.cheapestStore.name}
+              </Text>
+            )}
+
+            <View style={[styles.footer, { flexDirection: rowDirection }]}>
+              <Text style={[styles.sellers, { color: ui.muted, textAlign }]}>
+                {toPersianDigits(item.sellersCount)} {MARKET_TEXTS.sellersLabel}
+              </Text>
+              <View style={[styles.badge, { backgroundColor: ui.surfaceAlt }]}>
+                <Text style={[styles.badgeText, { color: availabilityColor }]}>
+                  {availabilityText}
+                </Text>
+              </View>
+            </View>
+          </>
+        ) : (
+          <Text numberOfLines={1} style={[styles.unavailable, { color: ui.danger }]}>
+            {MARKET_TEXTS.unavailable}
           </Text>
         )}
 
-        <View style={[styles.footer, { flexDirection: rowDirection }]}>
-          <Text style={[styles.sellers, { color: ui.muted, textAlign }]}>
-            {toPersianDigits(item.sellersCount)} {MARKET_TEXTS.sellersLabel}
-          </Text>
-          <View style={[styles.badge, { backgroundColor: ui.surfaceAlt }]}>
-            <Text style={[styles.badgeText, { color: availabilityColor }]}>
-              {availabilityText}
-            </Text>
-          </View>
-        </View>
+        <Text numberOfLines={2} style={[styles.guarantee, { color: ui.muted }]}>
+          {MARKET_TEXTS.guarantee}
+        </Text>
       </View>
     </Pressable>
   );
@@ -121,6 +142,11 @@ const styles = StyleSheet.create({
   name: {
     fontSize: 14,
     fontWeight: '800',
+  },
+  description: {
+    fontSize: 11,
+    lineHeight: 17,
+    marginTop: 4,
   },
   brand: {
     fontSize: 11,
@@ -156,5 +182,16 @@ const styles = StyleSheet.create({
   badgeText: {
     fontSize: 10,
     fontWeight: '700',
+  },
+  unavailable: {
+    fontSize: 13,
+    fontWeight: '800',
+    textAlign: 'center',
+    marginTop: 10,
+  },
+  guarantee: {
+    fontSize: 10,
+    textAlign: 'center',
+    marginTop: 10,
   },
 });
