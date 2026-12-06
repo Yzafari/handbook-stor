@@ -28,6 +28,8 @@ export const MARKET_TEXTS = {
   jobsTitle: 'آگهیهای کاری',
   noAuctions: 'در حال حاضر مزایده فعالی ثبت نشده است',
   noJobs: 'در حال حاضر آگهی کاری فعالی ثبت نشده است',
+  unavailable: 'ناموجود',
+  guarantee: 'تضمین خرید و اصالت اجناس با هندبوک توزیع',
   sortLabels: {
     newest: 'جدیدترین',
     cheapest: 'ارزانترین',

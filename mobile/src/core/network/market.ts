@@ -29,6 +29,7 @@ export type MarketProductCard = {
   bestPrice: MarketPrice;
   cheapestStore: MarketStoreRef | null;
   availability: string | null;
+  available: boolean;
 };
 
 export type MarketPage<T> = {
@@ -53,7 +54,6 @@ export type MarketListing = {
     address: string | null;
     province: string | null;
     city: string | null;
-    phone: string | null;
     logoUrl: string | null;
   };
 };
@@ -73,6 +73,7 @@ export type MarketProductDetail = {
   category: { id: string; name: string };
   manufacturer: { id: string; name: string } | null;
   sellersCount: number;
+  available: boolean;
 };
 
 export type MarketCategory = {
