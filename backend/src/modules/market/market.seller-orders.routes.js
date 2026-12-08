@@ -4,7 +4,7 @@ import asyncHandler from '../../utils/asyncHandler.util.js';
 import { ok } from '../../utils/response.util.js';
 import { authenticate, authorizeRoles } from '../../middlewares/auth.middleware.js';
 import { validate } from '../../middlewares/validate.middleware.js';
-import { shipSellerOrder } from './market.seller-orders.service.js';
+import { shipSellerOrder, confirmDeliveryByBuyer } from './market.seller-orders.service.js';
 
 const router = Router();
 
@@ -23,6 +23,16 @@ router.put(
   validate({ params: sellerOrderParamsSchema, body: shipSellerOrderBodySchema }),
   asyncHandler(async (req, res) => {
     const order = await shipSellerOrder(req.user.id, req.params.id, req.body.trackingCode);
+    return ok(res, order);
+  }),
+);
+
+router.put(
+  '/buyer/orders/:id/confirm-delivery',
+  authenticate,
+  validate({ params: sellerOrderParamsSchema }),
+  asyncHandler(async (req, res) => {
+    const order = await confirmDeliveryByBuyer(req.user.id, req.params.id);
     return ok(res, order);
   }),
 );

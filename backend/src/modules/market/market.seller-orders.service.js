@@ -45,3 +45,67 @@ export async function shipSellerOrder(sellerUserId, sellerOrderId, trackingCode)
     return updated;
   });
 }
+
+export async function confirmDeliveryByBuyer(buyerUserId, sellerOrderId) {
+  return prisma.$transaction(async (tx) => {
+    const sellerOrder = await tx.marketSellerOrder.findUnique({
+      where: { id: sellerOrderId },
+      select: {
+        id: true,
+        status: true,
+        orderId: true,
+        itemsSubtotal: true,
+        commissionRateBp: true,
+        order: { select: { id: true, buyerUserId: true } },
+      },
+    });
+
+    if (!sellerOrder) {
+      throw new AppError(404, 'SELLER_ORDER_NOT_FOUND', 'سفارش فروشنده یافت نشد');
+    }
+
+    if (sellerOrder.order?.buyerUserId !== buyerUserId) {
+      throw new AppError(403, 'FORBIDDEN', 'دسترسی به این سفارش مجاز نیست');
+    }
+
+    if (sellerOrder.status !== 'SHIPPED') {
+      throw new AppError(409, 'INVALID_ORDER_STATUS', 'این سفارش در وضعیت فعلی قابل تحویل نیست');
+    }
+
+    const updated = await tx.marketSellerOrder.update({
+      where: { id: sellerOrderId },
+      data: { status: 'DELIVERED' },
+    });
+
+    const remaining = await tx.marketSellerOrder.count({
+      where: { orderId: sellerOrder.orderId, status: { not: 'DELIVERED' } },
+    });
+
+    if (remaining === 0) {
+      await tx.marketOrder.update({
+        where: { id: sellerOrder.orderId },
+        data: { status: 'COMPLETED' },
+      });
+    }
+
+    const commissionAmount =
+      Number(sellerOrder.itemsSubtotal) * (Number(sellerOrder.commissionRateBp || 0) / 10000);
+
+    await writeAudit(tx, {
+      actor: { id: buyerUserId },
+      action: 'SELLER_SETTLEMENT_READY',
+      entity: 'MARKET_SELLER_ORDER',
+      entityId: sellerOrderId,
+      next: {
+        sellerOrderId,
+        commissionAmount,
+        itemsSubtotal: sellerOrder.itemsSubtotal,
+      },
+    });
+
+    // TODO: Grant the seller a 6-month gift subscription here.
+    // The subscription call will be implemented later.
+
+    return updated;
+  });
+}
