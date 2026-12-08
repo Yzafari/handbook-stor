@@ -8,6 +8,7 @@ import settingsRouter from './market.settings.routes.js';
 import taxRouter from './market.tax.routes.js';
 import paymentRouter from './market.payment.routes.js';
 import sellerOrdersRouter from './market.seller-orders.routes.js';
+import categoriesRouter from './market.categories.routes.js';
 
 const router = Router();
 
@@ -30,5 +31,6 @@ router.use('/', settingsRouter);
 router.use('/', taxRouter);
 router.use('/', paymentRouter);
 router.use('/', sellerOrdersRouter);
+router.use('/', categoriesRouter);
 
 export default router;

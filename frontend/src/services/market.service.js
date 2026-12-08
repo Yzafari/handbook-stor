@@ -111,3 +111,28 @@ export async function deleteAdminTaxRule(id) {
   );
   return response.data?.data;
 }
+
+export async function fetchAdminCategories() {
+  const response = await api.get('/v1/market/admin/categories');
+  return response.data?.data ?? [];
+}
+
+export async function createAdminCategory(data) {
+  const response = await api.post('/v1/market/admin/categories', data);
+  return response.data?.data;
+}
+
+export async function updateAdminCategory(id, data) {
+  const response = await api.put(
+    `/v1/market/admin/categories/${encodeURIComponent(id)}`,
+    data
+  );
+  return response.data?.data;
+}
+
+export async function deleteAdminCategory(id) {
+  const response = await api.delete(
+    `/v1/market/admin/categories/${encodeURIComponent(id)}`
+  );
+  return response.data?.data;
+}

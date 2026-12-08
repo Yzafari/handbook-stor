@@ -5,6 +5,7 @@ import {
   CreditCard,
   FileSearch,
   Database,
+  FolderTree,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -55,6 +56,11 @@ const ADMIN_NAVIGATION = [
     to: '/admin/tax-rules',
     label: 'قوانین مالیات',
     icon: Percent
+  },
+  {
+    to: '/admin/categories',
+    label: 'دسته‌بندی‌ها',
+    icon: FolderTree
   }
 ];
 
