@@ -6,7 +6,11 @@ import asyncHandler from '../../utils/asyncHandler.util.js';
 import { created, AppError } from '../../utils/response.util.js';
 import prisma from '../../config/database.js';
 import { env } from '../../config/env.js';
-import { requestZarinpalPayment, verifyZarinpalPayment } from './market.payment.service.js';
+import {
+  confirmOrderPayment,
+  requestZarinpalPayment,
+  verifyZarinpalPayment,
+} from './market.payment.service.js';
 
 const router = Router();
 
@@ -55,7 +59,7 @@ router.post(
       order.id,
       amount,
       `پرداخت سفارش ${order.code}`,
-      `${env.APP_BASE_URL}${VERIFY_PAYMENT_PATH}`,
+      `${env.APP_BASE_URL}${VERIFY_PAYMENT_PATH}?orderId=${order.id}`,
     );
 
     await prisma.marketOrder.update({
@@ -72,15 +76,22 @@ router.get(
   asyncHandler(async (req, res) => {
     const failure = () => res.redirect(`${env.FRONTEND_URL}${RESULT_PATH}?status=failed`);
 
+    const orderId = req.query.orderId;
     const authority = req.query.Authority;
     const status = req.query.Status;
 
-    if (typeof authority !== 'string' || !authority || status !== 'OK') {
+    if (
+      typeof orderId !== 'string' ||
+      !orderId ||
+      typeof authority !== 'string' ||
+      !authority ||
+      status !== 'OK'
+    ) {
       return failure();
     }
 
     const order = await prisma.marketOrder.findFirst({
-      where: { paymentAuthority: authority },
+      where: { id: orderId, paymentAuthority: authority },
       select: { id: true, grandTotal: true },
     });
 
@@ -95,14 +106,16 @@ router.get(
       return failure();
     }
 
-    if (result.success || result.alreadyVerified) {
-      const refId = result.refId ?? '';
-      return res.redirect(
-        `${env.FRONTEND_URL}${RESULT_PATH}?status=success&orderId=${order.id}&refId=${encodeURIComponent(refId)}`,
-      );
+    if (!result.success && !result.alreadyVerified) {
+      return failure();
     }
 
-    return failure();
+    const refId = result.refId ?? '';
+    await confirmOrderPayment({ id: 'SYSTEM', role: 'SYSTEM' }, order.id, refId);
+
+    return res.redirect(
+      `${env.FRONTEND_URL}${RESULT_PATH}?status=success&orderId=${order.id}&refId=${encodeURIComponent(refId)}`,
+    );
   }),
 );
 

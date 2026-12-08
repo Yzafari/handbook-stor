@@ -1,6 +1,8 @@
 import axios from 'axios';
 import { AppError } from '../../utils/response.util.js';
 import prisma from '../../config/database.js';
+import { writeAudit } from './market.audit.js';
+import { notifyAdmins } from './market.stores.service.js';
 
 const GATEWAY_TIMEOUT_MS = 15000;
 
@@ -93,4 +95,116 @@ export async function verifyZarinpalPayment(authority, amount) {
     'تأیید پرداخت ناموفق بود',
     { gatewayCode: gatewayCode ?? body.data?.code ?? null },
   );
+}
+
+export async function confirmOrderPayment(actor, orderId, refId) {
+  const order = await prisma.marketOrder.findUnique({
+    where: { id: orderId },
+    include: {
+      sellerOrders: { select: { id: true } },
+    },
+  });
+
+  if (!order) {
+    throw new AppError(404, 'ORDER_NOT_FOUND', 'سفارش یافت نشد');
+  }
+
+  if (order.status === 'PAID') {
+    return { alreadyProcessed: true };
+  }
+
+  const claimed = await prisma.$transaction(async tx => {
+    const result = await tx.marketOrder.updateMany({
+      where: { id: order.id, status: { not: 'PAID' } },
+      data: { status: 'PAID' },
+    });
+
+    if (result.count === 0) {
+      return false;
+    }
+
+    await tx.marketSellerOrder.updateMany({
+      where: { id: { in: order.sellerOrders.map(sellerOrder => sellerOrder.id) } },
+      data: { status: 'CONFIRMED' },
+    });
+
+    await writeAudit(tx, {
+      actor,
+      action: 'ORDER_PAID',
+      entity: 'MarketOrder',
+      entityId: orderId,
+      previous: order,
+      next: { status: 'PAID', refId },
+    });
+
+    return true;
+  });
+
+  if (!claimed) {
+    return { alreadyProcessed: true };
+  }
+
+  await notifyAdmins(
+    'پرداخت جدید',
+    `سفارش ${order.orderNumber} با موفقیت پرداخت شد.`,
+  );
+
+  return { success: true };
+}
+
+export async function refundOrderPayment(adminUser, orderId, reason) {
+  const order = await prisma.marketOrder.findUnique({
+    where: { id: orderId },
+  });
+
+  if (!order) {
+    throw new AppError(404, 'ORDER_NOT_FOUND', 'سفارش یافت نشد');
+  }
+
+  if (order.status !== 'PAID' && order.status !== 'PROCESSING') {
+    throw new AppError(409, 'ORDER_NOT_REFUNDABLE', 'این سفارش قابل بازپرداخت نیست');
+  }
+
+  // TODO: replace this mock with a call to the Zarinpal refund API.
+  console.info('[refund:mock]', {
+    orderId,
+    orderNumber: order.orderNumber,
+    amount: order.grandTotal,
+    reason,
+  });
+
+  const claimed = await prisma.$transaction(async tx => {
+    const result = await tx.marketOrder.updateMany({
+      where: { id: order.id, status: { in: ['PAID', 'PROCESSING'] } },
+      data: { status: 'REFUNDED' },
+    });
+
+    if (result.count === 0) {
+      return false;
+    }
+
+    await writeAudit(tx, {
+      actor: adminUser,
+      action: 'ORDER_REFUNDED',
+      entity: 'MarketOrder',
+      entityId: orderId,
+      previous: { status: order.status },
+      next: { status: 'REFUNDED', reason },
+    });
+
+    return true;
+  });
+
+  if (!claimed) {
+    throw new AppError(409, 'ORDER_NOT_REFUNDABLE', 'این سفارش قابل بازپرداخت نیست');
+  }
+
+  await notifyAdmins(
+    'بازپرداخت سفارش',
+    `سفارش ${order.orderNumber} بازپرداخت شد.`,
+  );
+
+  // TODO: notify the buyer once the notification function and buyer field are confirmed.
+
+  return { success: true };
 }
