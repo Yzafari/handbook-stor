@@ -290,3 +290,114 @@ export async function cancelMyOrder(userId, id) {
 
   return toBuyerOrder(cancelledOrder);
 }
+
+function parsePagination({ page, limit } = {}) {
+  const safePage = Math.max(1, Number.parseInt(page, 10) || 1);
+  const safeLimit = Math.min(MAX_PAGE_LIMIT, Math.max(1, Number.parseInt(limit, 10) || 20));
+  return { page: safePage, limit: safeLimit, skip: (safePage - 1) * safeLimit };
+}
+
+function toAdminListItem(order) {
+  return {
+    ...toBuyerOrder(order),
+    buyerId: order.buyerUserId,
+    buyerPhone: order.buyerPhone ?? null,
+    companyName: order.companyName ?? null,
+    cartName: order.cartName ?? null,
+    termsVersion: order.termsVersion ?? null,
+    termsAcceptedAt: order.termsAcceptedAt ?? null,
+  };
+}
+
+export async function listOrdersAdmin({ status, page, limit } = {}) {
+  const { page: safePage, limit: safeLimit, skip } = parsePagination({ page, limit });
+
+  const where = status ? { status } : {};
+
+  const [orders, total] = await Promise.all([
+    prisma.marketOrder.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      skip,
+      take: safeLimit,
+      include: ORDER_INCLUDE,
+    }),
+    prisma.marketOrder.count({ where }),
+  ]);
+
+  return {
+    items: orders.map(toAdminListItem),
+    page: safePage,
+    limit: safeLimit,
+    total,
+  };
+}
+
+export async function getOrderAdmin(id) {
+  const order = await prisma.marketOrder.findUnique({
+    where: { id },
+    include: ORDER_INCLUDE,
+  });
+
+  if (!order) {
+    throw new AppError(404, 'ORDER_NOT_FOUND', 'سفارش یافت نشد');
+  }
+
+  const buyer = await prisma.user.findUnique({
+    where: { id: order.buyerUserId },
+    select: { name: true, email: true },
+  });
+
+  return { ...order, buyer };
+}
+
+export async function setOrderShipping(actor, id, shippingTotal) {
+  const shipping = Number(shippingTotal);
+  if (!Number.isFinite(shipping) || shipping < 0) {
+    throw new AppError(400, 'INVALID_SHIPPING_TOTAL', 'هزینه ارسال نامعتبر است');
+  }
+
+  await prisma.$transaction(async (tx) => {
+    const existing = await tx.marketOrder.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        code: true,
+        status: true,
+        itemsSubtotal: true,
+        taxTotal: true,
+        shippingTotal: true,
+        grandTotal: true,
+      },
+    });
+
+    if (!existing) {
+      throw new AppError(404, 'ORDER_NOT_FOUND', 'سفارش یافت نشد');
+    }
+
+    const grandTotal =
+      Number(existing.itemsSubtotal) + Number(existing.taxTotal) + shipping;
+
+    const next = {
+      shippingTotal: String(shipping),
+      grandTotal: String(grandTotal),
+      status: 'AWAITING_PAYMENT',
+    };
+
+    await tx.marketOrder.update({
+      where: { id },
+      data: next,
+    });
+
+    await writeAudit(tx, {
+      actor,
+      action: 'ORDER_SHIPPING_SET',
+      entity: 'MARKET_ORDER',
+      entityId: id,
+      previous: existing,
+      next: { id, code: existing.code, ...next },
+    });
+  });
+
+  return getOrderAdmin(id);
+}
