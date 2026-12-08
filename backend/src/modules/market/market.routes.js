@@ -6,6 +6,7 @@ import cartRouter from './market.cart.routes.js';
 import ordersRouter from './market.orders.routes.js';
 import settingsRouter from './market.settings.routes.js';
 import taxRouter from './market.tax.routes.js';
+import paymentRouter from './market.payment.routes.js';
 
 const router = Router();
 
@@ -26,5 +27,6 @@ router.use('/', cartRouter);
 router.use('/', ordersRouter);
 router.use('/', settingsRouter);
 router.use('/', taxRouter);
+router.use('/', paymentRouter);
 
 export default router;
