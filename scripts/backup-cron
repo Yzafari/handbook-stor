@@ -1,0 +1,6 @@
+# Daily handbook backup cron job
+# Install with: crontab -l 2>/dev/null | { cat; echo "0 2 * * * /workspace/chats/282c036c409c7ef25ee54e75/scripts/backup.sh >> /var/log/handbook-backup.log 2>&1"; } | crontab -
+
+# Or systemd timer approach:
+# Copy backup.service and backup.timer to /etc/systemd/system/
+# Enable with: systemctl enable --now handbook-backup.timer
