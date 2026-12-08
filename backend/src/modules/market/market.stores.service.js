@@ -298,3 +298,10 @@ export async function transitionStore(actor, id, action, reason) {
 
   return updatedStore;
 }
+
+export async function markStoreAsDebtor(storeId) {
+  await prisma.marketStore.update({
+    where: { id: storeId },
+    data: { financialStatus: 'COMMISSION_PENDING' },
+  });
+}

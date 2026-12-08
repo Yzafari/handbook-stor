@@ -1,6 +1,7 @@
 import prisma from '../../config/database.js';
 import { AppError } from '../../utils/response.util.js';
 import { writeAudit } from './market.audit.js';
+import { activateSubscription } from '../../services/subscription.service.js';
 
 const SHIPPABLE_SELLER_ORDER_STATUSES = ['CONFIRMED', 'PROCESSING'];
 
@@ -91,6 +92,23 @@ export async function confirmDeliveryByBuyer(buyerUserId, sellerOrderId) {
     const commissionAmount =
       Number(sellerOrder.itemsSubtotal) * (Number(sellerOrder.commissionRateBp || 0) / 10000);
 
+    try {
+      const highestPlan = await prisma.plan.findFirst({
+        orderBy: { price: 'desc' },
+        select: { id: true },
+      });
+
+      if (highestPlan) {
+        await activateSubscription(null, {
+          userId: buyerUserId,
+          planId: highestPlan.id,
+          durationDays: 180,
+        });
+      }
+    } catch {
+      // Gift subscription failures must never block delivery confirmation.
+    }
+
     await writeAudit(tx, {
       actor: { id: buyerUserId },
       action: 'SELLER_SETTLEMENT_READY',
@@ -103,9 +121,55 @@ export async function confirmDeliveryByBuyer(buyerUserId, sellerOrderId) {
       },
     });
 
-    // TODO: Grant the seller a 6-month gift subscription here.
-    // The subscription call will be implemented later.
 
     return updated;
   });
+}
+
+export async function settleSellerOrder(adminUser, sellerOrderId) {
+  const sellerOrder = await prisma.marketSellerOrder.findUnique({
+    where: { id: sellerOrderId },
+    select: {
+      id: true,
+      status: true,
+      storeId: true,
+      itemsSubtotal: true,
+    },
+  });
+
+  if (!sellerOrder) {
+    throw new AppError(404, 'SELLER_ORDER_NOT_FOUND', 'سفارش فروشنده یافت نشد');
+  }
+
+  if (sellerOrder.status !== 'DELIVERED') {
+    throw new AppError(409, 'INVALID_ORDER_STATUS', 'این سفارش در وضعیت فعلی قابل تسویه نیست');
+  }
+
+  await writeAudit(prisma, {
+    actor: adminUser,
+    action: 'SELLER_ORDER_SETTLED',
+    entity: 'MARKET_SELLER_ORDER',
+    entityId: sellerOrderId,
+    next: {
+      sellerOrderId,
+      amount: sellerOrder.itemsSubtotal,
+    },
+  });
+
+  const unsettledCount = await prisma.marketSellerOrder.count({
+    where: {
+      storeId: sellerOrder.storeId,
+      status: 'DELIVERED',
+      id: { not: sellerOrderId },
+    },
+  });
+
+  if (unsettledCount === 0) {
+    await prisma.marketStore.update({
+      where: { id: sellerOrder.storeId },
+      data: { financialStatus: 'ACTIVE' },
+    });
+  }
+
+  return { message: 'Seller order settled successfully' };
 }
