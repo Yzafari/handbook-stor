@@ -136,3 +136,16 @@ export async function deleteAdminCategory(id) {
   );
   return response.data?.data;
 }
+
+export async function fetchSellerOrders() {
+  const response = await api.get('/v1/market/seller/orders');
+  return response.data?.data ?? [];
+}
+
+export async function shipSellerOrder(id, trackingCode) {
+  const response = await api.put(
+    `/v1/market/seller/orders/${encodeURIComponent(id)}/ship`,
+    { trackingCode }
+  );
+  return response.data?.data;
+}

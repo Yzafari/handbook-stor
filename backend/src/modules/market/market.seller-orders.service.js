@@ -57,7 +57,7 @@ export async function confirmDeliveryByBuyer(buyerUserId, sellerOrderId) {
         orderId: true,
         itemsSubtotal: true,
         commissionRateBp: true,
-        order: { select: { id: true, buyerUserId: true } },
+        order: { select: { id: true, buyerUserId: true, grandTotal: true } },
       },
     });
 
@@ -93,17 +93,24 @@ export async function confirmDeliveryByBuyer(buyerUserId, sellerOrderId) {
       Number(sellerOrder.itemsSubtotal) * (Number(sellerOrder.commissionRateBp || 0) / 10000);
 
     try {
-      const highestPlan = await prisma.plan.findFirst({
-        orderBy: { price: 'desc' },
-        select: { id: true },
+      const thresholdRow = await prisma.marketSetting.findUnique({
+        where: { key: 'gift.threshold' },
       });
+      const threshold = thresholdRow ? Number(thresholdRow.value) : 0;
 
-      if (highestPlan) {
-        await activateSubscription(null, {
-          userId: buyerUserId,
-          planId: highestPlan.id,
-          durationDays: 180,
+      if (threshold > 0 && Number(sellerOrder.order?.grandTotal) >= threshold) {
+        const highestPlan = await prisma.plan.findFirst({
+          orderBy: { price: 'desc' },
+          select: { id: true },
         });
+
+        if (highestPlan) {
+          await activateSubscription(null, {
+            userId: buyerUserId,
+            planId: highestPlan.id,
+            durationDays: 180,
+          });
+        }
       }
     } catch {
       // Gift subscription failures must never block delivery confirmation.

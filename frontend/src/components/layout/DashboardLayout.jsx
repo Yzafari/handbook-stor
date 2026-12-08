@@ -39,6 +39,9 @@ const DashboardLayout = () => {
           <Link to="/store" className="block px-4 py-2 text-gray-700 hover:bg-blue-50 hover:text-blue-600 rounded-lg transition-colors">
             فروشگاه من
           </Link>
+          <Link to="/seller/orders" className="block px-4 py-2 text-gray-700 hover:bg-blue-50 hover:text-blue-600 rounded-lg transition-colors">
+            سفارشهای فروشگاه
+          </Link>
           {isAdmin && (
             <Link to="/admin" className="block px-4 py-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors font-medium mt-4 border-t border-gray-100 pt-4">
               پنل مدیریت
