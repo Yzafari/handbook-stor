@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Percent,
   ShieldCheck,
   Store,
   Users,
@@ -49,6 +50,11 @@ const ADMIN_NAVIGATION = [
     to: '/admin/market',
     label: 'فروشگاهها',
     icon: Store
+  },
+  {
+    to: '/admin/tax-rules',
+    label: 'قوانین مالیات',
+    icon: Percent
   }
 ];
 

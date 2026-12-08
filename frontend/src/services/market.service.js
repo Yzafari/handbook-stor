@@ -86,3 +86,28 @@ export async function fetchAdminImportJob(id) {
   );
   return response.data?.data;
 }
+
+export async function fetchAdminTaxRules() {
+  const response = await api.get('/v1/market/admin/tax-rules');
+  return response.data?.data;
+}
+
+export async function createAdminTaxRule(data) {
+  const response = await api.post('/v1/market/admin/tax-rules', data);
+  return response.data?.data;
+}
+
+export async function updateAdminTaxRule(id, data) {
+  const response = await api.put(
+    `/v1/market/admin/tax-rules/${encodeURIComponent(id)}`,
+    data
+  );
+  return response.data?.data;
+}
+
+export async function deleteAdminTaxRule(id) {
+  const response = await api.delete(
+    `/v1/market/admin/tax-rules/${encodeURIComponent(id)}`
+  );
+  return response.data?.data;
+}
