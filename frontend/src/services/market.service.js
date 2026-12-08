@@ -149,3 +149,8 @@ export async function shipSellerOrder(id, trackingCode) {
   );
   return response.data?.data;
 }
+
+export async function fetchAdminFinancialReports() {
+  const response = await api.get('/v1/market/admin/reports/financial');
+  return response.data?.data;
+}

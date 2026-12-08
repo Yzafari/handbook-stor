@@ -25,6 +25,7 @@ import AuditLogs from '../pages/admin/AuditLogs.jsx';
 import Documents from '../pages/admin/Documents.jsx';
 import MarketTaxRules from '../pages/admin/MarketTaxRules.jsx';
 import MarketCategories from '../pages/admin/MarketCategories.jsx';
+import MarketReports from '../pages/admin/MarketReports.jsx';
 import MarketStores from '../pages/admin/MarketStores.jsx';
 import MarketStores from '../pages/admin/MarketStores.jsx';
 
@@ -63,6 +64,7 @@ export function AppRoutes() {
           <Route path="/admin/market" element={<MarketStores />} />
           <Route path="/admin/market" element={<MarketStores />} />
           <Route path="/admin/tax-rules" element={<MarketTaxRules />} />
+          <Route path="/admin/reports" element={<MarketReports />} />
           <Route path="/admin/categories" element={<MarketCategories />} />
         </Route>
       </Route>

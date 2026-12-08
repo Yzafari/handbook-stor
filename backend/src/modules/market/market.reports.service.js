@@ -26,3 +26,29 @@ export async function reportViolation(user, targetType, targetId, reason) {
 
   return { message: 'Violation reported successfully' };
 }
+
+const SALES_STATUSES = ['PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'COMPLETED'];
+
+export async function getFinancialStats() {
+  const orderTotals = await prisma.marketOrder.aggregate({
+    where: { status: { in: SALES_STATUSES } },
+    _sum: { grandTotal: true },
+    _count: { _all: true },
+  });
+
+  const sellerOrders = await prisma.marketSellerOrder.findMany({
+    where: { order: { status: { in: SALES_STATUSES } } },
+    select: { itemsSubtotal: true, commissionRateBp: true },
+  });
+
+  const totalCommission = sellerOrders.reduce(
+    (sum, so) => sum + (Number(so.itemsSubtotal) * (so.commissionRateBp ?? 0)) / 10000,
+    0,
+  );
+
+  return {
+    totalSales: Number(orderTotals._sum.grandTotal ?? 0),
+    totalOrders: orderTotals._count._all,
+    totalCommission,
+  };
+}

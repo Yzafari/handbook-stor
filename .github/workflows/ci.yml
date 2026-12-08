@@ -30,7 +30,10 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
       - run: npm run check
-      - run: npm test
+      - name: Generate Prisma client
+        run: npx prisma generate
+      - name: Backend tests
+        run: npm test
       - name: Validate Prisma schema
         run: npx prisma validate
         env:

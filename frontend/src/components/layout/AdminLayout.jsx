@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   Activity,
+  BarChart3,
   CreditCard,
   FileSearch,
   Database,
@@ -61,6 +62,11 @@ const ADMIN_NAVIGATION = [
     to: '/admin/categories',
     label: 'دسته‌بندی‌ها',
     icon: FolderTree
+  },
+  {
+    to: '/admin/reports',
+    label: 'گزارش‌های مالی',
+    icon: BarChart3
   }
 ];
 
