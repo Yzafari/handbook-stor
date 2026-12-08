@@ -1,0 +1,53 @@
+{
+  "name": "gridhand",
+  "version": "1.0.0",
+  "description": "Grid Hand SaaS Backend",
+  "main": "src/server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js",
+    "test": "node --experimental-test-module-mocks --test tests/*.test.js ../datacenter/tests/*.test.mjs",
+    "check": "node scripts/check-project.js && node scripts/check-deployment.js && node scripts/check-nginx.js && node scripts/check-dockerignore.js && node --check ../datacenter/server.mjs",
+    "worker:documents": "node src/workers/document-index.worker.js",
+    "worker:ocr": "node src/workers/ocr.worker.js",
+    "worker:all": "node src/workers/all.worker.js",
+    "documents:import": "node scripts/import-documents.js",
+    "prisma:validate": "prisma validate",
+    "prisma:generate": "prisma generate",
+    "documents:reindex": "node scripts/reindex-documents.js"
+  },
+  "prisma": {
+    "seed": "node prisma/seed.js"
+  },
+  "dependencies": {
+    "axios": "^1.22.0",
+    "bcryptjs": "^2.4.3",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
+    "dayjs": "^1.11.23",
+    "dotenv": "^16.3.1",
+    "exceljs": "^4.4.0",
+    "express": "^4.18.2",
+    "express-rate-limit": "^7.5.1",
+    "express-validator": "^7.3.2",
+    "helmet": "^7.2.0",
+    "hpp": "^0.2.3",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^2.5.0",
+    "node-cron": "^4.6.0",
+    "nodemailer": "^10.4.0",
+    "redis": "^6.3.1",
+    "sharp": "^0.35.6",
+    "uuid": "^14.0.3",
+    "winston": "^3.19.0",
+    "zod": "^4.6.6"
+  },
+  "devDependencies": {
+    "@prisma/client": "^5.22.0",
+    "@prisma/prisma7": "^7.10.1",
+    "nodemon": "^3.0.1",
+    "prisma": "^5.22.0",
+    "yaml": "^2.9.1"
+  }
+}
