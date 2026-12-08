@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { optionalAuthenticate } from '../../middlewares/auth.middleware.js';
 import * as controller from './market.controller.js';
 import storesRouter from './market.stores.routes.js';
+import cartRouter from './market.cart.routes.js';
 
 const router = Router();
 
@@ -18,5 +19,6 @@ router.get('/stores/:id', controller.storeDetail);
 router.get('/search', controller.search);
 
 router.use('/', storesRouter);
+router.use('/', cartRouter);
 
 export default router;
