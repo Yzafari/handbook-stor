@@ -1,0 +1,44 @@
+import { Router } from 'express';
+import { optionalAuthenticate } from '../../middlewares/auth.middleware.js';
+import * as controller from './market.controller.js';
+import storesRouter from './market.stores.routes.js';
+import cartRouter from './market.cart.routes.js';
+import ordersRouter from './market.orders.routes.js';
+import settingsRouter from './market.settings.routes.js';
+import taxRouter from './market.tax.routes.js';
+import paymentRouter from './market.payment.routes.js';
+import sellerOrdersRouter from './market.seller-orders.routes.js';
+import categoriesRouter from './market.categories.routes.js';
+import adminInventoryRouter from './market.admin-inventory.routes.js';
+import opportunitiesRouter from './market.opportunities.routes.js';
+import priceRequestRouter from './market.price-request.routes.js';
+import reportsRouter from './market.reports.routes.js';
+
+const router = Router();
+
+router.use(optionalAuthenticate);
+
+router.get('/categories', controller.categories);
+router.get('/products/featured', controller.featuredProducts);
+router.get('/products', controller.products);
+router.get('/products/:id', controller.productDetail);
+router.get('/products/:id/listings', controller.productListings);
+router.get('/products/:id/price-history', controller.productPriceHistory);
+router.get('/stores', controller.stores);
+router.get('/stores/:id', controller.storeDetail);
+router.get('/search', controller.search);
+
+router.use('/', storesRouter);
+router.use('/', cartRouter);
+router.use('/', ordersRouter);
+router.use('/', settingsRouter);
+router.use('/', taxRouter);
+router.use('/', paymentRouter);
+router.use('/', sellerOrdersRouter);
+router.use('/', categoriesRouter);
+router.use('/', adminInventoryRouter);
+router.use('/', opportunitiesRouter);
+router.use('/', priceRequestRouter);
+router.use('/', reportsRouter);
+
+export default router;

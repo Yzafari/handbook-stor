@@ -1,0 +1,357 @@
+import prisma from '../../config/database.js';
+import { AppError } from '../../utils/response.util.js';
+import {
+  publicListingWhere,
+  PUBLIC_STORE_WHERE,
+  serializePrice,
+  parsePagination,
+  buildListingExtra,
+  buildProductFilter,
+  buildProductWhere,
+  normalizeSort,
+  PRODUCT_AVAILABLE_FIRST,
+} from './market.logic.js';
+
+const categorySelect = {
+  id: true,
+  name: true,
+  parentId: true,
+  sortOrder: true,
+};
+
+const storeSelect = {
+  id: true,
+  code: true,
+  name: true,
+  province: true,
+  city: true,
+};
+
+function listingSelect(listingExtra = {}) {
+  return {
+    price: true,
+    currency: true,
+    priceVerified: true,
+    lastPriceUpdate: true,
+    availability: true,
+    inventoryQuantity: true,
+    store: { select: storeSelect },
+  };
+}
+
+export function productCardSelect(listingExtra = {}) {
+  const visibleListings = publicListingWhere(listingExtra);
+
+  return {
+    id: true,
+    code: true,
+    name: true,
+    description: true,
+    brand: true,
+    images: true,
+    viewCount: true,
+    createdAt: true,
+    category: { select: { id: true, name: true } },
+    manufacturer: { select: { id: true, name: true } },
+    listings: {
+      where: visibleListings,
+      orderBy: [{ price: { sort: 'asc', nulls: 'last' } }],
+      take: 20,
+      select: listingSelect(listingExtra),
+    },
+    _count: {
+      select: {
+        listings: { where: visibleListings },
+      },
+    },
+  };
+}
+
+function toPublicListing(listing) {
+  return {
+    price: serializePrice(listing),
+    lastPriceUpdate: listing.lastPriceUpdate,
+    availability: listing.availability,
+    inventoryQuantity: listing.inventoryQuantity,
+    store: listing.store,
+  };
+}
+
+export function toCard(product) {
+  const listings = product.listings ?? [];
+  const firstListing = listings[0] ?? null;
+  const availableListing = listings.find(listing => listing.availability === 'IN_STOCK') ?? null;
+  const sellersCount = product._count?.listings ?? 0;
+
+  return {
+    id: product.id,
+    code: product.code,
+    name: product.name,
+    description: typeof product.description === 'string'
+      ? product.description.slice(0, 160)
+      : product.description,
+    brand: product.brand,
+    image: Array.isArray(product.images) ? product.images[0] ?? null : null,
+    images: Array.isArray(product.images) ? product.images.slice(0, 2) : [],
+    viewCount: product.viewCount,
+    createdAt: product.createdAt,
+    category: product.category,
+    manufacturer: product.manufacturer,
+    sellersCount,
+    available: sellersCount > 0,
+    bestPrice: firstListing ? serializePrice(firstListing) : null,
+    cheapestStore: firstListing?.store ?? null,
+    availability: availableListing
+      ? 'IN_STOCK'
+      : firstListing?.availability ?? null,
+  };
+}
+
+export async function listCategories() {
+  return prisma.marketCategory.findMany({
+    where: { isActive: true },
+    orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+    select: categorySelect,
+  });
+}
+
+export async function resolveCategoryIds(categoryId) {
+  if (!categoryId) return [];
+
+  const ids = [categoryId];
+  let parents = [categoryId];
+
+  for (let depth = 0; depth < 4 && parents.length > 0; depth += 1) {
+    const children = await prisma.marketCategory.findMany({
+      where: { isActive: true, parentId: { in: parents } },
+      select: { id: true },
+    });
+    parents = children.map(category => category.id);
+    ids.push(...parents);
+  }
+
+  return [...new Set(ids)];
+}
+
+export async function listProducts(query = {}) {
+  const { page, limit, skip } = parsePagination(query);
+  const listingExtra = buildListingExtra(query);
+  const categoryIds = query.categoryId
+    ? await resolveCategoryIds(query.categoryId)
+    : undefined;
+  const filters = {
+    q: query.q,
+    categoryIds,
+    brand: query.brand,
+    manufacturerId: query.manufacturerId,
+  };
+  const where = buildProductWhere(filters, listingExtra);
+  const sort = normalizeSort(query.sort);
+
+  if (sort === 'cheapest' || sort === 'expensive') {
+    const direction = sort === 'cheapest' ? 'asc' : 'desc';
+    const grouped = await prisma.marketListing.groupBy({
+      by: ['productId'],
+      where: publicListingWhere({
+        ...listingExtra,
+        priceVerified: true,
+        price: { not: null },
+        product: buildProductFilter(filters),
+      }),
+      _min: { price: true },
+      orderBy: { _min: { price: direction } },
+      skip,
+      take: limit,
+    });
+
+    const productIds = grouped.map(item => item.productId);
+    const [products, total] = await Promise.all([
+      productIds.length
+        ? prisma.marketProduct.findMany({
+          where: { ...where, id: { in: productIds } },
+          select: productCardSelect(listingExtra),
+        })
+        : [],
+      prisma.marketProduct.count({ where }),
+    ]);
+    const byId = new Map(products.map(product => [product.id, product]));
+
+    return {
+      items: productIds.map(id => byId.get(id)).filter(Boolean).map(toCard),
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+    };
+  }
+
+  const orderBy = [
+    PRODUCT_AVAILABLE_FIRST,
+    {
+      newest: { createdAt: 'desc' },
+      mostViewed: { viewCount: 'desc' },
+      mostSellers: { listings: { _count: 'desc' } },
+    }[sort] ?? { createdAt: 'desc' },
+  ];
+
+  const [products, total] = await Promise.all([
+    prisma.marketProduct.findMany({
+      where,
+      orderBy,
+      skip,
+      take: limit,
+      select: productCardSelect(listingExtra),
+    }),
+    prisma.marketProduct.count({ where }),
+  ]);
+
+  return {
+    items: products.map(toCard),
+    page,
+    limit,
+    total,
+    totalPages: Math.ceil(total / limit),
+  };
+}
+
+export async function getProduct(id) {
+  const product = await prisma.marketProduct.findFirst({
+    where: { id, ...buildProductWhere({}) },
+    select: productCardSelect(),
+  });
+
+  if (!product) {
+    throw new AppError(404, 'PRODUCT_NOT_FOUND', 'محصول یافت نشد');
+  }
+
+  prisma.marketProduct.update({
+    where: { id },
+    data: { viewCount: { increment: 1 } },
+    select: { id: true },
+  }).catch(() => {});
+
+  const available = (await prisma.marketListing.count({
+    where: publicListingWhere({ productId: id }),
+  })) > 0;
+
+  return { ...toCard(product), available };
+}
+
+export async function getProductListings(id) {
+  const product = await prisma.marketProduct.findFirst({
+    where: { id, ...buildProductWhere({}) },
+    select: { id: true },
+  });
+
+  if (!product) {
+    throw new AppError(404, 'PRODUCT_NOT_FOUND', 'محصول یافت نشد');
+  }
+
+  const listings = await prisma.marketListing.findMany({
+    where: publicListingWhere({ productId: id }),
+    orderBy: [{ price: { sort: 'asc', nulls: 'last' } }],
+    select: listingSelect(),
+  });
+
+  return listings.map(toPublicListing);
+}
+
+export async function getFeatured(limit = 8, max = 10) {
+  const take = Math.min(Math.max(1, Number(limit) || 8), max);
+  const products = await prisma.marketProduct.findMany({
+    where: buildProductWhere({}, { priceVerified: true, price: { not: null } }),
+    orderBy: { viewCount: 'desc' },
+    take,
+    select: productCardSelect({ priceVerified: true, price: { not: null } }),
+  });
+
+  return products.map(toCard);
+}
+
+export async function getPriceHistory(productId, days = 180) {
+  const product = await prisma.marketProduct.findFirst({
+    where: { id: productId, ...buildProductWhere({}) },
+    select: { id: true },
+  });
+
+  if (!product) {
+    throw new AppError(404, 'PRODUCT_NOT_FOUND', 'محصول یافت نشد');
+  }
+
+  const since = new Date();
+  since.setDate(since.getDate() - Math.max(1, Number(days) || 180));
+
+  return prisma.marketPriceHistory.findMany({
+    where: {
+      productId,
+      createdAt: { gte: since },
+      priceVerified: true,
+      price: { not: null },
+    },
+    orderBy: { createdAt: 'asc' },
+    select: {
+      price: true,
+      currency: true,
+      createdAt: true,
+    },
+  }).then(rows => rows.map(row => ({
+    price: serializePrice({ ...row, priceVerified: true }),
+    createdAt: row.createdAt,
+  })));
+}
+
+export async function listStores({ q, province, page: requestedPage, limit: requestedLimit } = {}) {
+  const { page, limit, skip } = parsePagination({ page: requestedPage, limit: requestedLimit });
+  const where = {
+    ...PUBLIC_STORE_WHERE,
+    ...(province ? { province } : {}),
+    ...(typeof q === 'string' && q.trim()
+      ? {
+        OR: [
+          { name: { contains: q.trim().slice(0, 120), mode: 'insensitive' } },
+          { code: { contains: q.trim().slice(0, 120), mode: 'insensitive' } },
+        ],
+      }
+      : {}),
+  };
+
+  const [stores, total] = await Promise.all([
+    prisma.marketStore.findMany({
+      where,
+      orderBy: { name: 'asc' },
+      skip,
+      take: limit,
+      select: storeSelect,
+    }),
+    prisma.marketStore.count({ where }),
+  ]);
+
+  return {
+    items: stores,
+    page,
+    limit,
+    total,
+    totalPages: Math.ceil(total / limit),
+  };
+}
+
+export async function getStore(idOrCode) {
+  const store = await prisma.marketStore.findFirst({
+    where: {
+      OR: [{ id: idOrCode }, { code: idOrCode }],
+      ...PUBLIC_STORE_WHERE,
+    },
+    select: {
+      ...storeSelect,
+      description: true,
+      logo: true,
+      website: true,
+    },
+  });
+
+  if (!store) {
+    throw new AppError(404, 'STORE_NOT_FOUND', 'فروشگاه یافت نشد');
+  }
+
+  return store;
+}
