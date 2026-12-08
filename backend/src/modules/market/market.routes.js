@@ -11,6 +11,8 @@ import sellerOrdersRouter from './market.seller-orders.routes.js';
 import categoriesRouter from './market.categories.routes.js';
 import adminInventoryRouter from './market.admin-inventory.routes.js';
 import opportunitiesRouter from './market.opportunities.routes.js';
+import priceRequestRouter from './market.price-request.routes.js';
+import reportsRouter from './market.reports.routes.js';
 
 const router = Router();
 
@@ -36,5 +38,7 @@ router.use('/', sellerOrdersRouter);
 router.use('/', categoriesRouter);
 router.use('/', adminInventoryRouter);
 router.use('/', opportunitiesRouter);
+router.use('/', priceRequestRouter);
+router.use('/', reportsRouter);
 
 export default router;
