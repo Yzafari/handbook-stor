@@ -618,6 +618,7 @@ model MarketListing {
   product           MarketProduct       @relation(fields: [productId], references: [id])
   store             MarketStore         @relation(fields: [storeId], references: [id])
   priceHistory      MarketPriceHistory[]
+  cartItems         MarketCartItem[]
 
   @@unique([productId, storeId])
   @@index([storeId])
@@ -709,4 +710,147 @@ model MarketStoreFile {
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
   store        MarketStore @relation(fields: [storeId], references: [id], onDelete: Cascade)
+}
+
+enum MarketOrderStatus {
+  AWAITING_SUPPORT
+  AWAITING_PAYMENT
+  REJECTED
+  CANCELLED
+  PAID
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  COMPLETED
+  REFUND_PENDING
+  REFUNDED
+  DISPUTED
+}
+
+enum MarketSellerOrderStatus {
+  PENDING
+  CONFIRMED
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  DISPUTED
+}
+
+model MarketCart {
+  id        String           @id @default(cuid())
+  userId    String
+  name      String
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  items     MarketCartItem[]
+
+  @@unique([userId, name])
+  @@index([userId])
+}
+
+model MarketCartItem {
+  id        String        @id @default(cuid())
+  cartId    String
+  listingId String
+  quantity  Int
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  cart      MarketCart    @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  listing   MarketListing @relation(fields: [listingId], references: [id])
+
+  @@unique([cartId, listingId])
+}
+
+model MarketOrder {
+  id                String               @id @default(cuid())
+  orderNumber       String               @unique
+  buyerId           String
+  cartName          String?
+  status            MarketOrderStatus    @default(AWAITING_SUPPORT)
+  buyerPhone        String
+  companyName       String?
+  shipProvince      String
+  shipCity          String
+  shipAddress       String
+  buyerNote         String?
+  currency          String
+  itemsSubtotal     Decimal              @db.Decimal(18, 0)
+  taxTotal          Decimal              @db.Decimal(18, 0)
+  shippingTotal     Decimal?             @db.Decimal(18, 0)
+  grandTotal        Decimal?             @db.Decimal(18, 0)
+  taxNote           String?
+  termsVersion      String
+  termsAcceptedAt   DateTime
+  giftApplied       Boolean              @default(false)
+  reviewNote        String?
+  reviewedById      String?
+  confirmedAt       DateTime?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+  sellerOrders      MarketSellerOrder[]
+
+  @@index([buyerId, createdAt])
+  @@index([status, createdAt])
+}
+
+model MarketSellerOrder {
+  id               String                   @id @default(cuid())
+  orderId          String
+  storeId          String
+  storeCode        String
+  storeName        String
+  status           MarketSellerOrderStatus  @default(PENDING)
+  itemsSubtotal    Decimal                  @db.Decimal(18, 0)
+  taxTotal         Decimal                  @db.Decimal(18, 0)
+  shippingAmount   Decimal?                 @db.Decimal(18, 0)
+  shippingNote     String?
+  commissionRateBp Int?
+  createdAt        DateTime                 @default(now())
+  updatedAt        DateTime                 @updatedAt
+  order            MarketOrder              @relation(fields: [orderId], references: [id])
+  items            MarketOrderItem[]
+
+  @@index([orderId])
+  @@index([storeId, status])
+}
+
+model MarketOrderItem {
+  id              String                 @id @default(cuid())
+  sellerOrderId   String
+  listingId       String
+  productId       String
+  productCode     String
+  productName     String
+  unitPrice       Decimal                @db.Decimal(18, 0)
+  currency        String
+  quantity        Int
+  lineSubtotal    Decimal                @db.Decimal(18, 0)
+  taxRateBp       Int                    @default(0)
+  taxAmount       Decimal                @db.Decimal(18, 0) @default(0)
+  sellerOrder     MarketSellerOrder      @relation(fields: [sellerOrderId], references: [id])
+
+  @@index([sellerOrderId])
+}
+
+model MarketTaxRule {
+  id         String   @id @default(cuid())
+  name       String
+  rateBp     Int
+  categoryId String?
+  isExempt   Boolean  @default(false)
+  validFrom  DateTime
+  validTo    DateTime?
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([isActive, validFrom])
+}
+
+model MarketSetting {
+  key         String   @id
+  value       Json
+  updatedById String?
+  updatedAt   DateTime @updatedAt
 }
