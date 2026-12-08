@@ -3,6 +3,8 @@ import { optionalAuthenticate } from '../../middlewares/auth.middleware.js';
 import * as controller from './market.controller.js';
 import storesRouter from './market.stores.routes.js';
 import cartRouter from './market.cart.routes.js';
+import ordersRouter from './market.orders.routes.js';
+import settingsRouter from './market.settings.routes.js';
 
 const router = Router();
 
@@ -20,5 +22,7 @@ router.get('/search', controller.search);
 
 router.use('/', storesRouter);
 router.use('/', cartRouter);
+router.use('/', ordersRouter);
+router.use('/', settingsRouter);
 
 export default router;

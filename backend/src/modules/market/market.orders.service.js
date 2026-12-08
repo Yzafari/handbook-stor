@@ -1,0 +1,292 @@
+import prisma from '../../config/database.js';
+import { AppError } from '../../utils/response.util.js';
+import { getActiveSubscription } from '../../services/subscription.service.js';
+import { createNotification } from '../../services/notification.service.js';
+import { notifyAdmins } from './market.stores.service.js';
+import { writeAudit } from './market.audit.js';
+import { isListingOrderable, checkQuantity, LISTING_SELECT } from './market.cart.service.js';
+import { computeOrderTotals, normalizeIranPhone } from './market.money.js';
+import { getPurchaseAccess, DEFAULT_TRIAL_DAYS } from './market.access.js';
+import { MARKET_TERMS } from './market.terms.js';
+
+function toDecimalString(value) {
+  return value === null || value === undefined ? null : String(value);
+}
+
+export async function getMyPurchaseAccess(user) {
+  const [activeSubscription, dbUser] = await Promise.all([
+    getActiveSubscription(user.id),
+    prisma.user.findUnique({
+      where: { id: user.id },
+      select: { createdAt: true },
+    }),
+  ]);
+
+  return getPurchaseAccess({
+    activeSubscription,
+    createdAt: dbUser?.createdAt ?? null,
+    trialDays: DEFAULT_TRIAL_DAYS,
+  });
+}
+
+export function toBuyerOrder(order) {
+  if (!order) return null;
+
+  return {
+    id: order.id,
+    code: order.code,
+    status: order.status,
+    currency: order.currency ?? 'IRR',
+    itemsSubtotal: toDecimalString(order.itemsSubtotal),
+    taxTotal: toDecimalString(order.taxTotal),
+    shippingTotal: toDecimalString(order.shippingTotal),
+    grandTotal: toDecimalString(order.grandTotal),
+    createdAt: order.createdAt,
+    updatedAt: order.updatedAt,
+  };
+}
+
+export async function createPurchaseRequest(user, input) {
+  if (input?.acceptTerms !== true) {
+    throw new AppError(400, 'TERMS_NOT_ACCEPTED', 'پذیرش شرایط معامله الزامی است');
+  }
+
+  const phone = normalizeIranPhone(input.phone);
+  if (!phone.ok) {
+    throw new AppError(400, 'INVALID_PHONE', 'شماره تلفن نامعتبر است');
+  }
+
+  const access = await getMyPurchaseAccess(user);
+  if (!access.allowed) {
+    throw new AppError(403, 'PURCHASE_NOT_ALLOWED', 'دسترسی خرید برای این کاربر فعال نیست');
+  }
+
+  const buyerOrder = await prisma.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'market-checkout:' + user.id}))`;
+
+      if (typeof input.cartId !== 'string' || input.cartId.length === 0) {
+        throw new AppError(404, 'CART_NOT_FOUND', 'سبد خرید یافت نشد');
+      }
+
+      const cart = await tx.marketCart.findFirst({
+        where: { id: input.cartId, userId: user.id },
+      });
+
+      if (!cart) {
+        throw new AppError(404, 'CART_NOT_FOUND', 'سبد خرید یافت نشد');
+      }
+
+      const items = await tx.marketCartItem.findMany({
+        where: { cartId: cart.id },
+        include: { listing: { select: LISTING_SELECT } },
+      });
+
+      if (items.length === 0) {
+        throw new AppError(400, 'CART_EMPTY', 'سبد خرید خالی است');
+      }
+
+      const hasInvalidItem = items.some(
+        (item) =>
+          !isListingOrderable(item.listing) ||
+          checkQuantity(item.listing, item.quantity) !== null,
+      );
+
+      if (hasInvalidItem) {
+        throw new AppError(409, 'CART_INVALID', 'سبد خرید شامل اقلام نامعتبر است');
+      }
+
+      const lines = items.map((item) => ({
+        lineSubtotal: String(Number(item.listing.price) * item.quantity),
+        categoryId: item.listing.product?.categoryId ?? null,
+      }));
+
+      const taxRules = await tx.marketTaxRule.findMany({ where: { isActive: true } });
+      const totals = computeOrderTotals({ lines, taxRules });
+
+      const [sequence] = await tx.$queryRaw`SELECT nextval('market_order_no_seq')::int AS n`;
+      const code = `GH-${sequence.n}`;
+
+      const storeGroups = new Map();
+      for (const item of items) {
+        const storeId = item.listing.store.id;
+        if (!storeGroups.has(storeId)) storeGroups.set(storeId, []);
+        storeGroups.get(storeId).push(item);
+      }
+
+      const sellerOrders = [...storeGroups.entries()].map(([storeId, groupItems]) => {
+        const groupTotals = computeOrderTotals({
+          lines: groupItems.map((item) => ({
+            lineSubtotal: String(Number(item.listing.price) * item.quantity),
+            categoryId: item.listing.product?.categoryId ?? null,
+          })),
+          taxRules,
+        });
+
+        return {
+          storeId,
+          itemsSubtotal: groupTotals.itemsSubtotal,
+          taxTotal: groupTotals.taxTotal,
+        };
+      });
+
+      const order = await tx.marketOrder.create({
+        data: {
+          code,
+          status: 'AWAITING_SUPPORT',
+          buyerUserId: user.id,
+          currency: items[0].listing.currency ?? 'IRR',
+          itemsSubtotal: totals.itemsSubtotal,
+          taxTotal: totals.taxTotal,
+          shippingTotal: null,
+          grandTotal: null,
+          sellerOrders: { create: sellerOrders },
+          items: {
+            create: items.map((item) => ({
+              storeId: item.listing.store.id,
+              listingId: item.listingId,
+              productId: item.listing.product?.id ?? null,
+              productName: item.listing.product?.name ?? null,
+              unitPrice: String(item.listing.price),
+              quantity: item.quantity,
+              lineSubtotal: String(Number(item.listing.price) * item.quantity),
+            })),
+          },
+        },
+        select: { id: true },
+      });
+
+      await tx.marketCartItem.deleteMany({ where: { cartId: cart.id } });
+
+      await writeAudit(tx, {
+        actor: user,
+        action: 'ORDER_REQUEST_CREATED',
+        entity: 'MARKET_ORDER',
+        entityId: order.id,
+        previous: null,
+        next: { id: order.id, code, status: 'AWAITING_SUPPORT' },
+      });
+
+      const reloaded = await tx.marketOrder.findUnique({
+        where: { id: order.id },
+        include: {
+          sellerOrders: true,
+          items: true,
+        },
+      });
+
+      return toBuyerOrder(reloaded);
+    },
+    { timeout: 30000 },
+  );
+
+  try {
+    await notifyAdmins(
+      'درخواست خرید جدید',
+      `درخواست خرید ${buyerOrder.code} ثبت شد.`,
+    );
+
+    await createNotification({
+      userId: user.id,
+      type: 'MARKET',
+      title: 'درخواست خرید ثبت شد',
+      body: `درخواست خرید شما با کد ${buyerOrder.code} ثبت شد و در انتظار بررسی پشتیبانی است.`,
+    });
+  } catch {
+    // Notification failures must never block the order response.
+  }
+
+  return buyerOrder;
+}
+
+const ACTIVE_ORDER_STATUSES = ['AWAITING_SUPPORT', 'CONFIRMED', 'PROCESSING', 'SHIPPED'];
+const HISTORY_ORDER_STATUSES = ['DELIVERED', 'CANCELED', 'REJECTED'];
+const CANCELABLE_ORDER_STATUSES = ['AWAITING_SUPPORT'];
+const ORDER_INCLUDE = { sellerOrders: true, items: true };
+const MAX_PAGE_LIMIT = 50;
+
+export async function listMyOrders(userId, { scope, page, limit } = {}) {
+  const safePage = Math.max(1, Number.parseInt(page, 10) || 1);
+  const safeLimit = Math.min(MAX_PAGE_LIMIT, Math.max(1, Number.parseInt(limit, 10) || 20));
+
+  const statuses = scope === 'history' ? HISTORY_ORDER_STATUSES : ACTIVE_ORDER_STATUSES;
+  const where = { buyerUserId: userId, status: { in: statuses } };
+
+  const [orders, total] = await Promise.all([
+    prisma.marketOrder.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      skip: (safePage - 1) * safeLimit,
+      take: safeLimit,
+      include: ORDER_INCLUDE,
+    }),
+    prisma.marketOrder.count({ where }),
+  ]);
+
+  return {
+    items: orders.map(toBuyerOrder),
+    page: safePage,
+    limit: safeLimit,
+    total,
+  };
+}
+
+export async function getMyOrder(userId, id) {
+  const order = await prisma.marketOrder.findFirst({
+    where: { id, buyerUserId: userId },
+    include: ORDER_INCLUDE,
+  });
+
+  if (!order) {
+    throw new AppError(404, 'ORDER_NOT_FOUND', 'سفارش یافت نشد');
+  }
+
+  return toBuyerOrder(order);
+}
+
+export async function cancelMyOrder(userId, id) {
+  const cancelledOrder = await prisma.$transaction(async (tx) => {
+    const existing = await tx.marketOrder.findFirst({
+      where: { id, buyerUserId: userId },
+      select: { id: true, code: true, status: true },
+    });
+
+    if (!existing) {
+      throw new AppError(404, 'ORDER_NOT_FOUND', 'سفارش یافت نشد');
+    }
+
+    const result = await tx.marketOrder.updateMany({
+      where: {
+        id,
+        buyerUserId: userId,
+        status: { in: CANCELABLE_ORDER_STATUSES },
+      },
+      data: { status: 'CANCELED' },
+    });
+
+    if (result.count === 0) {
+      throw new AppError(409, 'INVALID_ORDER_STATUS', 'این سفارش در وضعیت فعلی قابل لغو نیست');
+    }
+
+    await writeAudit(tx, {
+      actor: { id: userId },
+      action: 'ORDER_CANCELED_BY_BUYER',
+      entity: 'MARKET_ORDER',
+      entityId: id,
+      previous: existing,
+      next: { id, code: existing.code, status: 'CANCELED' },
+    });
+
+    return tx.marketOrder.findUnique({
+      where: { id },
+      include: ORDER_INCLUDE,
+    });
+  });
+
+  await notifyAdmins(
+    'سفارش لغو شد',
+    `سفارش ${cancelledOrder.code} توسط خریدار لغو شد.`,
+  );
+
+  return toBuyerOrder(cancelledOrder);
+}

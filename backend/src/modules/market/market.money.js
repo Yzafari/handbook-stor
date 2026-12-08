@@ -68,3 +68,13 @@ export function computeOrderTotals({ lines = [], taxRules = [], now = new Date()
     taxNote,
   };
 }
+
+export function normalizeIranPhone(phone) {
+  const cleaned = String(phone).replace(/[^0-9]/g, '');
+
+  if (cleaned.startsWith('98') && cleaned.length === 12) return { ok: true, value: '0' + cleaned.slice(2) };
+  if (cleaned.startsWith('9') && cleaned.length === 10) return { ok: true, value: '0' + cleaned };
+  if (cleaned.startsWith('09') && cleaned.length === 11) return { ok: true, value: cleaned };
+
+  return { ok: false, value: null };
+}
