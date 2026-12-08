@@ -223,6 +223,7 @@ export type StoreApplication = {
   status: StoreApplicationStatus;
   reviewNote: string | null;
   needsCorrection: boolean;
+  documents: Array<{ title: string; url: string }>;
   reviewedAt: string | null;
   createdAt: string;
   updatedAt: string;

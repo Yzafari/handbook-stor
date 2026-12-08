@@ -1,11 +1,40 @@
+import fs from 'fs';
 import { Router } from 'express';
+import multer from 'multer';
+import { randomUUID } from 'node:crypto';
 import { authenticate } from '../../middlewares/auth.middleware.js';
 import { authorizeRoles } from '../../middlewares/role.middleware.js';
 import { validate } from '../../middlewares/validation.middleware.js';
 import { z } from 'zod';
 import * as controller from './market.stores.controller.js';
+import { AppError, created } from '../../utils/response.util.js';
 
 const router = Router();
+
+const STORE_DOC_DIR = 'uploads/store-docs/';
+const STORE_DOC_EXTENSIONS = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'application/pdf': '.pdf',
+};
+
+fs.mkdirSync('uploads/store-docs', { recursive: true });
+
+const storeDocumentUpload = multer({
+  storage: multer.diskStorage({
+    destination: STORE_DOC_DIR,
+    filename(req, file, callback) {
+      callback(null, `${randomUUID()}${STORE_DOC_EXTENSIONS[file.mimetype]}`);
+    },
+  }),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  fileFilter(req, file, callback) {
+    if (!Object.hasOwn(STORE_DOC_EXTENSIONS, file.mimetype)) {
+      return callback(new AppError(415, 'UNSUPPORTED_FILE_TYPE', 'نوع فایل مجاز نیست'));
+    }
+    callback(null, true);
+  },
+});
 
 const idParams = z.object({
   id: z.string().trim().min(1).max(128),
@@ -22,7 +51,14 @@ const applicationBody = z.object({
   licenseNumber: z.string().trim().max(60).optional(),
   documents: z.array(z.object({
     title: z.string().trim().min(1).max(120),
-    url: z.string().trim().url().max(500).refine(value => value.startsWith('https://')),
+    url: z.string().trim().max(500).refine((value) => {
+      if (/^uploads\/store-docs\/[0-9a-f-]{36}\.(jpg|png|pdf)$/.test(value)) return true;
+      try {
+        return new URL(value).protocol === 'https:';
+      } catch {
+        return false;
+      }
+    }),
   })).max(5).optional(),
 });
 
@@ -56,6 +92,24 @@ router.post(
   validate({ body: applicationBody }),
   controller.createApplication,
 );
+router.post(
+  '/store-applications/upload-document',
+  authenticate,
+  (req, res, next) => {
+    storeDocumentUpload.single('document')(req, res, (error) => {
+      if (!error) return next();
+      if (error instanceof multer.MulterError) {
+        return next(new AppError(error.code === 'LIMIT_FILE_SIZE' ? 413 : 400, 'UPLOAD_ERROR', 'بارگذاری فایل ناموفق بود'));
+      }
+      return next(error);
+    });
+  },
+  (req, res, next) => {
+    if (!req.file) return next(new AppError(400, 'FILE_REQUIRED', 'فایلی بارگذاری نشده است'));
+    return created(res, { path: `${STORE_DOC_DIR}${req.file.filename}` }, 'فایل بارگذاری شد');
+  },
+);
+
 router.get(
   '/store-applications/my',
   authenticate,

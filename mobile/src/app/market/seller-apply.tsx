@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import * as DocumentPicker from 'expo-document-picker';
 import { AppScreen } from '../../features/common/AppScreen';
 import { SELLER_TEXTS } from '../../features/market/sellerTexts';
 import {
@@ -20,6 +21,7 @@ import {
   updateStoreApplication,
   type StoreApplicationInput,
 } from '../../core/network/market';
+import { api } from '../../core/network/api';
 import { useAuth } from '../../core/auth/AuthContext';
 import { useDesignTokens } from '../../core/theme/useDesignTokens';
 import { getUi } from '../../core/theme/gridhandUi';
@@ -65,6 +67,15 @@ export default function SellerApplyScreen() {
   const [loading, setLoading] = useState(Boolean(id));
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState('');
+  const [documents, setDocuments] = useState<{ title: string; url: string }[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [toast, setToast] = useState('');
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(''), 2500);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   useEffect(() => {
     if (!user) {
@@ -101,6 +112,7 @@ export default function SellerApplyScreen() {
           description: application.description ?? '',
           licenseNumber: application.licenseNumber ?? '',
         });
+        setDocuments(application.documents ?? []);
       })
       .catch(() => {
         if (!cancelled) setLoadError(SELLER_TEXTS.errorGeneric);
@@ -163,7 +175,7 @@ export default function SellerApplyScreen() {
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0 || !user || saving) return;
 
-    const input: StoreApplicationInput = {
+    const input = {
       name: values.name.trim(),
       managerName: values.managerName.trim(),
       phone: toAsciiDigits(values.phone.trim()),
@@ -172,6 +184,7 @@ export default function SellerApplyScreen() {
       address: values.address.trim(),
       ...(values.description.trim() ? { description: values.description.trim() } : {}),
       ...(values.licenseNumber.trim() ? { licenseNumber: values.licenseNumber.trim() } : {}),
+      documents,
     };
 
     setSaving(true);
@@ -197,6 +210,40 @@ export default function SellerApplyScreen() {
       );
     } finally {
       setSaving(false);
+    }
+  };
+
+  const pickAndUploadDocument = async () => {
+    if (uploading) return;
+
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['image/jpeg', 'image/png', 'application/pdf'],
+        copyToCacheDirectory: true,
+      });
+      if (result.canceled || !result.assets?.length) return;
+
+      const asset = result.assets[0];
+      const formData = new FormData();
+      formData.append('document', {
+        uri: asset.uri,
+        name: asset.name,
+        type: asset.mimeType ?? 'application/octet-stream',
+      } as unknown as Blob);
+
+      setUploading(true);
+      const response = await api.post<{ data: { path: string } }>(
+        '/market/store-applications/upload-document',
+        formData,
+        { headers: { 'Content-Type': 'multipart/form-data' } }
+      );
+      const title = [...asset.name].slice(0, 120).join('');
+      setDocuments((current) => [...current, { title, url: response.data.data.path }]);
+      setToast('مدرک با موفقیت بارگذاری شد');
+    } catch {
+      Alert.alert(SELLER_TEXTS.hubTitle, SELLER_TEXTS.errorGeneric);
+    } finally {
+      setUploading(false);
     }
   };
 
@@ -250,6 +297,22 @@ export default function SellerApplyScreen() {
                     { backgroundColor: ui.surface, borderColor: error ? ui.danger : ui.border, color: ui.text },
                   ]}
                 />
+                {field.name === 'licenseNumber' && (
+                  <Pressable
+                    onPress={() => void pickAndUploadDocument()}
+                    disabled={uploading || saving || Boolean(loadError)}
+                    accessibilityRole="button"
+                    style={[
+                      styles.uploadButton,
+                      { borderColor: ui.accent },
+                      (uploading || saving || Boolean(loadError)) && styles.disabled,
+                    ]}
+                  >
+                    <Text style={[styles.uploadText, { color: ui.accent }]}>
+                      {uploading ? 'در حال آپلود...' : 'آپلود مدارک'}
+                    </Text>
+                  </Pressable>
+                )}
                 {!!error && (
                   <Text style={[styles.fieldError, { textAlign }]} accessibilityRole="alert">
                     {error}
@@ -281,6 +344,11 @@ export default function SellerApplyScreen() {
           </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
+      {!!toast && (
+        <View style={[styles.toast, { backgroundColor: ui.surface, borderColor: ui.border }]}>
+          <Text style={[styles.toastText, { color: ui.text, textAlign }]}>{toast}</Text>
+        </View>
+      )}
     </AppScreen>
   );
 }
@@ -342,5 +410,29 @@ const styles = StyleSheet.create({
   },
   disabled: {
     opacity: 0.6,
+  },
+  uploadButton: {
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 11,
+    padding: 10,
+    marginTop: 8,
+  },
+  uploadText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  toast: {
+    position: 'absolute',
+    bottom: 24,
+    left: 16,
+    right: 16,
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+  },
+  toastText: {
+    fontSize: 13,
+    fontWeight: '600',
   },
 });
