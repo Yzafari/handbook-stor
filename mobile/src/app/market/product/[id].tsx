@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -12,12 +12,14 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
-import { Camera, Package, X } from 'lucide-react-native';
+import { Camera, Package, ShoppingCart, X } from 'lucide-react-native';
 import { AppScreen } from '../../../features/common/AppScreen';
 import { MARKET_TEXTS } from '../../../features/market/texts';
 import {
+  addToCart,
   getMarketProduct,
   getMarketProductListings,
+  getMyCarts,
   formatMarketDate,
   formatMarketPrice,
   type MarketListing,
@@ -40,6 +42,8 @@ export default function MarketProductDetailScreen() {
   const [retryKey, setRetryKey] = useState(0);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const [addingListingId, setAddingListingId] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
   const { width: screenWidth } = useWindowDimensions();
   const galleryWidth = Math.max(0, screenWidth - 32);
 
@@ -101,6 +105,31 @@ export default function MarketProductDetailScreen() {
   }, [productId, retryKey]);
 
   const title = product?.name ?? MARKET_TEXTS.title;
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 2500);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const handleAddToCart = async (listing: MarketListing) => {
+    if (addingListingId) return;
+    setAddingListingId(listing.id);
+    try {
+      const carts = await getMyCarts();
+      const cart = carts.find((c) => c.isDefault) ?? carts[0];
+      if (!cart) {
+        setToast('افزودن به سبد ناموفق بود');
+        return;
+      }
+      await addToCart(cart.id, listing.id, listing.minOrderQuantity);
+      setToast('به سبد خرید اضافه شد');
+    } catch {
+      setToast('افزودن به سبد ناموفق بود');
+    } finally {
+      setAddingListingId(null);
+    }
+  };
 
   return (
     <AppScreen title={title} subtitle={undefined}>
@@ -402,10 +431,29 @@ export default function MarketProductDetailScreen() {
                   <Text style={[styles.sellerMeta, { color: ui.muted, textAlign }]}>
                     {MARKET_TEXTS.guarantee}
                   </Text>
+
+                  <Pressable
+                    onPress={() => void handleAddToCart(listing)}
+                    disabled={addingListingId !== null}
+                    accessibilityRole="button"
+                    style={[
+                      styles.addToCartButton,
+                      { backgroundColor: ui.accent, opacity: addingListingId !== null ? 0.6 : 1 },
+                    ]}
+                  >
+                    <ShoppingCart size={14} color="#FFFFFF" />
+                    <Text style={styles.addToCartText}>افزودن به سبد</Text>
+                  </Pressable>
                 </View>
               );
             })}
           </View>
+          )}
+
+          {toast !== null && (
+            <View style={styles.toast}>
+              <Text style={styles.toastText}>{toast}</Text>
+            </View>
           )}
 
           <View accessible={false} style={styles.hiddenData}>
@@ -608,5 +656,35 @@ const styles = StyleSheet.create({
   },
   hiddenData: {
     display: 'none',
+  },
+  addToCartButton: {
+    marginTop: 10,
+    height: 38,
+    borderRadius: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  addToCartText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  toast: {
+    position: 'absolute',
+    bottom: 24,
+    left: 16,
+    right: 16,
+    borderRadius: 12,
+    backgroundColor: 'rgba(0, 0, 0, 0.8)',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  toastText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+    textAlign: 'center',
   },
 });

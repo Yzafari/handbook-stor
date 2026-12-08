@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
-import { Search, Store } from 'lucide-react-native';
+import { Search, ShoppingCart, Store } from 'lucide-react-native';
 import { AppScreen } from '../../features/common/AppScreen';
 import { ProductCard } from '../../features/market/ProductCard';
 import { MARKET_TEXTS } from '../../features/market/texts';
@@ -184,6 +184,17 @@ export default function MarketScreen() {
 
   const renderHeader = () => (
     <View>
+      <View style={[styles.headerActions, { flexDirection: rowDirection }]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={MARKET_TEXTS.cartTitle}
+          onPress={() => router.push('/market/cart' as Href)}
+          style={[styles.cartButton, { backgroundColor: ui.surface, borderColor: ui.border }]}
+        >
+          <ShoppingCart size={20} color={ui.accent} />
+        </Pressable>
+      </View>
+
       <View style={[styles.searchContainer, { flexDirection: rowDirection, backgroundColor: ui.surface, borderColor: ui.border }]}>
         <Search size={18} color={ui.muted} />
         <TextInput
@@ -325,6 +336,18 @@ export default function MarketScreen() {
 const styles = StyleSheet.create({
   screenContent: {
     paddingTop: 4,
+  },
+  headerActions: {
+    justifyContent: 'flex-end',
+    marginBottom: 8,
+  },
+  cartButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 13,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   searchContainer: {
     alignItems: 'center',

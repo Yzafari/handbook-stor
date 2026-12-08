@@ -271,3 +271,138 @@ export function isStoreApplicationBlocking(
     )
   );
 }
+
+export type MarketCartItem = {
+  id: string;
+  listingId: string;
+  quantity: number;
+  listing: MarketListing;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type MarketCart = {
+  id: string;
+  name: string;
+  isDefault: boolean;
+  items: MarketCartItem[];
+  createdAt: string;
+  updatedAt: string;
+};
+
+export async function getMyCarts(): Promise<MarketCart[]> {
+  const response = await api.get('/market/carts/my');
+  return response.data.data as MarketCart[];
+}
+
+export async function getDefaultCart(): Promise<MarketCart> {
+  const response = await api.get('/market/carts/default');
+  return response.data.data as MarketCart;
+}
+
+export async function addToCart(
+  cartId: string,
+  listingId: string,
+  quantity: number
+): Promise<MarketCartItem> {
+  const response = await api.post(
+    `/market/carts/${encodeURIComponent(cartId)}/items`,
+    { listingId, quantity }
+  );
+  return response.data.data as MarketCartItem;
+}
+
+export async function updateCartItem(
+  cartId: string,
+  itemId: string,
+  quantity: number
+): Promise<MarketCartItem> {
+  const response = await api.put(
+    `/market/carts/${encodeURIComponent(cartId)}/items/${encodeURIComponent(itemId)}`,
+    { quantity }
+  );
+  return response.data.data as MarketCartItem;
+}
+
+export async function removeCartItem(
+  cartId: string,
+  itemId: string
+): Promise<void> {
+  await api.delete(
+    `/market/carts/${encodeURIComponent(cartId)}/items/${encodeURIComponent(itemId)}`
+  );
+}
+
+export type MarketOrderStatus = string;
+
+export type MarketOrderScope = 'buyer' | 'seller';
+
+export type MarketOrderItem = {
+  id: string;
+  listingId: string;
+  productId: string;
+  productName: string;
+  quantity: number;
+  unitPrice: MarketPrice;
+  totalPrice: MarketPrice;
+};
+
+export type MarketOrder = {
+  id: string;
+  code: string;
+  status: MarketOrderStatus;
+  note: string | null;
+  items: MarketOrderItem[];
+  store: { id: string; code: string; name: string } | null;
+  total: MarketPrice;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type MarketPurchaseRequestInput = {
+  cartId?: string;
+  items?: { listingId: string; quantity: number }[];
+  note?: string;
+};
+
+export type MarketTerms = {
+  title: string;
+  content: string;
+  version: string | null;
+  updatedAt: string | null;
+};
+
+export async function createPurchaseRequest(
+  data: MarketPurchaseRequestInput
+): Promise<MarketOrder> {
+  const response = await api.post('/market/orders', data);
+  return response.data.data as MarketOrder;
+}
+
+export async function getMyOrders(
+  scope: MarketOrderScope
+): Promise<MarketOrder[]> {
+  const response = await api.get('/market/orders/my', {
+    params: { scope },
+  });
+  return response.data.data as MarketOrder[];
+}
+
+export async function getMyOrder(id: string): Promise<MarketOrder> {
+  const response = await api.get(
+    `/market/orders/${encodeURIComponent(id)}`
+  );
+  return response.data.data as MarketOrder;
+}
+
+export async function cancelOrder(id: string): Promise<MarketOrder> {
+  const response = await api.post(
+    `/market/orders/${encodeURIComponent(id)}/cancel`
+  );
+  return response.data.data as MarketOrder;
+}
+
+export async function getMarketTerms(): Promise<MarketTerms> {
+  const response = await api.get('/market/terms');
+  return response.data.data as MarketTerms;
+}
