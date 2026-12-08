@@ -406,3 +406,28 @@ export async function getMarketTerms(): Promise<MarketTerms> {
   const response = await api.get('/market/terms');
   return response.data.data as MarketTerms;
 }
+
+export type MarketAuction = {
+  id: string;
+  title: string;
+  endsAt: string;
+  createdAt: string;
+  isActive: boolean;
+};
+
+export type MarketJob = {
+  id: string;
+  title: string;
+  createdAt: string;
+  isActive: boolean;
+};
+
+export async function listMarketAuctions(): Promise<MarketAuction[]> {
+  const response = await api.get('/market/auctions');
+  return response.data?.data as MarketAuction[];
+}
+
+export async function listMarketJobs(): Promise<MarketJob[]> {
+  const response = await api.get('/market/jobs');
+  return response.data?.data as MarketJob[];
+}

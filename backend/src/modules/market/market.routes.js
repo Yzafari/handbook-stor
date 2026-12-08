@@ -10,6 +10,7 @@ import paymentRouter from './market.payment.routes.js';
 import sellerOrdersRouter from './market.seller-orders.routes.js';
 import categoriesRouter from './market.categories.routes.js';
 import adminInventoryRouter from './market.admin-inventory.routes.js';
+import opportunitiesRouter from './market.opportunities.routes.js';
 
 const router = Router();
 
@@ -34,5 +35,6 @@ router.use('/', paymentRouter);
 router.use('/', sellerOrdersRouter);
 router.use('/', categoriesRouter);
 router.use('/', adminInventoryRouter);
+router.use('/', opportunitiesRouter);
 
 export default router;

@@ -854,3 +854,22 @@ model MarketSetting {
   updatedById String?
   updatedAt   DateTime @updatedAt
 }
+
+model MarketAuction {
+  id           String    @id @default(cuid())
+  title        String
+  description  String?
+  currentPrice Decimal?  @db.Decimal(18, 0)
+  endsAt       DateTime
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+}
+
+model MarketJob {
+  id           String   @id @default(cuid())
+  title        String
+  organization String
+  location     String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+}

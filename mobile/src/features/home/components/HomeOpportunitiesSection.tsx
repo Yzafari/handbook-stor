@@ -3,8 +3,8 @@ import { useFocusEffect } from 'expo-router';
 import { Briefcase, Gavel } from 'lucide-react-native';
 import { StyleSheet, Text, View } from 'react-native';
 import {
-  listPublicAuctions,
-  listPublicJobs,
+  listMarketAuctions,
+  listMarketJobs,
 } from '../../../core/network/market';
 import { getUi } from '../../../core/theme/gridhandUi';
 import { useDesignTokens } from '../../../core/theme/useDesignTokens';
@@ -50,31 +50,23 @@ export function HomeOpportunitiesSection() {
     useCallback(() => {
       let cancelled = false;
 
-      void Promise.allSettled([listPublicAuctions(3), listPublicJobs(3)]).then(
+      void Promise.allSettled([listMarketAuctions(), listMarketJobs()]).then(
         ([auctionResult, jobResult]) => {
           if (cancelled) return;
 
           if (auctionResult.status === 'fulfilled') {
-            const result = auctionResult.value;
-            setAuctionsAvailable(result.available && result.items.length > 0);
-            setAuctions(
-              result.available
-                ? result.items.slice(0, 3).map(toOpportunityItem)
-                : [],
-            );
+            const items = auctionResult.value;
+            setAuctionsAvailable(items.length > 0);
+            setAuctions(items.slice(0, 3).map(toOpportunityItem));
           } else {
             setAuctionsAvailable(false);
             setAuctions([]);
           }
 
           if (jobResult.status === 'fulfilled') {
-            const result = jobResult.value;
-            setJobsAvailable(result.available && result.items.length > 0);
-            setJobs(
-              result.available
-                ? result.items.slice(0, 3).map(toOpportunityItem)
-                : [],
-            );
+            const items = jobResult.value;
+            setJobsAvailable(items.length > 0);
+            setJobs(items.slice(0, 3).map(toOpportunityItem));
           } else {
             setJobsAvailable(false);
             setJobs([]);
