@@ -11,8 +11,9 @@ import {
   View,
 } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
-import { Search, ShoppingCart, Store } from 'lucide-react-native';
+import { Search, ShoppingCart, SlidersHorizontal, Store } from 'lucide-react-native';
 import { AppScreen } from '../../features/common/AppScreen';
+import { MarketFilterModal } from '../../features/market/MarketFilterModal';
 import { ProductCard } from '../../features/market/ProductCard';
 import { MARKET_TEXTS } from '../../features/market/texts';
 import {
@@ -43,6 +44,8 @@ export default function MarketScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [categories, setCategories] = useState<MarketCategory[]>([]);
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [filters, setFilters] = useState<MarketListParams>({});
 
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestCounterRef = useRef(0);
@@ -110,6 +113,11 @@ export default function MarketScreen() {
       sort,
       ...(debouncedQuery ? { q: debouncedQuery } : {}),
       ...(categoryId ? { categoryId } : {}),
+      brand: filters.brand,
+      province: filters.province,
+      minPrice: filters.minPrice,
+      maxPrice: filters.maxPrice,
+      inStock: filters.inStock,
     };
 
     if (mode === 'initial') {
@@ -150,7 +158,7 @@ export default function MarketScreen() {
         loadingMoreRef.current = false;
       }
     }
-  }, [categoryId, debouncedQuery, sort]);
+  }, [categoryId, debouncedQuery, sort, filters]);
 
   useEffect(() => {
     pageRef.current = 1;
@@ -195,16 +203,26 @@ export default function MarketScreen() {
         </Pressable>
       </View>
 
-      <View style={[styles.searchContainer, { flexDirection: rowDirection, backgroundColor: ui.surface, borderColor: ui.border }]}>
-        <Search size={18} color={ui.muted} />
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder={MARKET_TEXTS.searchPlaceholder}
-          placeholderTextColor={ui.muted}
-          style={[styles.searchInput, { color: ui.text, textAlign }]}
-          returnKeyType="search"
-        />
+      <View style={[styles.searchRow, { flexDirection: rowDirection }]}>
+        <View style={[styles.searchContainer, { flexDirection: rowDirection, backgroundColor: ui.surface, borderColor: ui.border }]}>
+          <Search size={18} color={ui.muted} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder={MARKET_TEXTS.searchPlaceholder}
+            placeholderTextColor={ui.muted}
+            style={[styles.searchInput, { color: ui.text, textAlign }]}
+            returnKeyType="search"
+          />
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setIsFilterOpen(true)}
+          style={[styles.filterButton, { flexDirection: rowDirection, backgroundColor: ui.surface, borderColor: ui.border }]}
+        >
+          <SlidersHorizontal size={18} color={ui.accent} />
+          <Text style={[styles.filterButtonText, { color: ui.accent }]}>فیلترها</Text>
+        </Pressable>
       </View>
 
       <Pressable
@@ -329,6 +347,12 @@ export default function MarketScreen() {
           )}
         </>
       )}
+      <MarketFilterModal
+        visible={isFilterOpen}
+        onClose={() => setIsFilterOpen(false)}
+        filters={filters}
+        setFilters={setFilters}
+      />
     </AppScreen>
   );
 }
@@ -349,13 +373,31 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  searchRow: {
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 10,
+  },
+  filterButton: {
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: 13,
+    paddingHorizontal: 12,
+  },
+  filterButtonText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
   searchContainer: {
+    flex: 1,
     alignItems: 'center',
     borderWidth: 1,
     borderRadius: 13,
     gap: 9,
     paddingHorizontal: 12,
-    marginBottom: 10,
   },
   searchInput: {
     flex: 1,

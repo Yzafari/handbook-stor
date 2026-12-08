@@ -431,3 +431,23 @@ export async function listMarketJobs(): Promise<MarketJob[]> {
   const response = await api.get('/market/jobs');
   return response.data?.data as MarketJob[];
 }
+
+export type MarketStoreDetail = {
+  id: string;
+  code: string;
+  name: string;
+  province: string | null;
+  city: string | null;
+  address: string | null;
+  logoUrl: string | null;
+  createdAt: string;
+};
+
+export async function getPublicStore(
+  idOrCode: string
+): Promise<MarketStoreDetail> {
+  const response = await api.get(
+    `/market/stores/${encodeURIComponent(idOrCode)}`
+  );
+  return response.data.data as MarketStoreDetail;
+}
