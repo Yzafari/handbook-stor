@@ -5,6 +5,7 @@ import { pipeline } from 'node:stream/promises';
 import { randomUUID, timingSafeEqual, createHmac, createHash } from 'node:crypto';
 
 const PORT = Number(process.env.DATACENTER_PORT || 8081);
+const HOST = process.env.DATACENTER_HOST || '127.0.0.1';
 const ROOT = path.resolve(process.env.DATACENTER_STORAGE_DIR || '/var/lib/handbook-documents');
 const TOKEN = process.env.DATACENTER_INTERNAL_TOKEN || '';
 const SIGNING_SECRET = process.env.DATACENTER_SIGNING_SECRET || '';
@@ -24,7 +25,7 @@ function sendJson(res, status, body) {
 }
 
 function authorized(req) {
-  if (!TOKEN) return process.env.NODE_ENV !== 'production';
+  if (!TOKEN) return false;
   const value = req.headers.authorization || '';
   const expected = `Bearer ${TOKEN}`;
   const a = Buffer.from(value);
@@ -97,6 +98,7 @@ function parseRange(header, size) {
 
 const server = http.createServer(async (req, res) => {
   try {
+    if (!TOKEN) return sendJson(res, 503, { error: 'SERVICE_NOT_CONFIGURED' });
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
     if (url.pathname === '/health' && req.method === 'GET') return sendJson(res, 200, { status: 'up', service: 'document-storage' });
 
@@ -168,4 +170,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, '0.0.0.0', () => process.stdout.write(`Document storage listening on ${PORT}\n`));
+server.requestTimeout = 60000;
+server.setTimeout(60000);
+
+server.listen(PORT, HOST, () => process.stdout.write(`Document storage listening on ${HOST}:${PORT}\n`));

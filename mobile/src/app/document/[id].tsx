@@ -4,7 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
-import { randomUUID } from 'expo-crypto';
+import { CryptoDigestAlgorithm, digest, randomUUID } from 'expo-crypto';
 import { api } from '../../core/network/api';
 import { useAuth } from '../../core/auth/AuthContext';
 import { cacheDocument, getCachedDocument, getCachedDocumentEvictions, removeCachedDocument } from '../../core/offline/repository';
@@ -12,6 +12,16 @@ import type { SearchDocument } from '../../core/search/search';
 import { useAppSettings } from '../../core/settings/AppSettingsContext';
 
 const safeFileSegment = (value: string) => value.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80);
+
+// Streams are not available here, so the file is read as base64 and hashed as bytes.
+async function sha256OfFile(uri: string): Promise<string> {
+  const base64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  const hash = await digest(CryptoDigestAlgorithm.SHA256, bytes);
+  return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('');
+}
 async function cleanupDocumentFiles(directory: string, prefix: string, keepUri?: string) {
   const names = await FileSystem.readDirectoryAsync(directory).catch(() => []);
   for (const name of names) {
@@ -111,6 +121,15 @@ export default function DocumentScreen() {
       if (!downloaded.exists || !Number.isFinite(downloaded.size) || downloaded.size !== document.sizeBytes) {
         await FileSystem.deleteAsync(temporary, { idempotent: true });
         throw new Error(t('documentSizeMismatch'));
+      }
+      // Fail closed: a document without a checksum or with a different hash is not saved.
+      const expectedSha256 = (document as SearchDocument & { checksumSha256?: string | null }).checksumSha256;
+      let actualSha256 = '';
+      try { actualSha256 = await sha256OfFile(temporary); }
+      catch (hashError) { await FileSystem.deleteAsync(temporary, { idempotent: true }).catch(() => {}); throw hashError; }
+      if (!expectedSha256 || actualSha256 !== expectedSha256.toLowerCase()) {
+        await FileSystem.deleteAsync(temporary, { idempotent: true });
+        throw new Error(t('documentChecksumMismatch'));
       }
       try { await FileSystem.moveAsync({ from: temporary, to: destination }); }
       catch (moveError) { await FileSystem.deleteAsync(temporary, { idempotent: true }).catch(() => {}); throw moveError; }

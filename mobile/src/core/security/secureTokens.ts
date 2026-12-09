@@ -6,11 +6,23 @@ const REFRESH_TOKEN_KEY = 'handbook.refresh-token.v1';
 const isWeb = Platform.OS === 'web';
 
 // Web fallback is for development testing only; localStorage is not secure storage.
+// Production web builds have no secure storage, so they fail loudly rather than
+// persisting auth data in localStorage.
+function getWebStorage(): Storage | null {
+  if (!__DEV__) {
+    throw new Error(
+      'Secure token storage is not available on web in production builds. Refusing to store auth data in localStorage.',
+    );
+  }
+  if (typeof window === 'undefined' || !window.localStorage) return null;
+  return window.localStorage;
+}
 async function getItem(key: string): Promise<string | null> {
   if (isWeb) {
+    const storage = getWebStorage();
+    if (!storage) return null;
     try {
-      if (typeof window === 'undefined' || !window.localStorage) return null;
-      return window.localStorage.getItem(key);
+      return storage.getItem(key);
     } catch {
       return null;
     }
@@ -20,9 +32,10 @@ async function getItem(key: string): Promise<string | null> {
 
 async function setItem(key: string, value: string): Promise<void> {
   if (isWeb) {
+    const storage = getWebStorage();
+    if (!storage) return;
     try {
-      if (typeof window === 'undefined' || !window.localStorage) return;
-      window.localStorage.setItem(key, value);
+      storage.setItem(key, value);
     } catch {
       // Ignore web storage failures in development fallback.
     }
@@ -35,9 +48,10 @@ async function setItem(key: string, value: string): Promise<void> {
 
 async function deleteItem(key: string): Promise<void> {
   if (isWeb) {
+    const storage = getWebStorage();
+    if (!storage) return;
     try {
-      if (typeof window === 'undefined' || !window.localStorage) return;
-      window.localStorage.removeItem(key);
+      storage.removeItem(key);
     } catch {
       // Ignore web storage failures in development fallback.
     }

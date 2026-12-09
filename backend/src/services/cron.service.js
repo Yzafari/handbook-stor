@@ -1,6 +1,7 @@
 import cron from 'node-cron';
 import { randomUUID } from 'crypto';
 import redis from '../config/redis.js';
+import prisma from '../config/prisma.js';
 import { expireDueSubscriptions, sendExpiryReminders } from './subscription.service.js';
 import { expirePendingPayments, reconcilePayments } from './payment.service.js';
 import { env } from '../config/env.js';
@@ -20,9 +21,10 @@ return 0
 `;
 
 /**
- * Runs `job` only if this replica acquires the named Redis lock.
- * The lock expires after `ttlMs`, so the TTL must exceed the job's worst-case runtime.
- * Returns false when another replica holds the lock or Redis is unavailable.
+ * Runs `job` only if this replica acquires the named lock.
+ * Uses a Redis lock when Redis is available, and a Postgres advisory lock otherwise.
+ * The Redis lock expires after `ttlMs`, so the TTL must exceed the job's worst-case runtime.
+ * Returns false when another replica holds the lock.
  */
 async function runWithCronLock(jobName, ttlMs, job) {
   const key = `cron:lock:${jobName}`;
@@ -32,8 +34,8 @@ async function runWithCronLock(jobName, ttlMs, job) {
   try {
     acquired = await redis.set(key, token, { NX: true, PX: ttlMs });
   } catch (error) {
-    logger.warn(`Cron lock unavailable for ${jobName}; skipping run`, { error: error.message });
-    return false;
+    logger.warn(`Redis unavailable for cron lock ${jobName}; using Postgres advisory lock`, { error: error.message });
+    return runWithPgAdvisoryLock(jobName, ttlMs, job);
   }
 
   if (acquired !== 'OK') return false;
@@ -47,6 +49,32 @@ async function runWithCronLock(jobName, ttlMs, job) {
   }
 
   return true;
+}
+
+/**
+ * Fallback lock when Redis is unavailable. The advisory lock is taken inside an
+ * interactive transaction so it stays on one connection for the whole job. Postgres
+ * releases it on commit, rollback, or disconnect, so a crashed replica cannot hold it forever.
+ * `ttlMs` is used as the transaction timeout.
+ */
+async function runWithPgAdvisoryLock(jobName, ttlMs, job) {
+  try {
+    return await prisma.$transaction(
+      async (tx) => {
+        const [{ locked }] = await tx.$queryRaw`
+          SELECT pg_try_advisory_xact_lock(hashtext(${`cron:lock:${jobName}`})) AS locked
+        `;
+        if (!locked) return false;
+
+        await job();
+        return true;
+      },
+      { timeout: ttlMs, maxWait: 5000 }
+    );
+  } catch (error) {
+    logger.error(`Postgres advisory lock path failed for ${jobName}`, { error: error.message });
+    throw error;
+  }
 }
 
 export function startCronJobs() {

@@ -44,6 +44,7 @@ const DEFAULT_PROJECT_ROLES = [
       'project:manage_roles',
       'workspace:read',
       'conversation:read',
+      'conversation:write',
     ],
   },
   {
@@ -55,6 +56,7 @@ const DEFAULT_PROJECT_ROLES = [
       'project:manage_members',
       'workspace:read',
       'conversation:read',
+      'conversation:write',
     ],
   },
   {
@@ -64,6 +66,7 @@ const DEFAULT_PROJECT_ROLES = [
       'project:read',
       'workspace:read',
       'conversation:read',
+      'conversation:write',
     ],
   },
   {
@@ -289,16 +292,30 @@ export async function createProject({ data, userId }) {
 export async function listProjects({ userId, cursor, limit }) {
   const take = normalizeLimit(limit);
 
-  const projects = await prisma.project.findMany({
-    where: {
-      archivedAt: null,
-      members: {
-        some: {
-          userId,
-          status: 'ACTIVE',
-        },
+  const accessibleWhere = {
+    archivedAt: null,
+    members: {
+      some: {
+        userId,
+        status: 'ACTIVE',
       },
     },
+  };
+
+  // Verify the cursor project is visible to the caller before using it.
+  if (cursor) {
+    const cursorVisible = await prisma.project.findFirst({
+      where: { AND: [accessibleWhere, { id: cursor }] },
+      select: { id: true },
+    });
+
+    if (!cursorVisible) {
+      throw new AppError(400, 'INVALID_CURSOR', 'نشانگر صفحه معتبر نیست');
+    }
+  }
+
+  const projects = await prisma.project.findMany({
+    where: accessibleWhere,
     orderBy: [
       { updatedAt: 'desc' },
       { id: 'desc' },
@@ -466,7 +483,7 @@ export async function addProjectMember({
     );
   }
 
-  if (!['MANAGER', 'MEMBER', 'VIEWER'].includes(roleKey)) {
+  if (!['ADMIN', 'MANAGER', 'MEMBER', 'VIEWER'].includes(roleKey)) {
     throw new AppError(
       400,
       'INVALID_PROJECT_ROLE',
@@ -888,6 +905,24 @@ export async function rejoinProjectConversation({ projectId, userId }) {
       };
     }
 
+    // A user who left the conversation cannot rejoin it themselves.
+    if (existingMembership?.status === 'LEFT') {
+      throw new AppError(
+        403,
+        'CONVERSATION_REJOIN_FORBIDDEN',
+        'شما از این گفت‌وگو خارج شده‌اید و امکان بازگشت خودکار وجود ندارد. برای بازگشت با مالک پروژه تماس بگیرید.'
+      );
+    }
+
+    // A user who left the conversation cannot rejoin it themselves.
+    if (existingMembership?.status === 'LEFT') {
+      throw new AppError(
+        403,
+        'CONVERSATION_REJOIN_FORBIDDEN',
+        'شما از این گفت‌وگو خارج شده‌اید و امکان بازگشت خودکار وجود ندارد. برای بازگشت با مالک پروژه تماس بگیرید.'
+      );
+    }
+
     const now = new Date();
 
     const membership = await tx.conversationMember.upsert({
@@ -1070,7 +1105,7 @@ async function getActiveConversationAccess({ db, projectId, userId }) {
     throw new AppError(
       403,
       'CONVERSATION_MEMBERSHIP_REQUIRED',
-      'شما عضو فعال گفت‌وگوی این پروژه نیستید یا قبلاً از آن خارج شده‌اید. لطفاً از گزینه «بازگشت به گفت‌وگو» استفاده کنید.'
+      'شما عضو فعال گفت‌وگوی این پروژه نیستید یا قبلاً از آن خارج شده‌اید. برای دسترسی دوباره با مالک پروژه تماس بگیرید.'
     );
   }
 

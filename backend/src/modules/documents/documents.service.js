@@ -9,7 +9,7 @@ import { canAccessDocument } from './access.js';
 import { JOB_ROLE_VALUES } from '../../config/job-roles.js';
 
 const MAX_FILE_BYTES = Number(process.env.DOCUMENT_MAX_FILE_BYTES || 100 * 1024 * 1024);
-const PUBLIC_FIELDS = { id: true, title: true, originalName: true, mimeType: true, sizeBytes: true, visibility: true, description: true, pageCount: true, language: true, indexStatus: true, indexedAt: true, createdAt: true, updatedAt: true };
+const PUBLIC_FIELDS = { id: true, title: true, originalName: true, mimeType: true, sizeBytes: true, checksumSha256: true, visibility: true, description: true, pageCount: true, language: true, indexStatus: true, indexedAt: true, createdAt: true, updatedAt: true };
 
 function validateFile(file) {
   if (!file) throw new AppError(400, 'FILE_REQUIRED', 'فایل سند ارسال نشده است');
@@ -108,6 +108,13 @@ export async function listDocuments({ cursor, limit = 20, user }) {
         ...(user.jobRole ? [{ visibility: 'ROLE_RESTRICTED', accessJobRoles: { has: user.jobRole } }] : []),
         { visibility: 'PRIVATE', ownerId: user.id },
       ] };
+  if (cursor) {
+    const cursorVisible = await prisma.document.findFirst({
+      where: { AND: [where, { id: cursor }] },
+      select: { id: true },
+    });
+    if (!cursorVisible) throw new AppError(400, 'INVALID_CURSOR', 'نشانگر صفحه معتبر نیست');
+  }
   const items = await prisma.document.findMany({
     where,
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],

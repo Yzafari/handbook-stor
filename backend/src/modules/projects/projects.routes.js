@@ -92,7 +92,7 @@ const conversationMessagesQuerySchema = z.object({
 const addMemberSchema = z.object({
   userId: z.string().trim().min(1).optional(),
   email: z.string().trim().email('آدرس ایمیل معتبر نیست').optional(),
-  roleKey: z.enum(['MANAGER', 'MEMBER', 'VIEWER']),
+  roleKey: z.enum(['ADMIN', 'MANAGER', 'MEMBER', 'VIEWER']),
 }).superRefine((data, ctx) => {
   const hasUserId = Boolean(data.userId);
   const hasEmail = Boolean(data.email);
@@ -172,7 +172,7 @@ router.post(
     params: idParamsSchema,
     body: sendConversationMessageSchema,
   }),
-  requireProjectPermission('conversation:read'),
+  requireProjectPermission('conversation:write'),
   controller.sendConversationMessage
 );
 
@@ -193,7 +193,7 @@ router.patch(
     params: conversationMessageParamsSchema,
     body: editConversationMessageSchema,
   }),
-  requireProjectPermission('conversation:read'),
+  requireProjectPermission('conversation:write'),
   controller.editConversationMessage
 );
 
@@ -203,7 +203,7 @@ router.delete(
   validate({
     params: conversationMessageParamsSchema,
   }),
-  requireProjectPermission('conversation:read'),
+  requireProjectPermission('conversation:write'),
   controller.deleteConversationMessage
 );
 

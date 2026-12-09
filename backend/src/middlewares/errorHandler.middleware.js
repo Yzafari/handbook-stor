@@ -1,6 +1,6 @@
 import { AppError } from '../utils/response.util.js';
 import { ZodError } from 'zod';
-import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
+import { Prisma } from '@prisma/client';
 import jwt from 'jsonwebtoken';
 
 export function notFoundHandler(req, res, next) {
@@ -39,7 +39,7 @@ export function errorHandler(err, req, res, next) {
   if (err?.type === 'entity.parse.failed') return sendError(res, req, 400, 'INVALID_JSON', 'Request body contains invalid JSON');
   if (err?.code === 'LIMIT_FILE_SIZE') return sendError(res, req, 413, 'FILE_TOO_LARGE', 'Uploaded file exceeds the allowed size');
 
-  if (err instanceof PrismaClientKnownRequestError) {
+  if (err instanceof Prisma.PrismaClientKnownRequestError) {
     if (err.code === 'P2002') return sendError(res, req, 409, 'CONFLICT', 'Duplicate entry');
     if (err.code === 'P2025') return sendError(res, req, 404, 'NOT_FOUND', 'Record not found');
   }

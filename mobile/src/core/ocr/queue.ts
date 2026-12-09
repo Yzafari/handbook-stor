@@ -91,19 +91,62 @@ async function runOcrSync(userId: string): Promise<void> {
         [retries, new Date(Date.now() + delay).toISOString(), String(error?.response?.data?.error?.message || error?.message || 'خطای شبکه').slice(0, 400), new Date().toISOString(), row.local_id, userId]);
     }
   }
+}
 
-  const remoteRows = await db.getAllAsync<any>(
-    "SELECT * FROM ocr_queue WHERE owner_user_id=? AND status IN ('UPLOADED','RUNNING') AND remote_job_id IS NOT NULL ORDER BY created_at ASC LIMIT 10", [userId]);
-  for (const row of remoteRows) {
+// Status polling runs separately from uploads. At most OCR_POLL_BATCH jobs are polled
+// per round, and each job backs off exponentially after failed or pending polls.
+const OCR_POLL_BATCH = 3;
+const OCR_POLL_BASE_MS = 15 * 1000;
+const OCR_POLL_MAX_MS = 30 * 60 * 1000;
+const OCR_POLL_LOCKS = new Map<string, Promise<void>>();
+
+type OcrPollState = { failures: number; nextPollAt: number };
+const ocrPollStates = new Map<string, OcrPollState>();
+
+async function pollOcrJobs(userId: string): Promise<void> {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<any>(
+    "SELECT * FROM ocr_queue WHERE owner_user_id=? AND status IN ('UPLOADED','RUNNING') AND remote_job_id IS NOT NULL ORDER BY created_at ASC LIMIT 50", [userId]);
+
+  const now = Date.now();
+  const due = rows
+    .filter((row) => (ocrPollStates.get(row.local_id)?.nextPollAt ?? 0) <= now)
+    .slice(0, OCR_POLL_BATCH);
+
+  for (const row of due) {
     try {
       const response = await api.get(`/ocr/${row.remote_job_id}`, { timeout: 15000 });
       const remote = response.data?.data;
-      if (!remote) continue;
+      if (!remote) throw new Error('پاسخ خالی از سرور');
       const status = remote.status === 'DONE' ? 'DONE' : remote.status === 'FAILED' ? 'FAILED' : remote.status === 'CANCELLED' ? 'CANCELLED' : 'RUNNING';
       await db.runAsync('UPDATE ocr_queue SET status=?,result_text=?,confidence=?,error_message=?,updated_at=? WHERE local_id=? AND owner_user_id=?',
         [status, remote.resultText ?? null, remote.confidence ?? null, remote.errorMessage ?? null, new Date().toISOString(), row.local_id, userId]);
-    } catch { /* Keep the local job and retry status polling on the next sync cycle. */ }
+
+      if (status === 'RUNNING') {
+        ocrPollStates.set(row.local_id, { failures: 0, nextPollAt: Date.now() + OCR_POLL_BASE_MS });
+      } else {
+        ocrPollStates.delete(row.local_id);
+      }
+    } catch {
+      // Keep the local job; back off before polling it again.
+      const failures = (ocrPollStates.get(row.local_id)?.failures ?? 0) + 1;
+      const delay = Math.min(OCR_POLL_MAX_MS, OCR_POLL_BASE_MS * 2 ** Math.min(failures, 10));
+      ocrPollStates.set(row.local_id, { failures, nextPollAt: Date.now() + delay });
+    }
   }
+}
+
+export function syncOcrPolling(userId: string): Promise<void> {
+  if (!userId) return Promise.resolve();
+  const existing = OCR_POLL_LOCKS.get(userId);
+  if (existing) return existing;
+  const run = pollOcrJobs(userId);
+  OCR_POLL_LOCKS.set(userId, run);
+  const release = () => {
+    if (OCR_POLL_LOCKS.get(userId) === run) OCR_POLL_LOCKS.delete(userId);
+  };
+  run.then(release, release);
+  return run;
 }
 
 export function syncOcrQueue(userId: string): Promise<void> {
@@ -112,6 +155,8 @@ export function syncOcrQueue(userId: string): Promise<void> {
   if (existing) return existing;
   const run = runOcrSync(userId);
   OCR_SYNC_LOCKS.set(userId, run);
+  // Polling runs on its own lock and is not awaited, so it never delays uploads.
+  void syncOcrPolling(userId).catch(() => {});
   const release = () => {
     if (OCR_SYNC_LOCKS.get(userId) === run) OCR_SYNC_LOCKS.delete(userId);
   };

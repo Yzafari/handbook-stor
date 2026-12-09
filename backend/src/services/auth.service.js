@@ -14,12 +14,9 @@ import { createNotification } from './notification.service.js';
 import { deleteCachedJson } from './cache/redis-cache.js';
 import { AUDIT_ACTIONS, AUTH } from '../config/constants.js';
 
-// Grace window for refresh token reuse detection (30 seconds)
-const GRACE_MS = 30_000;
-
-// In-memory map for grace window when Redis is not available (single-instance only)
-// Format: tokenHash -> newTokenHash
-const graceMap = new Map();
+// Reuse of a token rotated within this window is treated as a benign race
+// (e.g. two tabs refreshing at once) and does not revoke every session.
+const REUSE_WINDOW_MS = 10_000;
 
 // Dummy hash for timing protection when the account does not exist.
 // It is produced once with the same cost factor as real passwords, so a login
@@ -99,8 +96,16 @@ export async function login({ email, password }, req = null) {
   });
 
   const now = new Date();
+
+  // Timing protection: perform a dummy hash comparison for unknown accounts.
+  const isValid = user
+    ? await comparePassword(password, user.password)
+    : await comparePassword(password, await getDummyHash());
+
+  // The lock is checked only after the password comparison, so a locked account
+  // costs the same as a wrong password and returns the same generic 401.
   if (user?.lockedUntil && user.lockedUntil > now) {
-    throw new AppError(423, 'ACCOUNT_LOCKED', 'حساب کاربری موقتا قفل شده است');
+    throw new AppError(401, 'UNAUTHORIZED', 'ایمیل یا رمز عبور اشتباه است');
   }
 
   // A previous lock has expired: start a fresh failure window.
@@ -112,11 +117,6 @@ export async function login({ email, password }, req = null) {
     user.failedLoginCount = 0;
     user.lockedUntil = null;
   }
-
-  // Timing protection: perform a dummy hash comparison for unknown accounts.
-  const isValid = user
-    ? await comparePassword(password, user.password)
-    : await comparePassword(password, await getDummyHash());
 
   if (!user || !isValid || user.isActive === false) {
     if (user && user.isActive !== false) {
@@ -208,17 +208,22 @@ export async function refresh(oldRefreshToken, req) {
     storedToken.expiresAt < new Date()
   ) {
     if (storedToken && storedToken.revokedAt) {
-      await prisma.$transaction([
-        prisma.refreshToken.updateMany({ where: { userId: storedToken.userId, revokedAt: null }, data: { revokedAt: new Date() } }),
-        prisma.user.update({ where: { id: storedToken.userId }, data: { tokenVersion: { increment: 1 } } }),
-      ]);
-      await deleteCachedJson(`auth:user:${storedToken.userId}`);
+      const sinceRevokedMs = Date.now() - new Date(storedToken.revokedAt).getTime();
 
-      await logEvent({
-        userId: storedToken.userId,
-        action: AUDIT_ACTIONS.TOKEN_REUSE_DETECTED,
-        req,
-      });
+      // Within the window, return the same 401 without revoking any session.
+      if (sinceRevokedMs > REUSE_WINDOW_MS) {
+        await prisma.$transaction([
+          prisma.refreshToken.updateMany({ where: { userId: storedToken.userId, revokedAt: null }, data: { revokedAt: new Date() } }),
+          prisma.user.update({ where: { id: storedToken.userId }, data: { tokenVersion: { increment: 1 } } }),
+        ]);
+        await deleteCachedJson(`auth:user:${storedToken.userId}`);
+
+        await logEvent({
+          userId: storedToken.userId,
+          action: AUDIT_ACTIONS.TOKEN_REUSE_DETECTED,
+          req,
+        });
+      }
     }
 
     throw new AppError(

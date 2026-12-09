@@ -45,8 +45,13 @@ export default function ProtectedRoute({ allowedRoles }) {
   }
 
   // بررسی دسترسی بر اساس نقش کاربر (در صورت نیاز)
-  if (allowedRoles && !allowedRoles.includes(user.role)) {
-    return <Navigate to="/unauthorized" replace />;
+  if (allowedRoles) {
+    const userRole = String(user.role ?? '').toUpperCase();
+    const normalizedAllowedRoles = allowedRoles.map((role) => String(role).toUpperCase());
+
+    if (!normalizedAllowedRoles.includes(userRole)) {
+      return <Navigate to="/unauthorized" replace />;
+    }
   }
 
   return <Outlet />;

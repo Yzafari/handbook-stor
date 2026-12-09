@@ -403,9 +403,18 @@ export async function getOrderAdmin(id) {
   return { ...order, buyer };
 }
 
+const SHIPPING_EDITABLE_STATUSES = ['AWAITING_PAYMENT', 'PAID'];
+
+// Accepts a non-negative whole amount (integer, or decimal with a zero fraction
+// such as "100.00" from Prisma Decimal). Returns a BigInt, or null if invalid.
+function toWholeAmount(value) {
+  const match = /^(\d+)(?:\.0+)?$/.exec(String(value ?? '').trim());
+  return match ? BigInt(match[1]) : null;
+}
+
 export async function setOrderShipping(actor, id, shippingTotal) {
-  const shipping = Number(shippingTotal);
-  if (!Number.isFinite(shipping) || shipping < 0) {
+  const shipping = toWholeAmount(shippingTotal);
+  if (shipping === null) {
     throw new AppError(400, 'INVALID_SHIPPING_TOTAL', 'هزینه ارسال نامعتبر است');
   }
 
@@ -414,7 +423,7 @@ export async function setOrderShipping(actor, id, shippingTotal) {
       where: { id },
       select: {
         id: true,
-        code: true,
+        orderNumber: true,
         status: true,
         itemsSubtotal: true,
         taxTotal: true,
@@ -427,19 +436,33 @@ export async function setOrderShipping(actor, id, shippingTotal) {
       throw new AppError(404, 'ORDER_NOT_FOUND', 'سفارش یافت نشد');
     }
 
-    const grandTotal =
-      Number(existing.itemsSubtotal) + Number(existing.taxTotal) + shipping;
+    if (!SHIPPING_EDITABLE_STATUSES.includes(existing.status)) {
+      throw new AppError(409, 'INVALID_ORDER_STATUS', 'این سفارش در وضعیت فعلی قابل تنظیم هزینه ارسال نیست');
+    }
 
+    const itemsAmount = toWholeAmount(existing.itemsSubtotal);
+    const taxAmount = toWholeAmount(existing.taxTotal);
+    if (itemsAmount === null || taxAmount === null) {
+      throw new AppError(500, 'INVALID_ORDER_TOTALS', 'مبلغ سفارش نامعتبر است');
+    }
+
+    const grandTotal = itemsAmount + taxAmount + shipping;
+
+    // Status is not changed here: an order stays AWAITING_PAYMENT or PAID.
     const next = {
-      shippingTotal: String(shipping),
-      grandTotal: String(grandTotal),
-      status: 'AWAITING_PAYMENT',
+      shippingTotal: shipping.toString(),
+      grandTotal: grandTotal.toString(),
     };
 
-    await tx.marketOrder.update({
-      where: { id },
+    // Compare-and-set: the status must still be editable when the row is written.
+    const result = await tx.marketOrder.updateMany({
+      where: { id, status: { in: SHIPPING_EDITABLE_STATUSES } },
       data: next,
     });
+
+    if (result.count === 0) {
+      throw new AppError(409, 'INVALID_ORDER_STATUS', 'این سفارش در وضعیت فعلی قابل تنظیم هزینه ارسال نیست');
+    }
 
     await writeAudit(tx, {
       actor,
@@ -447,7 +470,7 @@ export async function setOrderShipping(actor, id, shippingTotal) {
       entity: 'MARKET_ORDER',
       entityId: id,
       previous: existing,
-      next: { id, code: existing.code, ...next },
+      next: { id, orderNumber: existing.orderNumber, ...next },
     });
   });
 

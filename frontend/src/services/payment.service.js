@@ -22,17 +22,6 @@ export const createPayment = async (planId) => {
   }
 };
 
-// تایید پرداخت (پس از بازگشت از درگاه)
-export const verifyPayment = async (authority, status) => {
-  try {
-    const response = await api.post('/payment/verify', { authority, status });
-    return response.data.data || response.data;
-  } catch (error) {
-    console.error('خطا در تایید پرداخت:', error);
-    throw error;
-  }
-};
-
 // Checkout sends the plan ID, selected amount and idempotency key.
 export const requestPayment = async ({
   planId,

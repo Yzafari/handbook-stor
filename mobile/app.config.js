@@ -9,7 +9,7 @@ const appJson = require('./app.json');
  * is http://; an HTTPS endpoint keeps the secure default.
  */
 const apiUrl = (process.env.EXPO_PUBLIC_API_URL || '').trim();
-const usesCleartextTraffic = /^http:\/\//i.test(apiUrl);
+const usesCleartextTraffic = /^http:\/\//i.test(apiUrl) || __DEV__;
 
 module.exports = () => {
   const { plugins = [], ...config } = appJson.expo;

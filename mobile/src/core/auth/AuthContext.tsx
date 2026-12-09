@@ -1,15 +1,21 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import type { AppStateStatus } from 'react-native';
 import { login as performLogin, logout as performLogout, register as performRegister, restoreAuthenticatedUser } from '../network/auth';
 import type { AuthUser, RegisterInput } from '../network/auth';
 import { startAutoSync } from '../sync/autoSync';
 import { api, restoreSession, setAuthExpiredHandler } from '../network/api';
-import { readCachedUser, saveCachedUser } from '../security/secureTokens';
+import { readCachedUser, readRefreshToken, saveCachedUser } from '../security/secureTokens';
+import { clearLocalArtifacts } from '../database/clearLocalArtifacts';
+
+// 'offline-unverified': a cached user exists but no successful session has been confirmed.
+// Such a user must not open protected documents.
+export type AuthStatus = 'loading' | 'authenticated' | 'offline-unverified' | 'signed-out';
 
 type AuthContextValue = {
   user: AuthUser | null;
   loading: boolean;
+  status: AuthStatus;
   login: (email: string, password: string) => Promise<void>;
   register: (input: RegisterInput) => Promise<void>;
   logout: () => Promise<void>;
@@ -22,6 +28,8 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [sessionAuthenticated, setSessionAuthenticated] = useState(false);
+  const userRef = useRef<AuthUser | null>(user);
+  userRef.current = user;
 
   useEffect(() => {
     setAuthExpiredHandler(() => { setSessionAuthenticated(false); setUser(null); });
@@ -49,26 +57,56 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
   useEffect(() => {
     if (sessionAuthenticated || loading) return;
     let active = true;
+    let interval: ReturnType<typeof setInterval> | null = null;
+
+    const stopInterval = () => {
+      if (interval !== null) {
+        clearInterval(interval);
+        interval = null;
+      }
+    };
+
     const retry = async () => {
+      // Without a refresh token there is nothing to restore, so stop polling.
+      if (!(await readRefreshToken())) {
+        stopInterval();
+        return;
+      }
       const restored = await restoreAuthenticatedUser();
       if (active && restored) {
         setUser(restored);
         setSessionAuthenticated(true);
       }
     };
+
     const subscription = AppState.addEventListener('change', (state: AppStateStatus) => { if (state === 'active') void retry(); });
-    const interval = setInterval(() => { if (AppState.currentState === 'active') void retry(); }, 60_000);
-    return () => { active = false; clearInterval(interval); subscription.remove(); };
+
+    // Start the 60s interval only when a refresh token exists.
+    void readRefreshToken().then(hasToken => {
+      if (active && hasToken) {
+        interval = setInterval(() => { if (AppState.currentState === 'active') void retry(); }, 60_000);
+      }
+    });
+
+    return () => { active = false; stopInterval(); subscription.remove(); };
   }, [sessionAuthenticated, loading]);
 
   const login = useCallback(async (email: string, password: string) => {
+    const previousUserId = userRef.current?.id;
     const authenticated = await performLogin(email, password);
+    if (previousUserId && previousUserId !== authenticated.id) {
+      await clearLocalArtifacts(previousUserId);
+    }
     setUser(authenticated);
     setSessionAuthenticated(true);
   }, []);
 
   const register = useCallback(async (input: RegisterInput) => {
+    const previousUserId = userRef.current?.id;
     const authenticated = await performRegister(input);
+    if (previousUserId && previousUserId !== authenticated.id) {
+      await clearLocalArtifacts(previousUserId);
+    }
     setUser(authenticated);
     setSessionAuthenticated(true);
   }, []);
@@ -103,14 +141,27 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
   }, []);
 
   const logout = useCallback(async () => {
+    const userId = userRef.current?.id;
     try { await performLogout(); }
     finally {
       setUser(null);
       setSessionAuthenticated(false);
+      if (userId) await clearLocalArtifacts(userId);
     }
   }, []);
 
-  const value = useMemo(() => ({ user, loading, login, register, logout, updateProfile }), [user, loading, login, register, logout, updateProfile]);
+  const status: AuthStatus = loading
+    ? 'loading'
+    : !user
+      ? 'signed-out'
+      : sessionAuthenticated
+        ? 'authenticated'
+        : 'offline-unverified';
+
+  const value = useMemo(
+    () => ({ user, loading, status, login, register, logout, updateProfile }),
+    [user, loading, status, login, register, logout, updateProfile],
+  );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

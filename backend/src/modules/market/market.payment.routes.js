@@ -132,10 +132,15 @@ router.get(
     }
 
     const refId = result.refId ?? '';
-    const outcome = await confirmOrderPayment({ id: 'SYSTEM', role: 'SYSTEM' }, order.id, refId);
-
-    if (outcome.needsReview) {
-      return res.redirect(`${env.FRONTEND_URL}${RESULT_PATH}?status=review&orderId=${order.id}`);
+    try {
+      await confirmOrderPayment({ id: 'SYSTEM', role: 'SYSTEM' }, order.id, refId);
+    } catch (err) {
+      // The payment was received but the order is in an unexpected state.
+      // The service has already audited and notified admins, so send the user to review.
+      if (err instanceof AppError && err.code === 'INVALID_ORDER_STATUS') {
+        return res.redirect(`${env.FRONTEND_URL}${RESULT_PATH}?status=review&orderId=${order.id}`);
+      }
+      throw err;
     }
 
     return res.redirect(

@@ -13,6 +13,7 @@ import {
   Percent,
   Settings,
   ShieldCheck,
+  ShoppingCart,
   Store,
   Users,
   X
@@ -53,6 +54,11 @@ const ADMIN_NAVIGATION = [
     to: '/admin/market',
     label: 'فروشگاهها',
     icon: Store
+  },
+  {
+    to: '/admin/market/orders',
+    label: 'سفارش‌های بازار',
+    icon: ShoppingCart
   },
   {
     to: '/admin/tax-rules',

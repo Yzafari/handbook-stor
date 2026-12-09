@@ -138,7 +138,7 @@ export async function confirmOrderPayment(actor, orderId, refId) {
       `برای سفارش ${order.orderNumber} پرداخت موفق ثبت شد اما سفارش در وضعیت ${order.status} است نیاز به بررسی دستی/بازپرداخت`,
     );
 
-    return { needsReview: true };
+    throw new AppError(409, 'INVALID_ORDER_STATUS', 'وضعیت سفارش برای ثبت پرداخت معتبر نیست');
   }
 
   const result = await prisma.$transaction(async tx => {

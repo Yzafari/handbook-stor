@@ -1,5 +1,8 @@
 import asyncHandler from '../../utils/asyncHandler.util.js';
-import { ok, created } from '../../utils/response.util.js';
+import { ok, created, AppError } from '../../utils/response.util.js';
+
+// Roles a MANAGER is allowed to assign when adding a member.
+const MANAGER_ASSIGNABLE_ROLES = ['ADMIN', 'MEMBER', 'VIEWER'];
 import * as service from './projects.service.js';
 
 export const create = asyncHandler(async (req, res) => {
@@ -71,6 +74,17 @@ export const rejoinConversation = asyncHandler(async (req, res) => {
 });
 
 export const addMember = asyncHandler(async (req, res) => {
+  if (
+    req.projectAccess.roleKey === 'MANAGER' &&
+    !MANAGER_ASSIGNABLE_ROLES.includes(req.body.roleKey)
+  ) {
+    throw new AppError(
+      403,
+      'FORBIDDEN_ROLE_ASSIGNMENT',
+      'مدیر پروژه فقط می‌تواند ادمین، عضو یا بیننده اضافه کند'
+    );
+  }
+
   const member = await service.addProjectMember({
     projectId: req.params.id,
     userId: req.body.userId,
@@ -93,6 +107,7 @@ export const addMember = asyncHandler(async (req, res) => {
 export const listMembers = asyncHandler(async (req, res) => {
   const members = await service.listProjectMembers({
     projectId: req.params.id,
+    userId: req.user.id,
   });
 
   return ok(
