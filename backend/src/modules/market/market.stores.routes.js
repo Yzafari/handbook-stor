@@ -1,5 +1,5 @@
 import fs from 'fs';
-import path from 'path';
+import path from 'node:path';
 import { Router } from 'express';
 import multer from 'multer';
 import rateLimit from 'express-rate-limit';
@@ -10,19 +10,19 @@ import { validate } from '../../middlewares/validation.middleware.js';
 import { z } from 'zod';
 import * as controller from './market.stores.controller.js';
 import { AppError, created } from '../../utils/response.util.js';
-import { env } from '../../config/env.js';
+import { UPLOADS_DIR } from '../../config/paths.js';
 
 const router = Router();
 
-const STORE_DOC_DIR = env.MARKET_STORE_FILES_DIR;
-const STORE_DOC_URL_PREFIX = 'private/store-docs/';
+const STORE_DOC_ABS_DIR = path.join(UPLOADS_DIR, 'store-docs');
+const STORE_DOC_URL_PREFIX = 'uploads/store-docs/';
 const STORE_DOC_EXTENSIONS = {
   'image/jpeg': '.jpg',
   'image/png': '.png',
   'application/pdf': '.pdf',
 };
 
-fs.mkdirSync(STORE_DOC_DIR, { recursive: true });
+fs.mkdirSync(STORE_DOC_ABS_DIR, { recursive: true, mode: 0o700 });
 
 const FILE_SIGNATURES = {
   'image/jpeg': [[0xff, 0xd8, 0xff]],
@@ -36,6 +36,14 @@ const storeDocumentLimiter = rateLimit({
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   keyGenerator: (req) => req.user?.id ?? req.ip,
+});
+
+const storeDocUploadLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user?.id ?? 'anonymous',
 });
 
 async function hasMagicBytes(filePath, mimetype) {
@@ -67,9 +75,9 @@ async function verifyStoreDocument(req, res, next) {
 
 const storeDocumentUpload = multer({
   storage: multer.diskStorage({
-    destination: STORE_DOC_DIR,
+    destination: STORE_DOC_ABS_DIR,
     filename(req, file, callback) {
-      callback(null, `${randomUUID()}${STORE_DOC_EXTENSIONS[file.mimetype]}`);
+      callback(null, `${req.user.id}-${randomUUID()}${STORE_DOC_EXTENSIONS[file.mimetype]}`);
     },
   }),
   limits: { fileSize: 5 * 1024 * 1024, files: 1 },
@@ -97,7 +105,7 @@ const applicationBody = z.object({
   documents: z.array(z.object({
     title: z.string().trim().min(1).max(120),
     url: z.string().trim().max(500).refine((value) => {
-      if (/^private\/store-docs\/[0-9a-f-]{36}\.(jpg|png|pdf)$/.test(value)) return true;
+      if (/^uploads\/store-docs\/[A-Za-z0-9_-]+-[0-9a-f-]{36}\.(jpg|png|pdf)$/.test(value)) return true;
       try {
         return new URL(value).protocol === 'https:';
       } catch {
@@ -140,6 +148,7 @@ router.post(
 router.post(
   '/store-applications/upload-document',
   authenticate,
+  storeDocUploadLimiter,
   storeDocumentLimiter,
   (req, res, next) => {
     storeDocumentUpload.single('document')(req, res, (error) => {
@@ -210,7 +219,7 @@ router.post(
 );
 
 const storeDocumentParams = z.object({
-  name: z.string().regex(/^[0-9a-f-]{36}\.(jpg|png|pdf)$/),
+  name: z.string().regex(/^[A-Za-z0-9_-]+-[0-9a-f-]{36}\.(jpg|png|pdf)$/),
 });
 
 router.get(
@@ -220,7 +229,7 @@ router.get(
   validate({ params: storeDocumentParams }),
   (req, res, next) => {
     const safeName = path.basename(req.params.name);
-    const baseDir = path.resolve(STORE_DOC_DIR);
+    const baseDir = path.resolve(STORE_DOC_ABS_DIR);
     const filePath = path.resolve(baseDir, safeName);
 
     if (path.dirname(filePath) !== baseDir) {

@@ -1,4 +1,5 @@
 import prisma from '../config/database.js';
+import { randomUUID } from 'node:crypto';
 import { hashPassword, comparePassword, encrypt } from '../utils/hash.util.js';
 
 import {
@@ -347,17 +348,18 @@ export async function logout(refreshToken) {
   }
   // Logout from all devices: increment tokenVersion (invalidates all access tokens)
   // and revoke every active refresh token for this user.
-  await prisma.$transaction(async (tx) => {
-    await tx.user.update({
+  await prisma.$transaction([
+    prisma.user.update({
       where: { id: userId },
       data: { tokenVersion: { increment: 1 } },
-    });
-    await tx.refreshToken.updateMany({
+    }),
+    prisma.refreshToken.updateMany({
       where: { userId, revokedAt: null },
       data: { revokedAt: new Date() },
-    });
-    await deleteCachedJson(`auth:user:${userId}`);
-  });
+    }),
+  ]);
+
+  await deleteCachedJson(`auth:user:${userId}`);
 }
 
 /** Change password. */
@@ -426,12 +428,14 @@ export async function changePassword(
     userId,
     type: 'SECURITY',
     title: 'تغییر رمز عبور',
-    body: 'رمز عبور-account شما با موفقیت تغییر کرد.',
+    body: 'رمز عبور شما با موفقیت تغییر کرد.',
   });
 }
 
 /** Anonymize user data and revoke all active tokens. */
 export async function deleteAccount(userId) {
+  const randomHash = await hashPassword(randomUUID());
+
   await prisma.$transaction(async (tx) => {
     // Revoke all non-revoked refresh tokens
     await tx.refreshToken.updateMany({
@@ -445,6 +449,7 @@ export async function deleteAccount(userId) {
     await tx.syncRecord.deleteMany({ where: { userId } });
     await tx.syncOperation.deleteMany({ where: { userId } });
     await tx.calculationHistory.deleteMany({ where: { userId } });
+    await tx.notification.deleteMany({ where: { userId } });
 
     // Anonymize user data — mark as deleted, clear PII
     await tx.user.update({
@@ -452,6 +457,12 @@ export async function deleteAccount(userId) {
       data: {
         email: `deleted+${userId}@deleted.local`,
         name: null,
+        jobRole: null,
+        province: null,
+        avatarUrl: null,
+        phoneEncrypted: null,
+        phoneHash: null,
+        password: randomHash,
         isActive: false,
         tokenVersion: { increment: 1 },
       },

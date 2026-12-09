@@ -29,11 +29,31 @@ export async function getMyPurchaseAccess(user) {
   });
 }
 
+function toSellerOrder(sellerOrder) {
+  return {
+    id: sellerOrder.id,
+    storeCode: sellerOrder.storeCode,
+    storeName: sellerOrder.storeName,
+    status: sellerOrder.status,
+    itemsSubtotal: toDecimalString(sellerOrder.itemsSubtotal),
+    taxTotal: toDecimalString(sellerOrder.taxTotal),
+    shippingAmount: toDecimalString(sellerOrder.shippingAmount),
+    items: (sellerOrder.items ?? []).map((item) => ({
+      productCode: item.productCode,
+      productName: item.productName,
+      unitPrice: toDecimalString(item.unitPrice),
+      quantity: item.quantity,
+      lineSubtotal: toDecimalString(item.lineSubtotal),
+    })),
+  };
+}
+
 export function toBuyerOrder(order) {
   if (!order) return null;
 
   return {
     id: order.id,
+    orderNumber: order.orderNumber,
     code: order.orderNumber,
     status: order.status,
     currency: order.currency ?? 'IRR',
@@ -43,7 +63,10 @@ export function toBuyerOrder(order) {
     grandTotal: toDecimalString(order.grandTotal),
     shipProvince: order.shipProvince,
     shipCity: order.shipCity,
+    buyerPhone: order.buyerPhone ?? null,
     shipAddress: order.shipAddress,
+    giftApplied: order.giftApplied ?? null,
+    sellerOrders: (order.sellerOrders ?? []).map(toSellerOrder),
     createdAt: order.createdAt,
     updatedAt: order.updatedAt,
   };
@@ -59,8 +82,19 @@ export async function createPurchaseRequest(user, input) {
     throw new AppError(400, 'INVALID_PHONE', 'شماره تلفن نامعتبر است');
   }
 
-  if (!input.shipProvince || !input.shipCity || !input.shipAddress) {
-    throw new AppError(400, 'INVALID_SHIPPING_ADDRESS', 'آدرس ارسال الزامی است');
+  const shipProvince = typeof input.shipProvince === 'string' ? input.shipProvince.trim() : '';
+  const shipCity = typeof input.shipCity === 'string' ? input.shipCity.trim() : '';
+  const shipAddress = typeof input.shipAddress === 'string' ? input.shipAddress.trim() : '';
+
+  if (
+    shipProvince.length < 2 ||
+    shipProvince.length > 80 ||
+    shipCity.length < 2 ||
+    shipCity.length > 80 ||
+    shipAddress.length < 10 ||
+    shipAddress.length > 500
+  ) {
+    throw new AppError(400, 'INVALID_SHIPPING_ADDRESS', 'آدرس ارسال نامعتبر است');
   }
 
   const access = await getMyPurchaseAccess(user);
@@ -112,7 +146,7 @@ export async function createPurchaseRequest(user, input) {
       const totals = computeOrderTotals({ lines, taxRules });
 
       const [sequence] = await tx.$queryRaw`SELECT nextval('market_order_no_seq')::int AS n`;
-      const code = `GH-${sequence.n}`;
+      const orderNumber = `GH-${sequence.n}`;
 
       const storeGroups = new Map();
       for (const item of items) {
@@ -153,13 +187,16 @@ export async function createPurchaseRequest(user, input) {
 
       const order = await tx.marketOrder.create({
         data: {
-          orderNumber: code,
+          orderNumber,
           status: 'AWAITING_SUPPORT',
           buyerId: user.id,
           buyerPhone: phone.value,
-          shipProvince: input.shipProvince,
-          shipCity: input.shipCity,
-          shipAddress: input.shipAddress,
+          companyName: input.companyName?.trim() || null,
+          buyerNote: input.buyerNote?.trim() || null,
+          cartName: cart.name ?? null,
+          shipProvince,
+          shipCity,
+          shipAddress,
           termsVersion: MARKET_TERMS.version,
           termsAcceptedAt: new Date(),
           currency: items[0].listing.currency ?? 'IRR',
@@ -180,7 +217,7 @@ export async function createPurchaseRequest(user, input) {
         entity: 'MARKET_ORDER',
         entityId: order.id,
         previous: null,
-        next: { id: order.id, code, status: 'AWAITING_SUPPORT' },
+        next: { id: order.id, code: orderNumber, status: 'AWAITING_SUPPORT' },
       });
 
       const reloaded = await tx.marketOrder.findUnique({
@@ -214,9 +251,9 @@ export async function createPurchaseRequest(user, input) {
   return buyerOrder;
 }
 
-const ACTIVE_ORDER_STATUSES = ['AWAITING_SUPPORT', 'CONFIRMED', 'PROCESSING', 'SHIPPED'];
-const HISTORY_ORDER_STATUSES = ['DELIVERED', 'CANCELLED', 'REJECTED'];
-const CANCELABLE_ORDER_STATUSES = ['AWAITING_SUPPORT'];
+const ACTIVE_ORDER_STATUSES = ['AWAITING_SUPPORT', 'AWAITING_PAYMENT', 'PAID', 'PROCESSING', 'SHIPPED'];
+const HISTORY_ORDER_STATUSES = ['DELIVERED', 'COMPLETED', 'CANCELLED', 'REJECTED', 'REFUNDED'];
+const CANCELABLE_ORDER_STATUSES = ['AWAITING_SUPPORT', 'AWAITING_PAYMENT'];
 const ORDER_INCLUDE = { sellerOrders: { include: { items: true } } };
 const MAX_PAGE_LIMIT = 50;
 
@@ -225,7 +262,7 @@ export async function listMyOrders(userId, { scope, page, limit } = {}) {
   const safeLimit = Math.min(MAX_PAGE_LIMIT, Math.max(1, Number.parseInt(limit, 10) || 20));
 
   const statuses = scope === 'history' ? HISTORY_ORDER_STATUSES : ACTIVE_ORDER_STATUSES;
-  const where = { buyerUserId: userId, status: { in: statuses } };
+  const where = { buyerId: userId, status: { in: statuses } };
 
   const [orders, total] = await Promise.all([
     prisma.marketOrder.findMany({
@@ -248,7 +285,7 @@ export async function listMyOrders(userId, { scope, page, limit } = {}) {
 
 export async function getMyOrder(userId, id) {
   const order = await prisma.marketOrder.findFirst({
-    where: { id, buyerUserId: userId },
+    where: { id, buyerId: userId },
     include: ORDER_INCLUDE,
   });
 
@@ -262,8 +299,8 @@ export async function getMyOrder(userId, id) {
 export async function cancelMyOrder(userId, id) {
   const cancelledOrder = await prisma.$transaction(async (tx) => {
     const existing = await tx.marketOrder.findFirst({
-      where: { id, buyerUserId: userId },
-      select: { id: true, code: true, status: true },
+      where: { id, buyerId: userId },
+      select: { id: true, orderNumber: true, status: true },
     });
 
     if (!existing) {
@@ -273,7 +310,7 @@ export async function cancelMyOrder(userId, id) {
     const result = await tx.marketOrder.updateMany({
       where: {
         id,
-        buyerUserId: userId,
+        buyerId: userId,
         status: { in: CANCELABLE_ORDER_STATUSES },
       },
       data: { status: 'CANCELLED' },
@@ -285,11 +322,11 @@ export async function cancelMyOrder(userId, id) {
 
     await writeAudit(tx, {
       actor: { id: userId },
-      action: 'ORDER_CANCELED_BY_BUYER',
+      action: 'ORDER_CANCELLED_BY_BUYER',
       entity: 'MARKET_ORDER',
       entityId: id,
       previous: existing,
-      next: { id, code: existing.code, status: 'CANCELLED' },
+      next: { id, orderNumber: existing.orderNumber, status: 'CANCELLED' },
     });
 
     return tx.marketOrder.findUnique({
@@ -300,7 +337,7 @@ export async function cancelMyOrder(userId, id) {
 
   await notifyAdmins(
     'سفارش لغو شد',
-    `سفارش ${cancelledOrder.code} توسط خریدار لغو شد.`,
+    `سفارش ${cancelledOrder.orderNumber} توسط خریدار لغو شد.`,
   );
 
   return toBuyerOrder(cancelledOrder);
@@ -315,7 +352,7 @@ function parsePagination({ page, limit } = {}) {
 function toAdminListItem(order) {
   return {
     ...toBuyerOrder(order),
-    buyerId: order.buyerUserId,
+    buyerId: order.buyerId,
     buyerPhone: order.buyerPhone ?? null,
     companyName: order.companyName ?? null,
     cartName: order.cartName ?? null,
@@ -359,7 +396,7 @@ export async function getOrderAdmin(id) {
   }
 
   const buyer = await prisma.user.findUnique({
-    where: { id: order.buyerUserId },
+    where: { id: order.buyerId },
     select: { name: true, email: true },
   });
 

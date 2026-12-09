@@ -11,7 +11,7 @@ const SYNC_PER_REQUEST_MAX = 50;
 function validateOperation(operation) {
   if (!operation || typeof operation !== 'object') throw new AppError(400, 'INVALID_SYNC_OPERATION', 'عملیات همگام‌سازی معتبر نیست');
   const syncEntity = getSyncEntity(operation.moduleName, operation.entityType);
-  if (!syncEntity) throw new AppError(400, 'UNSUPPORTED_SYNC_MODULE', 'این ماژول 아직 از همگام‌سازی پشتیبانی نمی‌کند');
+  if (!syncEntity) throw new AppError(400, 'UNSUPPORTED_SYNC_MODULE', 'این ماژول هنوز از همگام‌سازی پشتیبانی نمی‌کند');
   if (!['CREATE', 'UPDATE', 'DELETE'].includes(operation.operation)) throw new AppError(400, 'INVALID_SYNC_OPERATION', 'نوع عملیات معتبر نیست');
   if (typeof operation.operationId !== 'string' || !/^[0-9a-f-]{36}$/i.test(operation.operationId)) throw new AppError(400, 'INVALID_OPERATION_ID', 'شناسه عملیات معتبر نیست');
   if (typeof operation.entityId !== 'string' || !operation.entityId.trim() || operation.entityId.length > 128) throw new AppError(400, 'INVALID_ENTITY_ID', 'شناسه رکورد معتبر نیست');
@@ -138,6 +138,7 @@ export async function pushOperations(userId, operations) {
   for (const op of operations) {
     if (seen.has(op.operationId)) throw new AppError(400, 'DUPLICATE_OPERATION_ID', 'شناسه عملیات در یک بسته تکراری است');
     seen.add(op.operationId);
+    validateOperation(op);
     try {
       const result = await applyOne(userId, op);
       results.push({ operationId: op.operationId, ...result });

@@ -4,6 +4,7 @@ import {
   downloadAdminStoreFile,
   fetchAdminMarketStore,
   fetchAdminMarketStores,
+  fetchAdminStoreDocument,
   runAdminMarketStoreAction,
   setAdminMarketStorePriceMode,
   uploadAdminStoreFile
@@ -487,10 +488,35 @@ export default function MarketStores() {
                       } catch {
                         safeUrl = '';
                       }
-                      return safeUrl ? (
-                        <a key={`${safeUrl}-${index}`} href={safeUrl} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-violet-700 hover:bg-violet-50 dark:border-slate-700 dark:text-violet-300 dark:hover:bg-slate-800">
-                          {label}
-                        </a>
+                      const isStoreFile = /^uploads\/store-docs\/([^/]+)$/.test(url ?? '');
+
+                      if (safeUrl) {
+                        return (
+                          <a key={`${safeUrl}-${index}`} href={safeUrl} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-violet-700 hover:bg-violet-50 dark:border-slate-700 dark:text-violet-300 dark:hover:bg-slate-800">
+                            {label}
+                          </a>
+                        );
+                      }
+
+                      return isStoreFile ? (
+                        <button
+                          key={`store-file-${index}`}
+                          type="button"
+                          className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-violet-700 hover:bg-violet-50 dark:border-slate-700 dark:text-violet-300 dark:hover:bg-slate-800"
+                          onClick={async () => {
+                            const name = url.split('/').pop();
+                            try {
+                              const blob = await fetchAdminStoreDocument(storeDetails?.id ?? selectedStore.id, name);
+                              const objectUrl = URL.createObjectURL(blob);
+                              window.open(objectUrl, '_blank', 'noopener,noreferrer');
+                              setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+                            } catch (requestError) {
+                              showToast(getErrorMessage(requestError, 'دریافت مدرک فروشگاه ناموفق بود'), 'error');
+                            }
+                          }}
+                        >
+                          {document.title || label}
+                        </button>
                       ) : (
                         <span key={index} className="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-500 dark:bg-slate-800 dark:text-slate-400">{label} · پیوند امن در دسترس نیست</span>
                       );

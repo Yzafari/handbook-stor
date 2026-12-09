@@ -1,6 +1,6 @@
 import prisma from '../config/database.js';
 import asyncHandler from '../utils/asyncHandler.util.js';
-import { ok, created } from '../utils/response.util.js';
+import { ok, created, AppError } from '../utils/response.util.js';
 import {
   register,
   login,
@@ -92,13 +92,12 @@ export const exportAccountHandler = asyncHandler(async (req, res) => {
       role: true,
       jobRole: true,
       province: true,
-      phoneEncrypted: true,
       createdAt: true,
       updatedAt: true,
     },
   });
   if (!user) {
-    throw new Error('User not found');
+    throw new AppError(404, 'USER_NOT_FOUND', 'کاربر یافت نشد');
   }
   return ok(res, user, 'Account data exported successfully');
 });

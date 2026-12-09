@@ -30,15 +30,17 @@ router.get('/search', controller.search);
 
 router.use('/', storesRouter);
 router.use('/', cartRouter);
+// Must come before ordersRouter: GET /orders/:id (authenticated) would otherwise match the Zarinpal redirect /orders/verify-payment.
+router.use('/', paymentRouter);
 router.use('/', ordersRouter);
 router.use('/', settingsRouter);
 router.use('/', taxRouter);
-router.use('/', paymentRouter);
 router.use('/', sellerOrdersRouter);
-router.use('/', categoriesRouter);
-router.use('/', adminInventoryRouter);
 router.use('/', opportunitiesRouter);
 router.use('/', priceRequestRouter);
 router.use('/', reportsRouter);
+// Kept last: its router-level authenticate/authorizeRoles runs for every request entering it and would block routes mounted after it.
+router.use('/', categoriesRouter);
+router.use('/', adminInventoryRouter);
 
 export default router;

@@ -54,7 +54,7 @@ export async function requestZarinpalPayment(orderId, amount, description, callb
     );
   }
 
-  return `${startPayBase}/${authority}`;
+  return { url: `${startPayBase}/${authority}`, authority };
 }
 
 export async function verifyZarinpalPayment(authority, amount) {
@@ -81,19 +81,27 @@ export async function verifyZarinpalPayment(authority, amount) {
   const body = response.data ?? {};
 
   if (body.data?.code === 100) {
-    return { success: true, refId: body.data.ref_id };
+    return { success: true, refId: String(body.data.ref_id) };
   }
 
-  const gatewayCode = body.errors?.code;
-  if (gatewayCode === -50 || gatewayCode === -51) {
-    return { success: false, alreadyVerified: true };
+  if (body.data?.code === 101) {
+    return {
+      success: true,
+      alreadyVerified: true,
+      refId: body.data.ref_id != null ? String(body.data.ref_id) : null,
+    };
+  }
+
+  const gatewayCode = Array.isArray(body.errors) ? body.errors[0]?.code : body.errors?.code;
+  if (gatewayCode !== undefined && gatewayCode !== null) {
+    return { success: false, gatewayCode };
   }
 
   throw new AppError(
     502,
     'PAYMENT_VERIFY_FAILED',
     'تأیید پرداخت ناموفق بود',
-    { gatewayCode: gatewayCode ?? body.data?.code ?? null },
+    { gatewayCode: body.data?.code ?? null },
   );
 }
 
@@ -113,10 +121,34 @@ export async function confirmOrderPayment(actor, orderId, refId) {
     return { alreadyProcessed: true };
   }
 
+  if (order.status !== 'AWAITING_PAYMENT') {
+    await prisma.$transaction(async tx => {
+      await writeAudit(tx, {
+        actor,
+        action: 'ORDER_PAYMENT_ON_INVALID_STATUS',
+        entity: 'MarketOrder',
+        entityId: orderId,
+        previous: { status: order.status },
+        next: { refId: refId ? String(refId) : null },
+      });
+    });
+
+    await notifyAdmins(
+      'پرداخت روی سفارش نامعتبر',
+      `برای سفارش ${order.orderNumber} پرداخت موفق ثبت شد اما سفارش در وضعیت ${order.status} است نیاز به بررسی دستی/بازپرداخت`,
+    );
+
+    return { needsReview: true };
+  }
+
   const result = await prisma.$transaction(async tx => {
     const paid = await tx.marketOrder.updateMany({
-      where: { id: order.id, status: { not: 'PAID' } },
-      data: { status: 'PAID' },
+      where: { id: order.id, status: 'AWAITING_PAYMENT' },
+      data: {
+        status: 'PAID',
+        paymentRefId: refId ? String(refId) : null,
+        paidAt: new Date(),
+      },
     });
 
     if (paid.count === 0) {
@@ -160,58 +192,5 @@ export async function confirmOrderPayment(actor, orderId, refId) {
 }
 
 export async function refundOrderPayment(adminUser, orderId, reason) {
-  const order = await prisma.marketOrder.findUnique({
-    where: { id: orderId },
-  });
-
-  if (!order) {
-    throw new AppError(404, 'ORDER_NOT_FOUND', 'سفارش یافت نشد');
-  }
-
-  if (order.status !== 'PAID' && order.status !== 'PROCESSING') {
-    throw new AppError(409, 'ORDER_NOT_REFUNDABLE', 'این سفارش قابل بازپرداخت نیست');
-  }
-
-  // TODO: replace this mock with a call to the Zarinpal refund API.
-  console.info('[refund:mock]', {
-    orderId,
-    orderNumber: order.orderNumber,
-    amount: order.grandTotal,
-    reason,
-  });
-
-  const claimed = await prisma.$transaction(async tx => {
-    const result = await tx.marketOrder.updateMany({
-      where: { id: order.id, status: { in: ['PAID', 'PROCESSING'] } },
-      data: { status: 'REFUNDED' },
-    });
-
-    if (result.count === 0) {
-      return false;
-    }
-
-    await writeAudit(tx, {
-      actor: adminUser,
-      action: 'ORDER_REFUNDED',
-      entity: 'MarketOrder',
-      entityId: orderId,
-      previous: { status: order.status },
-      next: { status: 'REFUNDED', reason },
-    });
-
-    return true;
-  });
-
-  if (!claimed) {
-    throw new AppError(409, 'ORDER_NOT_REFUNDABLE', 'این سفارش قابل بازپرداخت نیست');
-  }
-
-  await notifyAdmins(
-    'بازپرداخت سفارش',
-    `سفارش ${order.orderNumber} بازپرداخت شد.`,
-  );
-
-  // TODO: notify the buyer once the notification function and buyer field are confirmed.
-
-  return { success: true };
+  throw new AppError(501, 'REFUND_NOT_IMPLEMENTED', 'بازپرداخت خودکار هنوز پیادهسازی نشده است');
 }

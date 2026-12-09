@@ -51,61 +51,61 @@ enum DocumentVisibility {
 }
 
 model User {
-  id                       String                @id @default(cuid())
-  email                    String                @unique
-  password                 String
-  name                     String?
-  role                     Role                  @default(USER)
-  jobRole                  String?
-  province                 String?
-  failedLoginCount         Int                   @default(0)
-  tokenVersion             Int                   @default(0)
-  lockedUntil              DateTime?
-  lastLoginAt              DateTime?
-  createdAt                DateTime              @default(now())
-  updatedAt                DateTime              @updatedAt
-  isActive                 Boolean               @default(true)
-  phoneEncrypted           String?
-  phoneHash                String?               @unique
-  avatarUrl                String?
-  
-  subscriptions            Subscription[]
-  payments                 Payment[]
-  adminLogs                AdminLog[]
-  refreshTokens            RefreshToken[]
-  notifications            Notification[]
-  documents                Document[]
-  syncRecords              SyncRecord[]
-  syncOperations           SyncOperation[]
-  ocrJobs                  OcrJob[]
-  calculationHistory       CalculationHistory[]
-  
-  createdProjects          Project[]             @relation("ProjectCreator")
-  managedProjects          Project[]             @relation("ProjectManager")
-  employerProjects         Project[]             @relation("ProjectEmployer")
-  supervisedProjects       Project[]             @relation("ProjectSupervisor")
-  contractedProjects       Project[]             @relation("ProjectContractor")
-  technicalLeadProjects    Project[]             @relation("ProjectTechnicalLead")
-  
+  id               String    @id @default(cuid())
+  email            String    @unique
+  password         String
+  name             String?
+  role             Role      @default(USER)
+  jobRole          String?
+  province         String?
+  failedLoginCount Int       @default(0)
+  tokenVersion     Int       @default(0)
+  lockedUntil      DateTime?
+  lastLoginAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  isActive         Boolean   @default(true)
+  phoneEncrypted   String?
+  phoneHash        String?   @unique
+  avatarUrl        String?
+
+  subscriptions      Subscription[]
+  payments           Payment[]
+  adminLogs          AdminLog[]
+  refreshTokens      RefreshToken[]
+  notifications      Notification[]
+  documents          Document[]
+  syncRecords        SyncRecord[]
+  syncOperations     SyncOperation[]
+  ocrJobs            OcrJob[]
+  calculationHistory CalculationHistory[]
+
+  createdProjects       Project[] @relation("ProjectCreator")
+  managedProjects       Project[] @relation("ProjectManager")
+  employerProjects      Project[] @relation("ProjectEmployer")
+  supervisedProjects    Project[] @relation("ProjectSupervisor")
+  contractedProjects    Project[] @relation("ProjectContractor")
+  technicalLeadProjects Project[] @relation("ProjectTechnicalLead")
+
   projectMemberships       ProjectMember[]
   conversationMemberships  ConversationMember[]
   sentConversationMessages ConversationMessage[] @relation("ConversationMessageSender")
-  ownedMarketStores       MarketStore[]         @relation("MarketStoreOwner")
-  marketMemberships       MarketStoreMember[]   @relation("MarketStoreMemberUser")
+  ownedMarketStores        MarketStore[]         @relation("MarketStoreOwner")
+  marketMemberships        MarketStoreMember[]   @relation("MarketStoreMemberUser")
   marketCarts              MarketCart[]
   marketOrders             MarketOrder[]
 }
 
 model Plan {
-  id            String         @id @default(cuid())
-  name          String
-  description   String?
-  price         Int
-  durationDays  Int
-  isActive      Boolean        @default(true)
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
-  
+  id           String   @id @default(cuid())
+  name         String
+  description  String?
+  price        Int
+  durationDays Int
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
   subscriptions Subscription[]
   payments      Payment[]
 }
@@ -119,10 +119,10 @@ model Subscription {
   endDate   DateTime
   createdAt DateTime           @default(now())
   updatedAt DateTime           @updatedAt
-  
-  user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
-  plan      Plan               @relation(fields: [planId], references: [id])
-  payments  Payment[]
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan     Plan      @relation(fields: [planId], references: [id])
+  payments Payment[]
 
   @@index([userId, status, endDate])
 }
@@ -143,10 +143,10 @@ model Payment {
   verifiedAt     DateTime?
   subscriptionId String?
   idempotencyKey String?
-  
-  subscription   Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
-  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  plan           Plan          @relation(fields: [planId], references: [id])
+
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan         Plan          @relation(fields: [planId], references: [id])
 
   @@unique([userId, idempotencyKey])
   @@index([status, createdAt])
@@ -159,8 +159,8 @@ model AdminLog {
   action    String
   details   String?
   createdAt DateTime @default(now())
-  
-  admin     User?    @relation(fields: [adminId], references: [id], onDelete: SetNull)
+
+  admin User? @relation(fields: [adminId], references: [id], onDelete: SetNull)
 }
 
 model RefreshToken {
@@ -172,22 +172,22 @@ model RefreshToken {
   revokedAt DateTime?
   ip        String?
   userAgent String?
-  
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, revokedAt])
 }
 
 model Notification {
-  id        Int      @id @default(autoincrement())
+  id        Int       @id @default(autoincrement())
   userId    String
   title     String
   body      String
-  type      String   @default("GENERAL")
+  type      String    @default("GENERAL")
   readAt    DateTime?
-  createdAt DateTime @default(now())
-  
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
 }
@@ -213,9 +213,9 @@ model Document {
   isActive       Boolean            @default(true)
   createdAt      DateTime           @default(now())
   updatedAt      DateTime           @updatedAt
-  
-  owner          User?              @relation(fields: [ownerId], references: [id], onDelete: SetNull)
-  indexJobs      DocumentIndexJob[]
+
+  owner     User?              @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  indexJobs DocumentIndexJob[]
 
   @@index([visibility, isActive, createdAt])
   @@index([ownerId, createdAt])
@@ -232,8 +232,8 @@ model DocumentIndexJob {
   lastError   String?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
-  
-  document    Document  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
 
   @@index([status, availableAt, createdAt])
   @@index([documentId, createdAt])
@@ -250,8 +250,8 @@ model SyncRecord {
   isDeleted  Boolean  @default(false)
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
-  
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, moduleName, entityType, entityId])
   @@index([userId, updatedAt, id])
@@ -270,31 +270,31 @@ model SyncOperation {
   resultVersion  Int?
   conflictReason String?
   createdAt      DateTime @default(now())
-  
-  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
 }
 
 model OcrJob {
-  id             String   @id @default(cuid())
+  id             String    @id @default(cuid())
   userId         String
-  storageKey     String   @unique
-  storageDeleted Boolean  @default(false)
+  storageKey     String    @unique
+  storageDeleted Boolean   @default(false)
   mimeType       String
   sizeBytes      Int
   checksumSha256 String
-  status         String   @default("PENDING")
-  attempts       Int      @default(0)
-  availableAt    DateTime @default(now())
+  status         String    @default("PENDING")
+  attempts       Int       @default(0)
+  availableAt    DateTime  @default(now())
   lockedAt       DateTime?
   resultText     String?
   confidence     Float?
   errorMessage   String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
-  
-  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
   @@index([status, availableAt, createdAt])
@@ -310,8 +310,8 @@ model CalculationHistory {
   outputData  Json
   sources     Json?
   createdAt   DateTime @default(now())
-  
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, clientId])
   @@index([userId, createdAt])
@@ -343,18 +343,18 @@ model Project {
   archivedAt           DateTime?
   createdAt            DateTime      @default(now())
   updatedAt            DateTime      @updatedAt
-  
-  createdBy            User          @relation("ProjectCreator", fields: [createdById], references: [id], onDelete: Restrict)
-  projectManager       User?         @relation("ProjectManager", fields: [projectManagerUserId], references: [id], onDelete: SetNull)
-  employer             User?         @relation("ProjectEmployer", fields: [employerUserId], references: [id], onDelete: SetNull)
-  supervisor           User?         @relation("ProjectSupervisor", fields: [supervisorUserId], references: [id], onDelete: SetNull)
-  contractor           User?         @relation("ProjectContractor", fields: [contractorUserId], references: [id], onDelete: SetNull)
-  technicalLead        User?         @relation("ProjectTechnicalLead", fields: [technicalLeadUserId], references: [id], onDelete: SetNull)
-  
-  members              ProjectMember[]
-  roles                ProjectRole[]
-  workspace            ProjectWorkspace?
-  conversation         Conversation?
+
+  createdBy      User  @relation("ProjectCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  projectManager User? @relation("ProjectManager", fields: [projectManagerUserId], references: [id], onDelete: SetNull)
+  employer       User? @relation("ProjectEmployer", fields: [employerUserId], references: [id], onDelete: SetNull)
+  supervisor     User? @relation("ProjectSupervisor", fields: [supervisorUserId], references: [id], onDelete: SetNull)
+  contractor     User? @relation("ProjectContractor", fields: [contractorUserId], references: [id], onDelete: SetNull)
+  technicalLead  User? @relation("ProjectTechnicalLead", fields: [technicalLeadUserId], references: [id], onDelete: SetNull)
+
+  members      ProjectMember[]
+  roles        ProjectRole[]
+  workspace    ProjectWorkspace?
+  conversation Conversation?
 
   @@index([createdById, status, createdAt])
   @@index([projectManagerUserId, status])
@@ -363,18 +363,18 @@ model Project {
 }
 
 model ProjectMember {
-  id          String              @id @default(cuid())
-  projectId   String
-  userId      String
-  roleId      String
-  status      ProjectMemberStatus @default(ACTIVE)
-  joinedAt    DateTime            @default(now())
-  createdAt   DateTime            @default(now())
-  updatedAt   DateTime            @updatedAt
-  
-  project     Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  user        User                @relation(fields: [userId], references: [id], onDelete: Restrict)
-  projectRole ProjectRole         @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  id        String              @id @default(cuid())
+  projectId String
+  userId    String
+  roleId    String
+  status    ProjectMemberStatus @default(ACTIVE)
+  joinedAt  DateTime            @default(now())
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
+
+  project     Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user        User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  projectRole ProjectRole @relation(fields: [roleId], references: [id], onDelete: Restrict)
 
   @@unique([projectId, userId])
   @@index([userId, status])
@@ -383,14 +383,14 @@ model ProjectMember {
 }
 
 model ProjectRole {
-  id          String                  @id @default(cuid())
-  projectId   String
-  key         String
-  name        String
-  isSystem    Boolean                 @default(false)
-  createdAt   DateTime                @default(now())
-  updatedAt   DateTime                @updatedAt
-  
+  id        String   @id @default(cuid())
+  projectId String
+  key       String
+  name      String
+  isSystem  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
   project     Project                 @relation(fields: [projectId], references: [id], onDelete: Cascade)
   members     ProjectMember[]
   permissions ProjectRolePermission[]
@@ -400,12 +400,12 @@ model ProjectRole {
 }
 
 model ProjectRolePermission {
-  id            String      @id @default(cuid())
+  id            String   @id @default(cuid())
   projectRoleId String
   permission    String
-  createdAt     DateTime    @default(now())
-  
-  projectRole   ProjectRole @relation(fields: [projectRoleId], references: [id], onDelete: Cascade)
+  createdAt     DateTime @default(now())
+
+  projectRole ProjectRole @relation(fields: [projectRoleId], references: [id], onDelete: Cascade)
 
   @@unique([projectRoleId, permission])
   @@index([permission])
@@ -416,20 +416,20 @@ model ProjectWorkspace {
   projectId String   @unique
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-  
-  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 }
 
 model Conversation {
-  id        String                @id @default(cuid())
-  projectId String                @unique
+  id        String   @id @default(cuid())
+  projectId String   @unique
   title     String
-  createdAt DateTime              @default(now())
-  updatedAt DateTime              @updatedAt
-  
-  project   Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  members   ConversationMember[]
-  messages  ConversationMessage[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  project  Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  members  ConversationMember[]
+  messages ConversationMessage[]
 }
 
 model ConversationMember {
@@ -441,9 +441,9 @@ model ConversationMember {
   leftAt         DateTime?
   createdAt      DateTime                 @default(now())
   updatedAt      DateTime                 @updatedAt
-  
-  conversation   Conversation             @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  user           User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([conversationId, userId])
   @@index([userId, status])
@@ -451,18 +451,18 @@ model ConversationMember {
 }
 
 model ConversationMessage {
-  id             String       @id @default(cuid())
+  id             String    @id @default(cuid())
   conversationId String
   senderId       String
-  content        String       @db.Text
+  content        String    @db.Text
   editedAt       DateTime?
   deletedAt      DateTime?
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
-  
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
   // اصلاح اصلی اینجا انجام شده است (تک خطی شدن relation ها)
-  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  sender         User         @relation("ConversationMessageSender", fields: [senderId], references: [id], onDelete: Restrict)
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation("ConversationMessageSender", fields: [senderId], references: [id], onDelete: Restrict)
 
   @@index([conversationId, createdAt, id])
   @@index([senderId, createdAt])
@@ -535,8 +535,8 @@ model MarketManufacturer {
 }
 
 model MarketProduct {
-  id             String             @id @default(cuid())
-  code           String             @unique
+  id             String              @id @default(cuid())
+  code           String              @unique
   name           String
   description    String?
   categoryId     String
@@ -545,13 +545,13 @@ model MarketProduct {
   specs          Json?
   images         String[]
   documents      Json?
-  isActive       Boolean            @default(true)
-  viewCount      Int                @default(0)
+  isActive       Boolean             @default(true)
+  viewCount      Int                 @default(0)
   ownerStoreId   String?
-  hasAvailable   Boolean            @default(false)
-  createdAt      DateTime           @default(now())
-  updatedAt      DateTime           @updatedAt
-  category       MarketCategory     @relation(fields: [categoryId], references: [id])
+  hasAvailable   Boolean             @default(false)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  category       MarketCategory      @relation(fields: [categoryId], references: [id])
   manufacturer   MarketManufacturer? @relation(fields: [manufacturerId], references: [id])
   listings       MarketListing[]
 
@@ -561,66 +561,66 @@ model MarketProduct {
 }
 
 model MarketStore {
-  id               String                 @id @default(cuid())
-  code             String                 @unique
-  name             String
-  ownerUserId      String
-  address          String?
-  province         String?
-  city             String?
-  phone            String?
-  logoUrl          String?
-  status           MarketStoreStatus      @default(PENDING)
-  financialStatus  MarketFinancialStatus  @default(ACTIVE)
-  priceUpdateMode  MarketPriceUpdateMode  @default(SELLER_REQUEST)
-  commissionRate   Decimal?               @db.Decimal(5, 2)
-  createdAt        DateTime               @default(now())
-  updatedAt        DateTime               @updatedAt
-  managerName      String?
-  description      String?
-  licenseNumber    String?
-  documents        Json?
-  reviewNote       String?
-  needsCorrection  Boolean                @default(false)
-  reviewedAt       DateTime?
-  reviewedById     String?
-  owner            User                   @relation("MarketStoreOwner", fields: [ownerUserId], references: [id])
-  members          MarketStoreMember[]
-  listings         MarketListing[]
-  file             MarketStoreFile?
-  sellerOrders     MarketSellerOrder[]
+  id              String                @id @default(cuid())
+  code            String                @unique
+  name            String
+  ownerUserId     String
+  address         String?
+  province        String?
+  city            String?
+  phone           String?
+  logoUrl         String?
+  status          MarketStoreStatus     @default(PENDING)
+  financialStatus MarketFinancialStatus @default(ACTIVE)
+  priceUpdateMode MarketPriceUpdateMode @default(SELLER_REQUEST)
+  commissionRate  Decimal?              @db.Decimal(5, 2)
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  managerName     String?
+  description     String?
+  licenseNumber   String?
+  documents       Json?
+  reviewNote      String?
+  needsCorrection Boolean               @default(false)
+  reviewedAt      DateTime?
+  reviewedById    String?
+  owner           User                  @relation("MarketStoreOwner", fields: [ownerUserId], references: [id])
+  members         MarketStoreMember[]
+  listings        MarketListing[]
+  file            MarketStoreFile?
+  sellerOrders    MarketSellerOrder[]
 
   @@index([status])
   @@index([province])
 }
 
 model MarketStoreMember {
-  id     String           @id @default(cuid())
+  id      String           @id @default(cuid())
   storeId String
-  userId String
-  role   MarketMemberRole @default(MANAGER)
-  store  MarketStore      @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  user   User             @relation("MarketStoreMemberUser", fields: [userId], references: [id], onDelete: Cascade)
+  userId  String
+  role    MarketMemberRole @default(MANAGER)
+  store   MarketStore      @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  user    User             @relation("MarketStoreMemberUser", fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([storeId, userId])
 }
 
 model MarketListing {
-  id                String              @id @default(cuid())
+  id                String               @id @default(cuid())
   productId         String
   storeId           String
-  price             Decimal?            @db.Decimal(18, 0)
-  currency          String              @default("IRR")
-  inventoryQuantity Int                 @default(0)
-  minOrderQuantity  Int                 @default(1)
-  availability      MarketAvailability  @default(ON_REQUEST)
-  priceVerified     Boolean             @default(false)
+  price             Decimal?             @db.Decimal(18, 0)
+  currency          String               @default("IRR")
+  inventoryQuantity Int                  @default(0)
+  minOrderQuantity  Int                  @default(1)
+  availability      MarketAvailability   @default(ON_REQUEST)
+  priceVerified     Boolean              @default(false)
   lastPriceUpdate   DateTime?
-  status            MarketListingStatus @default(DRAFT)
-  createdAt         DateTime            @default(now())
-  updatedAt         DateTime            @updatedAt
-  product           MarketProduct       @relation(fields: [productId], references: [id])
-  store             MarketStore         @relation(fields: [storeId], references: [id])
+  status            MarketListingStatus  @default(DRAFT)
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+  product           MarketProduct        @relation(fields: [productId], references: [id])
+  store             MarketStore          @relation(fields: [storeId], references: [id])
   priceHistory      MarketPriceHistory[]
   cartItems         MarketCartItem[]
 
@@ -668,20 +668,20 @@ enum MarketImportStatus {
 }
 
 model MarketImportJob {
-  id          String              @id @default(cuid())
-  source      String
-  fileName    String
-  fileHash    String
-  fileSize    Int
-  status      MarketImportStatus  @default(RUNNING)
-  dryRun      Boolean             @default(false)
+  id           String              @id @default(cuid())
+  source       String
+  fileName     String
+  fileHash     String
+  fileSize     Int
+  status       MarketImportStatus  @default(RUNNING)
+  dryRun       Boolean             @default(false)
   scopeStoreId String?
-  startedById String?
-  startedAt   DateTime            @default(now())
-  finishedAt  DateTime?
-  summary     Json?
-  errorCount  Int                 @default(0)
-  errors      MarketImportError[]
+  startedById  String?
+  startedAt    DateTime            @default(now())
+  finishedAt   DateTime?
+  summary      Json?
+  errorCount   Int                 @default(0)
+  errors       MarketImportError[]
 
   @@index([startedAt])
   @@index([fileHash])
@@ -703,17 +703,17 @@ model MarketImportError {
 }
 
 model MarketStoreFile {
-  id           String      @id @default(cuid())
-  storeId      String      @unique
-  fileName     String
-  fileHash     String
-  source       String
-  content      Bytes?
+  id            String      @id @default(cuid())
+  storeId       String      @unique
+  fileName      String
+  fileHash      String
+  source        String
+  content       Bytes?
   reportContent Bytes?
-  reportJobId  String?
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
-  store        MarketStore @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  reportJobId   String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  store         MarketStore @relation(fields: [storeId], references: [id], onDelete: Cascade)
 }
 
 enum MarketOrderStatus {
@@ -748,7 +748,7 @@ model MarketCart {
   createdAt DateTime         @default(now())
   updatedAt DateTime         @updatedAt
   items     MarketCartItem[]
-  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, name])
 }
@@ -767,54 +767,58 @@ model MarketCartItem {
 }
 
 model MarketOrder {
-  id                String               @id @default(cuid())
-  orderNumber       String               @unique
-  authority         String?              @unique
-  buyerId           String
-  cartName          String?
-  status            MarketOrderStatus    @default(AWAITING_SUPPORT)
-  buyerPhone        String
-  companyName       String?
-  shipProvince      String
-  shipCity          String
-  shipAddress       String
-  buyerNote         String?
-  currency          String
-  itemsSubtotal     Decimal              @db.Decimal(18, 0)
-  taxTotal          Decimal              @db.Decimal(18, 0)
-  shippingTotal     Decimal?             @db.Decimal(18, 0)
-  grandTotal        Decimal?             @db.Decimal(18, 0)
-  taxNote           String?
-  termsVersion      String
-  termsAcceptedAt   DateTime
-  giftApplied       Boolean              @default(false)
-  reviewNote        String?
-  reviewedById      String?
-  confirmedAt       DateTime?
-  createdAt         DateTime             @default(now())
-  updatedAt         DateTime             @updatedAt
-  sellerOrders      MarketSellerOrder[]
-  buyer             User                 @relation(fields: [buyerId], references: [id], onDelete: Restrict)
+  id               String              @id @default(cuid())
+  orderNumber      String              @unique
+  authority        String?             @unique
+  buyerId          String
+  cartName         String?
+  status           MarketOrderStatus   @default(AWAITING_SUPPORT)
+  buyerPhone       String
+  companyName      String?
+  shipProvince     String
+  shipCity         String
+  shipAddress      String
+  buyerNote        String?
+  currency         String
+  itemsSubtotal    Decimal             @db.Decimal(18, 0)
+  taxTotal         Decimal             @db.Decimal(18, 0)
+  shippingTotal    Decimal?            @db.Decimal(18, 0)
+  grandTotal       Decimal?            @db.Decimal(18, 0)
+  taxNote          String?
+  termsVersion     String
+  termsAcceptedAt  DateTime
+  giftApplied      Boolean             @default(false)
+  reviewNote       String?
+  reviewedById     String?
+  confirmedAt      DateTime?
+  paymentAuthority String?
+  paymentRefId     String?
+  paidAt           DateTime?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  sellerOrders     MarketSellerOrder[]
+  buyer            User                @relation(fields: [buyerId], references: [id], onDelete: Restrict)
 
   @@index([buyerId, createdAt])
   @@index([status, createdAt])
+  @@index([paymentAuthority])
 }
 
 model MarketSellerOrder {
-  id               String                   @id @default(cuid())
+  id               String                  @id @default(cuid())
   orderId          String
   storeId          String
   storeCode        String
   storeName        String
-  status           MarketSellerOrderStatus  @default(PENDING)
-  itemsSubtotal    Decimal                  @db.Decimal(18, 0)
-  taxTotal         Decimal                  @db.Decimal(18, 0)
-  shippingAmount   Decimal?                 @db.Decimal(18, 0)
+  status           MarketSellerOrderStatus @default(PENDING)
+  itemsSubtotal    Decimal                 @db.Decimal(18, 0)
+  taxTotal         Decimal                 @db.Decimal(18, 0)
+  shippingAmount   Decimal?                @db.Decimal(18, 0)
   shippingNote     String?
   commissionRateBp Int?
-  createdAt        DateTime                 @default(now())
-  updatedAt        DateTime                 @updatedAt
-  order            MarketOrder              @relation(fields: [orderId], references: [id])
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+  order            MarketOrder             @relation(fields: [orderId], references: [id])
   items            MarketOrderItem[]
   store            MarketStore             @relation(fields: [storeId], references: [id], onDelete: Restrict)
 
@@ -823,35 +827,35 @@ model MarketSellerOrder {
 }
 
 model MarketOrderItem {
-  id              String                 @id @default(cuid())
-  sellerOrderId   String
-  listingId       String
-  productId       String
-  productCode     String
-  productName     String
-  unitPrice       Decimal                @db.Decimal(18, 0)
-  currency        String
-  quantity        Int
-  lineSubtotal    Decimal                @db.Decimal(18, 0)
-  taxRateBp       Int                    @default(0)
-  taxAmount       Decimal                @db.Decimal(18, 0) @default(0)
-  sellerOrder     MarketSellerOrder      @relation(fields: [sellerOrderId], references: [id])
+  id            String            @id @default(cuid())
+  sellerOrderId String
+  listingId     String
+  productId     String
+  productCode   String
+  productName   String
+  unitPrice     Decimal           @db.Decimal(18, 0)
+  currency      String
+  quantity      Int
+  lineSubtotal  Decimal           @db.Decimal(18, 0)
+  taxRateBp     Int               @default(0)
+  taxAmount     Decimal           @default(0) @db.Decimal(18, 0)
+  sellerOrder   MarketSellerOrder @relation(fields: [sellerOrderId], references: [id])
 
   @@index([sellerOrderId])
 }
 
 model MarketTaxRule {
-  id         String   @id @default(cuid())
+  id         String          @id @default(cuid())
   name       String
   rateBp     Int
   categoryId String?
   category   MarketCategory? @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  isExempt   Boolean  @default(false)
+  isExempt   Boolean         @default(false)
   validFrom  DateTime
   validTo    DateTime?
-  isActive   Boolean  @default(true)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  isActive   Boolean         @default(true)
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
 
   @@index([isActive, validFrom])
 }
@@ -864,13 +868,13 @@ model MarketSetting {
 }
 
 model MarketAuction {
-  id           String    @id @default(cuid())
+  id           String   @id @default(cuid())
   title        String
   description  String?
-  currentPrice Decimal?  @db.Decimal(18, 0)
+  currentPrice Decimal? @db.Decimal(18, 0)
   endsAt       DateTime
-  isActive     Boolean   @default(true)
-  createdAt    DateTime  @default(now())
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
 }
 
 model MarketJob {

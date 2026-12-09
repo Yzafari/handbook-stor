@@ -6,8 +6,8 @@ import * as service from './market.service.js';
 
 const idSchema = z.string().trim().min(1).max(128);
 const paginationShape = {
-  page: z.coerce.number().int().optional(),
-  limit: z.coerce.number().int().optional(),
+  page: z.coerce.number().int().min(1).max(1000).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
 };
 const productQuerySchema = z.object({
   ...paginationShape,
@@ -17,8 +17,8 @@ const productQuerySchema = z.object({
   manufacturerId: idSchema.optional(),
   storeId: idSchema.optional(),
   province: z.string().trim().max(120).optional(),
-  minPrice: z.coerce.number().min(0).optional(),
-  maxPrice: z.coerce.number().min(0).optional(),
+  minPrice: z.coerce.number().min(0).max(1e12).optional(),
+  maxPrice: z.coerce.number().min(0).max(1e12).optional(),
   inStock: z.enum(['true', 'false']).optional(),
   sort: z.enum(['newest', 'cheapest', 'expensive', 'mostViewed', 'mostSellers']).optional(),
 }).strip();
@@ -28,10 +28,10 @@ const storesQuerySchema = z.object({
   province: z.string().trim().max(120).optional(),
 }).strip();
 const featuredQuerySchema = z.object({
-  limit: z.coerce.number().int().optional(),
+  limit: z.coerce.number().int().min(1).max(20).default(10),
 }).strip();
 const historyQuerySchema = z.object({
-  days: z.coerce.number().int().optional(),
+  days: z.coerce.number().int().min(1).max(365).default(30),
 }).strip();
 const searchQuerySchema = z.object({
   ...productQuerySchema.shape,
@@ -39,18 +39,9 @@ const searchQuerySchema = z.object({
 }).strip();
 const idParamsSchema = z.object({ id: idSchema }).strip();
 
-function validated(spec, handler) {
-  const validateRequest = validate(spec);
-  return (req, res, next) => {
-    try {
-      validateRequest(req, res, (err) => {
-        if (err) return next(err);
-        return handler(req, res, next);
-      });
-    } catch (err) {
-      next(err);
-    }
-  };
+function validated(parts, handler) {
+  return (req, res, next) =>
+    validate(parts)(req, res, (err) => (err ? next(err) : handler(req, res, next)));
 }
 
 function paginationMeta(result) {

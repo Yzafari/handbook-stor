@@ -19,7 +19,13 @@ export const updateApplication = asyncHandler(async (req, res) => {
 });
 
 export const adminList = asyncHandler(async (req, res) => {
-  return ok(res, await service.listStoresAdmin({ ...req.query, user: req.user }));
+  const result = await service.listStoresAdmin(req.query);
+  return ok(res, result.items, undefined, {
+    page: result.page,
+    limit: result.limit,
+    total: result.total,
+    hasMore: result.page * result.limit < result.total,
+  });
 });
 
 export const adminDetail = asyncHandler(async (req, res) => {

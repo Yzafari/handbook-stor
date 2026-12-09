@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate } from '../../middlewares/auth.middleware.js';
+import { paymentLimiter } from '../../middlewares/rateLimit.middleware.js';
 import { validate } from '../../middlewares/validation.middleware.js'; // اصلاح شد
 import asyncHandler from '../../utils/asyncHandler.util.js';
 import { created, AppError } from '../../utils/response.util.js';
@@ -29,14 +30,23 @@ function getOrderAmount(order) {
   return amount;
 }
 
+function toRial(amount, currency) {
+  const rial = currency === 'IRT' ? amount * 10 : amount;
+  if (!Number.isSafeInteger(rial)) {
+    throw new AppError(409, 'INVALID_ORDER_AMOUNT', 'مبلغ سفارش نامعتبر است');
+  }
+  return rial;
+}
+
 router.post(
   '/orders/:id/pay',
   authenticate,
-  validate({ params: payParamsSchema }), // اصلاح شد
+  paymentLimiter,
+  validate({ params: payParamsSchema }),
   asyncHandler(async (req, res) => {
     const order = await prisma.marketOrder.findFirst({
-      where: { id: req.params.id, buyerId: req.user.id }, // اصلاح شد
-      select: { id: true, orderNumber: true, status: true, grandTotal: true }, // اصلاح شد
+      where: { id: req.params.id, buyerId: req.user.id },
+      select: { id: true, orderNumber: true, status: true, grandTotal: true, currency: true },
     });
 
     if (!order) {
@@ -47,23 +57,31 @@ router.post(
       throw new AppError(409, 'INVALID_ORDER_STATUS', 'این سفارش در وضعیت فعلی قابل پرداخت نیست');
     }
 
-    const amount = getOrderAmount(order);
+    if (!env.APP_BASE_URL) {
+      throw new AppError(500, 'APP_BASE_URL_MISSING', 'آدرس بازگشت پرداخت تنظیم نشده است');
+    }
 
-    const paymentUrl = await requestZarinpalPayment(
+    const amountRial = toRial(getOrderAmount(order), order.currency);
+
+    const { url, authority } = await requestZarinpalPayment(
       order.id,
-      amount,
-      `پرداخت سفارش ${order.orderNumber}`, // اصلاح شد
+      amountRial,
+      `پرداخت سفارش ${order.orderNumber}`,
       `${env.APP_BASE_URL}${VERIFY_PAYMENT_PATH}?orderId=${order.id}`,
     );
 
-    // بخش paymentAuthority حذف شد چون توی دیتابیس نیست.
+    await prisma.marketOrder.updateMany({
+      where: { id: order.id, buyerId: req.user.id, status: 'AWAITING_PAYMENT' },
+      data: { paymentAuthority: authority },
+    });
 
-    return created(res, { paymentUrl });
+    return created(res, { paymentUrl: url });
   }),
 );
 
 router.get(
   '/orders/verify-payment',
+  paymentLimiter,
   asyncHandler(async (req, res) => {
     const failure = () => res.redirect(`${env.FRONTEND_URL}${RESULT_PATH}?status=failed`);
 
@@ -75,24 +93,36 @@ router.get(
       typeof orderId !== 'string' ||
       !orderId ||
       typeof authority !== 'string' ||
-      !authority ||
-      status !== 'OK'
+      !authority
     ) {
       return failure();
     }
 
+    if (status !== 'OK') {
+      return failure();
+    }
+
     const order = await prisma.marketOrder.findFirst({
-      where: { id: orderId, authority },
-      select: { id: true, grandTotal: true },
+      where: { id: orderId, paymentAuthority: authority },
+      select: { id: true, grandTotal: true, currency: true, status: true },
     });
 
     if (!order) {
       return failure();
     }
 
+    if (order.status === 'PAID') {
+      return res.redirect(
+        `${env.FRONTEND_URL}${RESULT_PATH}?status=success&orderId=${order.id}&refId=`,
+      );
+    }
+
     let result;
     try {
-      result = await verifyZarinpalPayment(authority, getOrderAmount(order));
+      result = await verifyZarinpalPayment(
+        authority,
+        toRial(getOrderAmount(order), order.currency),
+      );
     } catch {
       return failure();
     }
@@ -102,7 +132,11 @@ router.get(
     }
 
     const refId = result.refId ?? '';
-    await confirmOrderPayment({ id: 'SYSTEM', role: 'SYSTEM' }, order.id, authority, refId);
+    const outcome = await confirmOrderPayment({ id: 'SYSTEM', role: 'SYSTEM' }, order.id, refId);
+
+    if (outcome.needsReview) {
+      return res.redirect(`${env.FRONTEND_URL}${RESULT_PATH}?status=review&orderId=${order.id}`);
+    }
 
     return res.redirect(
       `${env.FRONTEND_URL}${RESULT_PATH}?status=success&orderId=${order.id}&refId=${encodeURIComponent(refId)}`,
