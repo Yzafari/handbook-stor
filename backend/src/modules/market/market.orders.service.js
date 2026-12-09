@@ -34,13 +34,16 @@ export function toBuyerOrder(order) {
 
   return {
     id: order.id,
-    code: order.code,
+    code: order.orderNumber,
     status: order.status,
     currency: order.currency ?? 'IRR',
     itemsSubtotal: toDecimalString(order.itemsSubtotal),
     taxTotal: toDecimalString(order.taxTotal),
     shippingTotal: toDecimalString(order.shippingTotal),
     grandTotal: toDecimalString(order.grandTotal),
+    shipProvince: order.shipProvince,
+    shipCity: order.shipCity,
+    shipAddress: order.shipAddress,
     createdAt: order.createdAt,
     updatedAt: order.updatedAt,
   };
@@ -54,6 +57,10 @@ export async function createPurchaseRequest(user, input) {
   const phone = normalizeIranPhone(input.phone);
   if (!phone.ok) {
     throw new AppError(400, 'INVALID_PHONE', 'شماره تلفن نامعتبر است');
+  }
+
+  if (!input.shipProvince || !input.shipCity || !input.shipAddress) {
+    throw new AppError(400, 'INVALID_SHIPPING_ADDRESS', 'آدرس ارسال الزامی است');
   }
 
   const access = await getMyPurchaseAccess(user);
@@ -125,33 +132,42 @@ export async function createPurchaseRequest(user, input) {
 
         return {
           storeId,
+          storeCode: groupItems[0].listing.store.code,
+          storeName: groupItems[0].listing.store.name,
           itemsSubtotal: groupTotals.itemsSubtotal,
           taxTotal: groupTotals.taxTotal,
+          items: {
+            create: groupItems.map((item) => ({
+              listingId: item.listingId,
+              productId: item.listing.product.id,
+              productCode: item.listing.product.code,
+              productName: item.listing.product.name,
+              unitPrice: String(item.listing.price),
+              currency: item.listing.currency ?? 'IRR',
+              quantity: item.quantity,
+              lineSubtotal: String(Number(item.listing.price) * item.quantity),
+            })),
+          },
         };
       });
 
       const order = await tx.marketOrder.create({
         data: {
-          code,
+          orderNumber: code,
           status: 'AWAITING_SUPPORT',
-          buyerUserId: user.id,
+          buyerId: user.id,
+          buyerPhone: phone.value,
+          shipProvince: input.shipProvince,
+          shipCity: input.shipCity,
+          shipAddress: input.shipAddress,
+          termsVersion: MARKET_TERMS.version,
+          termsAcceptedAt: new Date(),
           currency: items[0].listing.currency ?? 'IRR',
           itemsSubtotal: totals.itemsSubtotal,
           taxTotal: totals.taxTotal,
           shippingTotal: null,
           grandTotal: null,
           sellerOrders: { create: sellerOrders },
-          items: {
-            create: items.map((item) => ({
-              storeId: item.listing.store.id,
-              listingId: item.listingId,
-              productId: item.listing.product?.id ?? null,
-              productName: item.listing.product?.name ?? null,
-              unitPrice: String(item.listing.price),
-              quantity: item.quantity,
-              lineSubtotal: String(Number(item.listing.price) * item.quantity),
-            })),
-          },
         },
         select: { id: true },
       });
@@ -170,8 +186,7 @@ export async function createPurchaseRequest(user, input) {
       const reloaded = await tx.marketOrder.findUnique({
         where: { id: order.id },
         include: {
-          sellerOrders: true,
-          items: true,
+          sellerOrders: { include: { items: true } },
         },
       });
 
@@ -200,9 +215,9 @@ export async function createPurchaseRequest(user, input) {
 }
 
 const ACTIVE_ORDER_STATUSES = ['AWAITING_SUPPORT', 'CONFIRMED', 'PROCESSING', 'SHIPPED'];
-const HISTORY_ORDER_STATUSES = ['DELIVERED', 'CANCELED', 'REJECTED'];
+const HISTORY_ORDER_STATUSES = ['DELIVERED', 'CANCELLED', 'REJECTED'];
 const CANCELABLE_ORDER_STATUSES = ['AWAITING_SUPPORT'];
-const ORDER_INCLUDE = { sellerOrders: true, items: true };
+const ORDER_INCLUDE = { sellerOrders: { include: { items: true } } };
 const MAX_PAGE_LIMIT = 50;
 
 export async function listMyOrders(userId, { scope, page, limit } = {}) {
@@ -261,7 +276,7 @@ export async function cancelMyOrder(userId, id) {
         buyerUserId: userId,
         status: { in: CANCELABLE_ORDER_STATUSES },
       },
-      data: { status: 'CANCELED' },
+      data: { status: 'CANCELLED' },
     });
 
     if (result.count === 0) {
@@ -274,7 +289,7 @@ export async function cancelMyOrder(userId, id) {
       entity: 'MARKET_ORDER',
       entityId: id,
       previous: existing,
-      next: { id, code: existing.code, status: 'CANCELED' },
+      next: { id, code: existing.code, status: 'CANCELLED' },
     });
 
     return tx.marketOrder.findUnique({

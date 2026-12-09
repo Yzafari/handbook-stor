@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { JOB_ROLE_VALUES } from '../config/job-roles.js';
 import { PROVINCE_VALUES } from '../config/provinces.js';
 
 const email = z
@@ -37,7 +36,6 @@ export const registerSchema = {
     password: strongPassword,
     fullName,
     phone,
-    jobRole: z.enum(JOB_ROLE_VALUES).optional(),
     province: z.enum(PROVINCE_VALUES).optional(),
   }),
 };

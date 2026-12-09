@@ -77,24 +77,64 @@ export async function createHistoryItems(userId, items) {
 }
 
 /**
- * Returns calculation history records, newest first.
+ * Encodes a (createdAt, id) keyset position into an opaque cursor string.
+ *
+ * @param {{ createdAt: Date|string, id: string }} record - The last record of a page.
+ * @returns {string} base64url-encoded cursor.
+ */
+export function encodeHistoryCursor(record) {
+  return Buffer.from(
+    JSON.stringify({ createdAt: new Date(record.createdAt).toISOString(), id: record.id }),
+    'utf8'
+  ).toString('base64url');
+}
+
+/**
+ * Decodes a cursor produced by encodeHistoryCursor.
+ *
+ * @param {string} cursor
+ * @returns {{ createdAt: Date, id: string }|null} The keyset position, or null when malformed.
+ */
+export function decodeHistoryCursor(cursor) {
+  try {
+    const parsed = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+    const createdAt = new Date(parsed?.createdAt);
+
+    if (typeof parsed?.id !== 'string' || parsed.id === '' || Number.isNaN(createdAt.getTime())) {
+      return null;
+    }
+
+    return { createdAt, id: parsed.id };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Returns the authenticated user's calculation history records, newest first.
  *
  * @param {string} userId - The authenticated user's id.
  * @param {object} [options]
- * @param {boolean} [options.isAdmin=false] - When true, returns records for all users.
  * @param {number} [options.limit=50] - Page size (already clamped by the controller).
- * @param {string|null} [options.cursor=null] - Id of the last record of the previous page.
+ * @param {{ createdAt: Date, id: string }|null} [options.cursor=null] - Keyset position of the
+ *   last record of the previous page, as returned by decodeHistoryCursor.
  * @returns {Promise<object[]>} One page of records, plus one extra row used to
  *   compute `hasMore`.
  */
-export async function getUserHistory(userId, { isAdmin = false, limit = 50, cursor = null } = {}) {
-  const where = isAdmin ? {} : { userId };
-  if (cursor) where.id = { lt: cursor };
+export async function getUserHistory(userId, { limit = 50, cursor = null } = {}) {
+  const where = { userId };
+
+  if (cursor) {
+    where.OR = [
+      { createdAt: { lt: cursor.createdAt } },
+      { createdAt: cursor.createdAt, id: { lt: cursor.id } },
+    ];
+  }
 
   return prisma.calculationHistory.findMany({
     where,
     include: { user: USER_SELECT },
-    orderBy: { createdAt: 'desc' },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     // One extra row tells the caller whether another page exists without a
     // second COUNT query.
     take: limit + 1,

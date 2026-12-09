@@ -33,3 +33,8 @@ export function decrypt(value) {
   decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
   return Buffer.concat([decipher.update(Buffer.from(encryptedHex, 'hex')), decipher.final()]).toString('utf8');
 }
+
+export function hashPhone(phone) {
+  if (phone === null || phone === undefined || phone === '') return null;
+  return crypto.createHmac('sha256', getEncryptionKey()).update(String(phone).trim(), 'utf8').digest('hex');
+}

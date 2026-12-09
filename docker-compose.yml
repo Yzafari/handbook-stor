@@ -16,6 +16,10 @@ services:
     # Not published by default: only the backend needs database access.
     expose:
       - "5432"
+    # Shared with the document/OCR workers, which reach it as postgres:5432.
+    networks:
+      - default
+      - datacenter
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 10s

@@ -81,9 +81,8 @@ router.get(
       return failure();
     }
 
-    // جستجوی سفارش فقط بر اساس id (چون فیلد paymentAuthority رو نداریم)
     const order = await prisma.marketOrder.findFirst({
-      where: { id: orderId },
+      where: { id: orderId, authority },
       select: { id: true, grandTotal: true },
     });
 
@@ -98,12 +97,12 @@ router.get(
       return failure();
     }
 
-    if (!result.success && !result.alreadyVerified) {
+    if (!result.success) {
       return failure();
     }
 
     const refId = result.refId ?? '';
-    await confirmOrderPayment({ id: 'SYSTEM', role: 'SYSTEM' }, order.id, refId);
+    await confirmOrderPayment({ id: 'SYSTEM', role: 'SYSTEM' }, order.id, authority, refId);
 
     return res.redirect(
       `${env.FRONTEND_URL}${RESULT_PATH}?status=success&orderId=${order.id}&refId=${encodeURIComponent(refId)}`,

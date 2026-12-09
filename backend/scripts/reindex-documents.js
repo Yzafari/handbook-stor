@@ -15,15 +15,30 @@ async function main() {
       orderBy: { id: 'asc' }, take: BATCH_SIZE, select: { id: true },
     });
     if (!documents.length) break;
-    const operations = documents.flatMap(document => [
-      prisma.documentIndexJob.upsert({
-        where: { documentId: document.id },
-        create: { documentId: document.id, status: 'PENDING', attempts: 0, availableAt: now },
-        update: { status: 'PENDING', attempts: 0, availableAt: now, lockedAt: null, lastError: null },
-      }),
-      prisma.document.update({ where: { id: document.id }, data: { indexStatus: 'PENDING' } }),
-    ]);
-    await prisma.$transaction(operations);
+    await prisma.$transaction(async tx => {
+      for (const document of documents) {
+        const existing = await tx.documentIndexJob.findFirst({
+          where: { documentId: document.id },
+          select: { id: true },
+        });
+
+        if (existing) {
+          await tx.documentIndexJob.updateMany({
+            where: { documentId: document.id },
+            data: { status: 'PENDING', attempts: 0, availableAt: now, lockedAt: null, lastError: null },
+          });
+        } else {
+          await tx.documentIndexJob.create({
+            data: { documentId: document.id, status: 'PENDING', attempts: 0, availableAt: now },
+          });
+        }
+
+        await tx.document.update({
+          where: { id: document.id },
+          data: { indexStatus: 'PENDING' },
+        });
+      }
+    });
     queued += documents.length;
     cursor = documents.at(-1).id;
     process.stdout.write(`Queued ${queued} documents for reindexing\n`);

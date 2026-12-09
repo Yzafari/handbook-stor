@@ -1,7 +1,7 @@
 import prisma from '../config/database.js';
 import { deleteCachedJson } from './cache/redis-cache.js';
 import { AppError } from '../utils/response.util.js';
-import { encrypt, decrypt } from '../utils/hash.util.js';
+import { encrypt, decrypt, hashPhone } from '../utils/hash.util.js';
 import { toPublicSubscription } from './subscription.service.js';
 import { PaymentStatus, SubscriptionStatus } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
@@ -43,7 +43,10 @@ export async function updateMe(userId, data) {
   // "Unknown argument" and turned PATCH /me into a 500.
   const name = data.fullName ?? data.name;
   if (name !== undefined) updateData.name = name;
-  if (data.phone !== undefined) updateData.phoneEncrypted = data.phone ? encrypt(data.phone) : null;
+  if (data.phone !== undefined) {
+    updateData.phoneEncrypted = data.phone ? encrypt(data.phone) : null;
+    updateData.phoneHash = data.phone ? hashPhone(data.phone) : null;
+  }
   if (data.jobRole !== undefined) { updateData.jobRole = data.jobRole; if (data.jobRole !== existing.jobRole) updateData.tokenVersion = { increment: 1 }; }
   if (data.province !== undefined) updateData.province = data.province;
 

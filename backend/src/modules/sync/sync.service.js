@@ -59,6 +59,74 @@ async function checkPayloadAndCount(ops) {
   }
 }
 
+async function applyOne(userId, op) {
+  const hash = requestHash(op);
+  const key = { userId_moduleName_entityType_entityId: { userId, moduleName: op.moduleName, entityType: op.entityType, entityId: op.entityId } };
+
+  return prisma.$transaction(async tx => {
+    const current = await tx.syncRecord.findUnique({ where: key });
+    const currentVersion = current?.version ?? 0;
+
+    let conflictReason = null;
+    if (op.operation === 'CREATE') {
+      if (current && !current.isDeleted) conflictReason = 'RECORD_EXISTS';
+    } else if (!current || current.isDeleted) {
+      conflictReason = 'RECORD_NOT_FOUND';
+    } else if (op.baseVersion !== current.version) {
+      conflictReason = 'VERSION_MISMATCH';
+    }
+
+    if (conflictReason) {
+      await tx.syncOperation.create({
+        data: {
+          operationId: op.operationId,
+          userId,
+          requestHash: hash,
+          resultStatus: 'CONFLICT',
+          resultVersion: currentVersion,
+          conflictReason,
+        },
+      });
+      return { status: 'CONFLICT', version: currentVersion, reason: conflictReason };
+    }
+
+    const isDelete = op.operation === 'DELETE';
+    const nextVersion = currentVersion + 1;
+    const nextPayload = isDelete ? (current?.payload ?? null) : op.payload;
+
+    await tx.syncRecord.upsert({
+      where: key,
+      create: {
+        userId,
+        moduleName: op.moduleName,
+        entityType: op.entityType,
+        entityId: op.entityId,
+        version: nextVersion,
+        isDeleted: false,
+        payload: nextPayload,
+      },
+      update: {
+        version: nextVersion,
+        isDeleted: isDelete,
+        payload: nextPayload,
+      },
+    });
+
+    await tx.syncOperation.create({
+      data: {
+        operationId: op.operationId,
+        userId,
+        requestHash: hash,
+        resultStatus: 'ACCEPTED',
+        resultVersion: nextVersion,
+        conflictReason: null,
+      },
+    });
+
+    return { status: 'ACCEPTED', version: nextVersion };
+  });
+}
+
 export async function pushOperations(userId, operations) {
   await checkPayloadAndCount(operations);
   await checkDailyQuota(userId, operations.length);

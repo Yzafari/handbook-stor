@@ -32,7 +32,8 @@ app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
 // Serve uploaded avatars. Registered before the rate limiter so that loading
 // images does not consume the API request budget.
-app.use('/uploads', express.static(UPLOADS_DIR));
+app.use('/uploads/store-docs', (req, res) => res.sendStatus(404));
+app.use('/uploads', express.static(UPLOADS_DIR, { dotfiles: 'deny' }));
 
 // Global rate limit for the API surface.
 app.use(globalLimiter);

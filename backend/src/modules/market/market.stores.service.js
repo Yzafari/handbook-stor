@@ -299,6 +299,111 @@ export async function transitionStore(actor, id, action, reason) {
   return updatedStore;
 }
 
+const ADMIN_LIST_PAGE_SIZE = 20;
+const ADMIN_STORE_STATUSES = [
+  'PENDING',
+  'UNDER_REVIEW',
+  'APPROVED',
+  'REJECTED',
+  'SUSPENDED',
+  'RESTRICTED',
+  'CLOSED',
+];
+const PRICE_UPDATE_MODES = ['SELLER_REQUEST', 'PRICE_LOCKED', 'SUPPORT_MANAGED'];
+
+export async function listStoresAdmin(query = {}) {
+  const page = Math.max(1, Number.parseInt(query.page, 10) || 1);
+  const where = {};
+
+  if (ADMIN_STORE_STATUSES.includes(query.status)) {
+    where.status = query.status;
+  }
+
+  const q = typeof query.q === 'string' ? query.q.trim() : '';
+  if (q) {
+    where.OR = [
+      { name: { contains: q, mode: 'insensitive' } },
+      { code: { contains: q, mode: 'insensitive' } },
+      { managerName: { contains: q, mode: 'insensitive' } },
+    ];
+  }
+
+  const [items, total] = await Promise.all([
+    prisma.marketStore.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      skip: (page - 1) * ADMIN_LIST_PAGE_SIZE,
+      take: ADMIN_LIST_PAGE_SIZE,
+      select: ADMIN_SELECT,
+    }),
+    prisma.marketStore.count({ where }),
+  ]);
+
+  return {
+    items,
+    total,
+    page,
+    pageSize: ADMIN_LIST_PAGE_SIZE,
+  };
+}
+
+export async function getStoreAdmin(id) {
+  const store = await prisma.marketStore.findUnique({
+    where: { id },
+    select: ADMIN_SELECT,
+  });
+
+  if (!store) {
+    throw new AppError(404, 'STORE_NOT_FOUND', 'فروشگاه یافت نشد');
+  }
+
+  return store;
+}
+
+export async function setPriceUpdateMode(actor, id, mode) {
+  if (!PRICE_UPDATE_MODES.includes(mode)) {
+    throw new AppError(400, 'INVALID_PRICE_UPDATE_MODE', 'حالت به‌روزرسانی قیمت نامعتبر است');
+  }
+
+  const existing = await prisma.marketStore.findUnique({
+    where: { id },
+    select: ADMIN_SELECT,
+  });
+
+  if (!existing) {
+    throw new AppError(404, 'STORE_NOT_FOUND', 'فروشگاه یافت نشد');
+  }
+
+  const updatedStore = await prisma.$transaction(async tx => {
+    const result = await tx.marketStore.updateMany({
+      where: { id, priceUpdateMode: existing.priceUpdateMode },
+      data: { priceUpdateMode: mode },
+    });
+
+    if (result.count === 0) {
+      throw new AppError(409, 'CONCURRENT_UPDATE', 'وضعیت فروشگاه تغییر کرده است');
+    }
+
+    const next = await tx.marketStore.findUnique({
+      where: { id },
+      select: ADMIN_SELECT,
+    });
+
+    await writeAudit(tx, {
+      actor,
+      action: 'STORE_PRICE_UPDATE_MODE_CHANGED',
+      entity: 'MARKET_STORE',
+      entityId: id,
+      previous: existing,
+      next,
+    });
+
+    return next;
+  });
+
+  return updatedStore;
+}
+
 export async function markStoreAsDebtor(storeId) {
   await prisma.marketStore.update({
     where: { id: storeId },

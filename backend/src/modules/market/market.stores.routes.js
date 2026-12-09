@@ -1,6 +1,8 @@
 import fs from 'fs';
+import path from 'path';
 import { Router } from 'express';
 import multer from 'multer';
+import rateLimit from 'express-rate-limit';
 import { randomUUID } from 'node:crypto';
 import { authenticate } from '../../middlewares/auth.middleware.js';
 import { authorizeRoles } from '../../middlewares/role.middleware.js';
@@ -8,17 +10,60 @@ import { validate } from '../../middlewares/validation.middleware.js';
 import { z } from 'zod';
 import * as controller from './market.stores.controller.js';
 import { AppError, created } from '../../utils/response.util.js';
+import { env } from '../../config/env.js';
 
 const router = Router();
 
-const STORE_DOC_DIR = 'uploads/store-docs/';
+const STORE_DOC_DIR = env.MARKET_STORE_FILES_DIR;
+const STORE_DOC_URL_PREFIX = 'private/store-docs/';
 const STORE_DOC_EXTENSIONS = {
   'image/jpeg': '.jpg',
   'image/png': '.png',
   'application/pdf': '.pdf',
 };
 
-fs.mkdirSync('uploads/store-docs', { recursive: true });
+fs.mkdirSync(STORE_DOC_DIR, { recursive: true });
+
+const FILE_SIGNATURES = {
+  'image/jpeg': [[0xff, 0xd8, 0xff]],
+  'image/png': [[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]],
+  'application/pdf': [[0x25, 0x50, 0x44, 0x46, 0x2d]],
+};
+
+const storeDocumentLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user?.id ?? req.ip,
+});
+
+async function hasMagicBytes(filePath, mimetype) {
+  const signatures = FILE_SIGNATURES[mimetype] ?? [];
+  const handle = await fs.promises.open(filePath, 'r');
+  try {
+    const header = Buffer.alloc(8);
+    const { bytesRead } = await handle.read(header, 0, header.length, 0);
+    return signatures.some((signature) =>
+      bytesRead >= signature.length && signature.every((byte, i) => header[i] === byte),
+    );
+  } finally {
+    await handle.close();
+  }
+}
+
+async function verifyStoreDocument(req, res, next) {
+  if (!req.file) return next(new AppError(400, 'FILE_REQUIRED', 'فایلی بارگذاری نشده است'));
+  try {
+    if (!(await hasMagicBytes(req.file.path, req.file.mimetype))) {
+      await fs.promises.unlink(req.file.path).catch(() => {});
+      return next(new AppError(415, 'UNSUPPORTED_FILE_TYPE', 'محتوای فایل با نوع آن مطابقت ندارد'));
+    }
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+}
 
 const storeDocumentUpload = multer({
   storage: multer.diskStorage({
@@ -52,7 +97,7 @@ const applicationBody = z.object({
   documents: z.array(z.object({
     title: z.string().trim().min(1).max(120),
     url: z.string().trim().max(500).refine((value) => {
-      if (/^uploads\/store-docs\/[0-9a-f-]{36}\.(jpg|png|pdf)$/.test(value)) return true;
+      if (/^private\/store-docs\/[0-9a-f-]{36}\.(jpg|png|pdf)$/.test(value)) return true;
       try {
         return new URL(value).protocol === 'https:';
       } catch {
@@ -95,6 +140,7 @@ router.post(
 router.post(
   '/store-applications/upload-document',
   authenticate,
+  storeDocumentLimiter,
   (req, res, next) => {
     storeDocumentUpload.single('document')(req, res, (error) => {
       if (!error) return next();
@@ -104,10 +150,8 @@ router.post(
       return next(error);
     });
   },
-  (req, res, next) => {
-    if (!req.file) return next(new AppError(400, 'FILE_REQUIRED', 'فایلی بارگذاری نشده است'));
-    return created(res, { path: `${STORE_DOC_DIR}${req.file.filename}` }, 'فایل بارگذاری شد');
-  },
+  verifyStoreDocument,
+  (req, res) => created(res, { path: `${STORE_DOC_URL_PREFIX}${req.file.filename}` }, 'فایل بارگذاری شد'),
 );
 
 router.get(
@@ -163,6 +207,32 @@ router.post(
     body: reasonBody,
   }),
   controller.transition,
+);
+
+const storeDocumentParams = z.object({
+  name: z.string().regex(/^[0-9a-f-]{36}\.(jpg|png|pdf)$/),
+});
+
+router.get(
+  '/admin/store-docs/:name',
+  authenticate,
+  authorizeRoles('ADMIN', 'SUPER_ADMIN'),
+  validate({ params: storeDocumentParams }),
+  (req, res, next) => {
+    const safeName = path.basename(req.params.name);
+    const baseDir = path.resolve(STORE_DOC_DIR);
+    const filePath = path.resolve(baseDir, safeName);
+
+    if (path.dirname(filePath) !== baseDir) {
+      return next(new AppError(400, 'INVALID_FILE_NAME', 'نام فایل نامعتبر است'));
+    }
+
+    res.download(filePath, safeName, (error) => {
+      if (error && !res.headersSent) {
+        next(new AppError(404, 'STORE_DOCUMENT_NOT_FOUND', 'فایل یافت نشد'));
+      }
+    });
+  },
 );
 
 export default router;

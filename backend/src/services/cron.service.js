@@ -1,4 +1,6 @@
 import cron from 'node-cron';
+import { randomUUID } from 'crypto';
+import redis from '../config/redis.js';
 import { expireDueSubscriptions, sendExpiryReminders } from './subscription.service.js';
 import { expirePendingPayments, reconcilePayments } from './payment.service.js';
 import { env } from '../config/env.js';
@@ -9,6 +11,43 @@ let isSubscriptionJobRunning = false;
 let isPaymentJobRunning = false;
 let isReconcileJobRunning = false;
 let isMarketIngestRunning = false;
+
+const RELEASE_LOCK_SCRIPT = `
+if redis.call("get", KEYS[1]) == ARGV[1] then
+  return redis.call("del", KEYS[1])
+end
+return 0
+`;
+
+/**
+ * Runs `job` only if this replica acquires the named Redis lock.
+ * The lock expires after `ttlMs`, so the TTL must exceed the job's worst-case runtime.
+ * Returns false when another replica holds the lock or Redis is unavailable.
+ */
+async function runWithCronLock(jobName, ttlMs, job) {
+  const key = `cron:lock:${jobName}`;
+  const token = randomUUID();
+
+  let acquired;
+  try {
+    acquired = await redis.set(key, token, { NX: true, PX: ttlMs });
+  } catch (error) {
+    logger.warn(`Cron lock unavailable for ${jobName}; skipping run`, { error: error.message });
+    return false;
+  }
+
+  if (acquired !== 'OK') return false;
+
+  try {
+    await job();
+  } finally {
+    await redis
+      .eval(RELEASE_LOCK_SCRIPT, { keys: [key], arguments: [token] })
+      .catch(error => logger.warn(`Failed to release cron lock ${jobName}`, { error: error.message }));
+  }
+
+  return true;
+}
 
 export function startCronJobs() {
   // در محیط تست، کرون‌جاب‌ها اجرا نشوند
@@ -24,8 +63,10 @@ export function startCronJobs() {
     isSubscriptionJobRunning = true;
     try {
       logger.info('Running hourly subscription checks...');
-      await expireDueSubscriptions();
-      await sendExpiryReminders();
+      await runWithCronLock('subscriptions', 10 * 60 * 1000, async () => {
+        await expireDueSubscriptions();
+        await sendExpiryReminders();
+      });
     } catch (error) {
       logger.error('Error in hourly subscription cron:', error);
     } finally {
@@ -39,7 +80,7 @@ export function startCronJobs() {
     isPaymentJobRunning = true;
     try {
       logger.info('Running 5-minute payment expiry checks...');
-      await expirePendingPayments();
+      await runWithCronLock('pending-payments', 4 * 60 * 1000, () => expirePendingPayments());
     } catch (error) {
       logger.error('Error in payment expiry cron:', error);
     } finally {
@@ -52,7 +93,7 @@ export function startCronJobs() {
     if (isReconcileJobRunning) return;
     isReconcileJobRunning = true;
     try {
-      await reconcilePayments();
+      await runWithCronLock('reconcile-payments', 9 * 60 * 1000, () => reconcilePayments());
     } catch (error) {
       logger.error('Error in payment reconciliation cron:', error);
     } finally {
@@ -65,7 +106,7 @@ export function startCronJobs() {
     if (isMarketIngestRunning) return;
     isMarketIngestRunning = true;
     try {
-      await ingestStoreFilesDirectory();
+      await runWithCronLock('market-store-ingest', 4 * 60 * 1000, () => ingestStoreFilesDirectory());
     } catch (error) {
       logger.error('Market store files ingest failed', { error: error.message });
     } finally {

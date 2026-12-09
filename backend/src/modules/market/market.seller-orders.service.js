@@ -5,6 +5,10 @@ import { activateSubscription } from '../../services/subscription.service.js';
 
 const SHIPPABLE_SELLER_ORDER_STATUSES = ['CONFIRMED', 'PROCESSING'];
 
+function isStoreStaff(store, userId) {
+  return store?.ownerUserId === userId || (store?.members?.length ?? 0) > 0;
+}
+
 export async function shipSellerOrder(sellerUserId, sellerOrderId, trackingCode) {
   return prisma.$transaction(async (tx) => {
     const existing = await tx.marketSellerOrder.findUnique({
@@ -13,7 +17,12 @@ export async function shipSellerOrder(sellerUserId, sellerOrderId, trackingCode)
         id: true,
         status: true,
         shippingNote: true,
-        store: { select: { ownerUserId: true } },
+        store: {
+          select: {
+            ownerUserId: true,
+            members: { where: { userId: sellerUserId }, select: { id: true } },
+          },
+        },
       },
     });
 
@@ -21,7 +30,7 @@ export async function shipSellerOrder(sellerUserId, sellerOrderId, trackingCode)
       throw new AppError(404, 'SELLER_ORDER_NOT_FOUND', 'سفارش فروشنده یافت نشد');
     }
 
-    if (existing.store?.ownerUserId !== sellerUserId) {
+    if (!isStoreStaff(existing.store, sellerUserId)) {
       throw new AppError(403, 'FORBIDDEN', 'دسترسی به این سفارش مجاز نیست');
     }
 
@@ -57,7 +66,7 @@ export async function confirmDeliveryByBuyer(buyerUserId, sellerOrderId) {
         orderId: true,
         itemsSubtotal: true,
         commissionRateBp: true,
-        order: { select: { id: true, buyerUserId: true, grandTotal: true } },
+        order: { select: { id: true, buyerId: true, grandTotal: true } },
       },
     });
 
@@ -65,7 +74,7 @@ export async function confirmDeliveryByBuyer(buyerUserId, sellerOrderId) {
       throw new AppError(404, 'SELLER_ORDER_NOT_FOUND', 'سفارش فروشنده یافت نشد');
     }
 
-    if (sellerOrder.order?.buyerUserId !== buyerUserId) {
+    if (sellerOrder.order?.buyerId !== buyerUserId) {
       throw new AppError(403, 'FORBIDDEN', 'دسترسی به این سفارش مجاز نیست');
     }
 

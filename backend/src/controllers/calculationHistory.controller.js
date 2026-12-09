@@ -1,6 +1,8 @@
 import {
   createHistory,
   createHistoryItems,
+  decodeHistoryCursor,
+  encodeHistoryCursor,
   getUserHistory,
 } from '../services/calculationHistory.service.js';
 
@@ -9,12 +11,8 @@ const REQUIRED_FIELDS = ['toolId', 'toolVersion', 'inputData', 'outputData'];
 const MAX_SYNC_BATCH_SIZE = 500;
 const DEFAULT_PAGE_SIZE = 50;
 const MAX_PAGE_SIZE = 100;
-const ADMIN_ROLES = new Set(['ADMIN', 'SUPER_ADMIN']);
 const MAX_CLIENT_ID_LENGTH = 120;
-
-function isAdmin(role) {
-  return ADMIN_ROLES.has(role);
-}
+const MAX_JSON_PAYLOAD_BYTES = 64 * 1024;
 
 function isPlainObject(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -22,6 +20,10 @@ function isPlainObject(value) {
 
 function isNonEmptyString(value) {
   return typeof value === 'string' && value.trim() !== '';
+}
+
+function jsonByteLength(value) {
+  return Buffer.byteLength(JSON.stringify(value), 'utf8');
 }
 
 /**
@@ -49,6 +51,12 @@ function validateHistoryItem(item) {
 
   if (!isPlainObject(item.inputData) || !isPlainObject(item.outputData)) {
     return 'inputData و outputData باید از نوع آبجکت JSON باشند.';
+  }
+
+  for (const field of ['inputData', 'outputData']) {
+    if (jsonByteLength(item[field]) > MAX_JSON_PAYLOAD_BYTES) {
+      return `${field} نباید بزرگ‌تر از ${MAX_JSON_PAYLOAD_BYTES} بایت باشد.`;
+    }
   }
 
   if (item.sources !== undefined && item.sources !== null && !isPlainObject(item.sources)) {
@@ -121,8 +129,8 @@ export async function create(req, res) {
 
 /**
  * GET /
- * Returns calculation history records for the authenticated user.
- * Admins receive records for all users.
+ * Returns calculation history records for the authenticated user only,
+ * including admins. Results are paginated by (createdAt, id).
  */
 export async function getAll(req, res) {
   try {
@@ -139,13 +147,21 @@ export async function getAll(req, res) {
     const limit = Number.isFinite(rawLimit)
       ? Math.min(Math.max(rawLimit, 1), MAX_PAGE_SIZE)
       : DEFAULT_PAGE_SIZE;
-    const cursor = typeof req.query?.cursor === 'string' && req.query.cursor ? req.query.cursor : null;
+    const rawCursor = typeof req.query?.cursor === 'string' && req.query.cursor ? req.query.cursor : null;
+    let cursor = null;
 
-    const rows = await getUserHistory(userId, {
-      isAdmin: isAdmin(req.user?.role),
-      limit,
-      cursor,
-    });
+    if (rawCursor) {
+      cursor = decodeHistoryCursor(rawCursor);
+
+      if (!cursor) {
+        return res.status(400).json({
+          success: false,
+          message: 'cursor نامعتبر است.',
+        });
+      }
+    }
+
+    const rows = await getUserHistory(userId, { limit, cursor });
 
     const hasMore = rows.length > limit;
     const page = hasMore ? rows.slice(0, limit) : rows;
@@ -156,7 +172,7 @@ export async function getAll(req, res) {
       pagination: {
         limit,
         hasMore,
-        nextCursor: hasMore ? page[page.length - 1]?.id ?? null : null,
+        nextCursor: hasMore ? encodeHistoryCursor(page[page.length - 1]) : null,
       },
     });
   } catch (error) {

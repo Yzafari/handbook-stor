@@ -200,6 +200,9 @@ async function applySheet(sheet, { actor, dryRun = false } = {}) {
         for (const product of products) productsByCode.set(product.code, product);
       }
 
+      const listingsToCreate = [];
+      const queuedProductIds = new Set();
+      const priceHistoryToCreate = [];
       const productsToCreate = [];
       for (const state of rowStates) {
         if (state.kind !== 'VALID') continue;
@@ -293,32 +296,27 @@ async function applySheet(sheet, { actor, dryRun = false } = {}) {
         };
 
         if (!existing) {
-          const listing = await tx.marketListing.create({
-            data: {
-              productId: product.id,
-              storeId: store.id,
-              ...listingData,
-              price: priceValue,
-              priceVerified: row.data.priceVerified,
-              lastPriceUpdate: priceValue === null ? null : new Date(),
-              status: desiredStatus,
-            },
+          if (queuedProductIds.has(product.id)) {
+            state.kind = 'ERROR';
+            state.errors = [{
+              column: 'Product_ID',
+              code: 'DUPLICATE_PRODUCT_ROW',
+              message: 'این کد محصول در همین شیت تکراری است',
+            }];
+            continue;
+          }
+          queuedProductIds.add(product.id);
+          listingsToCreate.push({
+            productId: product.id,
+            storeId: store.id,
+            ...listingData,
+            price: priceValue,
+            priceVerified: row.data.priceVerified,
+            lastPriceUpdate: priceValue === null ? null : new Date(),
+            status: desiredStatus,
           });
-          listingsByCode.set(row.data.productCode, { ...listing, product });
           summary.listingsCreated += 1;
           touchedProductIds.add(product.id);
-          if (priceValue !== null) {
-            await tx.marketPriceHistory.create({
-              data: {
-                listingId: listing.id,
-                oldPrice: null,
-                newPrice: priceValue,
-                source: 'IMPORT',
-                actorId: actor?.id ?? null,
-              },
-            });
-            summary.priceChanges += 1;
-          }
           continue;
         }
 
@@ -360,17 +358,53 @@ async function applySheet(sheet, { actor, dryRun = false } = {}) {
         }
 
         if (priceChanged) {
-          await tx.marketPriceHistory.create({
-            data: {
-              listingId: existing.id,
-              oldPrice: existingPrice,
-              newPrice: priceValue,
-              source: 'IMPORT',
-              actorId: actor?.id ?? null,
-            },
+          priceHistoryToCreate.push({
+            listingId: existing.id,
+            oldPrice: existingPrice,
+            newPrice: priceValue,
+            source: 'IMPORT',
+            actorId: actor?.id ?? null,
           });
           summary.priceChanges += 1;
         }
+      }
+
+      if (listingsToCreate.length > 0) {
+        for (const chunk of splitIntoChunks(listingsToCreate)) {
+          await tx.marketListing.createMany({ data: chunk });
+        }
+
+        // createMany does not return rows, so reload the new listings to get their ids.
+        const createdListings = [];
+        for (const productIdChunk of splitIntoChunks(listingsToCreate.map(listing => listing.productId))) {
+          const found = await tx.marketListing.findMany({
+            where: { storeId: store.id, productId: { in: productIdChunk } },
+            include: { product: { select: { id: true, code: true } } },
+          });
+          createdListings.push(...found);
+        }
+
+        const createdPrices = new Map(
+          listingsToCreate.map(listing => [listing.productId, listing.price]),
+        );
+        for (const listing of createdListings) {
+          listingsByCode.set(listing.product.code, listing);
+          const price = createdPrices.get(listing.productId);
+          if (price !== null && price !== undefined) {
+            priceHistoryToCreate.push({
+              listingId: listing.id,
+              oldPrice: null,
+              newPrice: price,
+              source: 'IMPORT',
+              actorId: actor?.id ?? null,
+            });
+            summary.priceChanges += 1;
+          }
+        }
+      }
+
+      for (const chunk of splitIntoChunks(priceHistoryToCreate)) {
+        await tx.marketPriceHistory.createMany({ data: chunk });
       }
 
       for (const state of rowStates) {

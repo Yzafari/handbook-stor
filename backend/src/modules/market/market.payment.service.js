@@ -113,19 +113,25 @@ export async function confirmOrderPayment(actor, orderId, refId) {
     return { alreadyProcessed: true };
   }
 
-  const claimed = await prisma.$transaction(async tx => {
-    const result = await tx.marketOrder.updateMany({
+  const result = await prisma.$transaction(async tx => {
+    const paid = await tx.marketOrder.updateMany({
       where: { id: order.id, status: { not: 'PAID' } },
       data: { status: 'PAID' },
     });
 
-    if (result.count === 0) {
-      return false;
+    if (paid.count === 0) {
+      return { claimed: false, giftClaimed: false };
     }
 
     await tx.marketSellerOrder.updateMany({
       where: { id: { in: order.sellerOrders.map(sellerOrder => sellerOrder.id) } },
       data: { status: 'CONFIRMED' },
+    });
+
+    // Claim the subscription gift atomically; only one caller can flip this flag.
+    const gift = await tx.marketOrder.updateMany({
+      where: { id: order.id, giftApplied: false },
+      data: { giftApplied: true },
     });
 
     await writeAudit(tx, {
@@ -134,13 +140,13 @@ export async function confirmOrderPayment(actor, orderId, refId) {
       entity: 'MarketOrder',
       entityId: orderId,
       previous: order,
-      next: { status: 'PAID', refId },
+      next: { status: 'PAID', refId, giftApplied: gift.count === 1 },
     });
 
-    return true;
+    return { claimed: true, giftClaimed: gift.count === 1 };
   });
 
-  if (!claimed) {
+  if (!result.claimed) {
     return { alreadyProcessed: true };
   }
 
@@ -149,7 +155,8 @@ export async function confirmOrderPayment(actor, orderId, refId) {
     `سفارش ${order.orderNumber} با موفقیت پرداخت شد.`,
   );
 
-  return { success: true };
+  // The caller must grant the subscription gift only when giftClaimed is true.
+  return { success: true, giftClaimed: result.giftClaimed };
 }
 
 export async function refundOrderPayment(adminUser, orderId, reason) {

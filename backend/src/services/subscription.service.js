@@ -7,6 +7,7 @@ import { AUDIT_ACTIONS, PAYMENT } from '../config/constants.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_DURATION_DAYS = 30;
+const REMINDER_DEDUPE_DAYS = 7;
 
 function toDate(value) {
   return value ? new Date(value) : null;
@@ -19,7 +20,7 @@ function daysRemaining(endDate, now = new Date()) {
 
 export async function getActiveSubscription(userId) {
   return prisma.subscription.findFirst({
-    where: { userId, status: 'ACTIVE', endDate: { gt: new Date() } },
+    where: { userId, status: { in: ['ACTIVE', 'CANCELED'] }, endDate: { gt: new Date() } },
     include: { plan: true },
     orderBy: { endDate: 'desc' },
   });
@@ -41,6 +42,10 @@ export function toPublicSubscription(sub) {
 export async function cancelSubscription(userId) {
   const sub = await getActiveSubscription(userId);
   if (!sub) throw new AppError(404, 'NOT_FOUND', 'اشتراک فعالی یافت نشد');
+
+  if (sub.status === 'CANCELED') {
+    return toPublicSubscription(sub);
+  }
 
   const updated = await prisma.subscription.update({
     where: { id: sub.id },
@@ -148,6 +153,16 @@ export async function sendExpiryReminders() {
   let processed = 0;
 
   for (const sub of subs) {
+    const alreadyReminded = await prisma.notification.findFirst({
+      where: {
+        userId: sub.userId,
+        type: 'SUBSCRIPTION_EXPIRING',
+        createdAt: { gte: new Date(now.getTime() - REMINDER_DEDUPE_DAYS * DAY_MS) },
+      },
+      select: { id: true },
+    });
+    if (alreadyReminded) continue;
+
     await createNotification({
       userId: sub.userId,
       type: 'SUBSCRIPTION_EXPIRING',

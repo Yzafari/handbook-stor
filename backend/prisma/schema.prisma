@@ -751,7 +751,6 @@ model MarketCart {
   user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, name])
-  @@index([userId])
 }
 
 model MarketCartItem {
@@ -770,6 +769,7 @@ model MarketCartItem {
 model MarketOrder {
   id                String               @id @default(cuid())
   orderNumber       String               @unique
+  authority         String?              @unique
   buyerId           String
   cartName          String?
   status            MarketOrderStatus    @default(AWAITING_SUPPORT)
