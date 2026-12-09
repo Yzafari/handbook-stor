@@ -154,3 +154,13 @@ export async function fetchAdminFinancialReports() {
   const response = await api.get('/v1/market/admin/reports/financial');
   return response.data?.data;
 }
+
+export async function fetchAdminSettings() {
+  const response = await api.get('/v1/market/admin/settings');
+  return response.data?.data ?? {};
+}
+
+export async function updateAdminSetting(key, value) {
+  const response = await api.put('/v1/market/admin/settings', { key, value });
+  return response.data?.data;
+}

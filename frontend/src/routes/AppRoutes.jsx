@@ -27,7 +27,7 @@ import MarketTaxRules from '../pages/admin/MarketTaxRules.jsx';
 import MarketCategories from '../pages/admin/MarketCategories.jsx';
 import MarketReports from '../pages/admin/MarketReports.jsx';
 import MarketStores from '../pages/admin/MarketStores.jsx';
-import MarketStores from '../pages/admin/MarketStores.jsx';
+import MarketSettings from '../pages/admin/MarketSettings.jsx';
 
 const ADMIN_ROLES = ['ADMIN', 'SUPER_ADMIN'];
 
@@ -66,6 +66,7 @@ export function AppRoutes() {
           <Route path="/admin/tax-rules" element={<MarketTaxRules />} />
           <Route path="/admin/reports" element={<MarketReports />} />
           <Route path="/admin/categories" element={<MarketCategories />} />
+          <Route path="/admin/settings" element={<MarketSettings />} />
         </Route>
       </Route>
 

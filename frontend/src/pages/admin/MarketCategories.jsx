@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { FolderTree, Pencil, Save, Trash2, X } from 'lucide-react';
+import { CheckCircle2, FolderTree, Pencil, Save, Trash2, X, XCircle } from 'lucide-react';
 import { useToast } from '../../hooks/useToast.js';
 import Button from '../../components/ui/Button';
 import {
@@ -47,7 +47,7 @@ export default function MarketCategories() {
     categories.find((category) => category.id === id)?.name || '—';
 
   const parentOptions = categories.filter(
-    (category) => category.id !== editingId
+    (category) => category.id !== editingId && category.isActive
   );
 
   const resetForm = () => {
@@ -114,6 +114,34 @@ export default function MarketCategories() {
       await loadCategories();
     } catch (error) {
       toast.error(error?.message || 'حذف دسته‌بندی انجام نشد.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleToggleActive = async (category) => {
+    if (saving) return;
+
+    const nextActive = !category.isActive;
+
+    setSaving(true);
+    try {
+      await updateAdminCategory(category.id, { isActive: nextActive });
+
+      // Verify the change was actually persisted by the server.
+      const refreshed = await fetchAdminCategories();
+      const items = Array.isArray(refreshed) ? refreshed : [];
+      const saved = items.find((item) => item.id === category.id);
+
+      if (!saved || Boolean(saved.isActive) !== nextActive) {
+        throw new Error('تغییر وضعیت دسته‌بندی در سرور ذخیره نشد.');
+      }
+
+      setCategories(items);
+      toast.success(nextActive ? 'دسته‌بندی فعال شد.' : 'دسته‌بندی غیرفعال شد.');
+    } catch (error) {
+      toast.error(error?.message || 'تغییر وضعیت دسته‌بندی انجام نشد.');
+      await loadCategories();
     } finally {
       setSaving(false);
     }
@@ -229,7 +257,10 @@ export default function MarketCategories() {
               categories.map((category) => (
                 <tr
                   key={category.id}
-                  className={editingId === category.id ? 'bg-violet-50 dark:bg-violet-950/30' : ''}
+                  className={[
+                    editingId === category.id ? 'bg-violet-50 dark:bg-violet-950/30' : '',
+                    category.isActive ? '' : 'opacity-50'
+                  ].join(' ')}
                 >
                   <td className="px-4 py-3 font-semibold text-slate-900 dark:text-slate-100">
                     {category.name}
@@ -241,15 +272,24 @@ export default function MarketCategories() {
                     {category.sortOrder}
                   </td>
                   <td className="px-4 py-3">
-                    <span
+                    <button
+                      type="button"
+                      onClick={() => handleToggleActive(category)}
+                      disabled={saving}
+                      aria-pressed={Boolean(category.isActive)}
                       className={
                         category.isActive
-                          ? 'rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
-                          : 'rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                          ? 'inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-200 disabled:opacity-50 dark:bg-emerald-950 dark:text-emerald-300 dark:hover:bg-emerald-900'
+                          : 'inline-flex items-center gap-1.5 rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-semibold text-rose-700 hover:bg-rose-200 disabled:opacity-50 dark:bg-rose-950 dark:text-rose-300 dark:hover:bg-rose-900'
                       }
                     >
+                      {category.isActive ? (
+                        <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-300" aria-hidden="true" />
+                      ) : (
+                        <XCircle className="size-4 text-rose-600 dark:text-rose-300" aria-hidden="true" />
+                      )}
                       {category.isActive ? 'فعال' : 'غیرفعال'}
-                    </span>
+                    </button>
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">

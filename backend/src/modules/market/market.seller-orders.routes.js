@@ -3,7 +3,7 @@ import { z } from 'zod';
 import asyncHandler from '../../utils/asyncHandler.util.js';
 import { ok } from '../../utils/response.util.js';
 import { authenticate, authorizeRoles } from '../../middlewares/auth.middleware.js';
-import { validate } from '../../middlewares/validate.middleware.js';
+import { validate } from '../../middlewares/validation.middleware.js';
 import { shipSellerOrder, confirmDeliveryByBuyer } from './market.seller-orders.service.js';
 
 const router = Router();

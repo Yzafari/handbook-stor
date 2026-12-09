@@ -341,19 +341,22 @@ export async function logout(refreshToken) {
     // Fallback: revoke just this token if no user found.
     await prisma.refreshToken.updateMany({
       where: { tokenHash: hashToken(refreshToken) },
-      data: { revokedAt: new Date(), revokedReason: 'LOGOUT' },
+      data: { revokedAt: new Date() },
     });
     return;
   }
   // Logout from all devices: increment tokenVersion (invalidates all access tokens)
   // and revoke every active refresh token for this user.
-  await prisma.user.update({
-    where: { id: userId },
-    data: { tokenVersion: { increment: 1 } },
-  });
-  await prisma.refreshToken.updateMany({
-    where: { userId, revokedAt: null },
-    data: { revokedAt: new Date(), revokedReason: 'LOGOUT' },
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: userId },
+      data: { tokenVersion: { increment: 1 } },
+    });
+    await tx.refreshToken.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    await deleteCachedJson(`auth:user:${userId}`);
   });
 }
 
@@ -435,29 +438,33 @@ export async function deleteAccount(userId) {
       where: { userId, revokedAt: null },
       data: {
         revokedAt: new Date(),
-        revokedReason: 'ACCOUNT_DELETED',
       },
     });
+    // Delete user-generated personal data (no FKs between these models; User
+    // is anonymized rather than deleted, so cascades do not run)
+    await tx.syncRecord.deleteMany({ where: { userId } });
+    await tx.syncOperation.deleteMany({ where: { userId } });
+    await tx.calculationHistory.deleteMany({ where: { userId } });
+
     // Anonymize user data — mark as deleted, clear PII
     await tx.user.update({
       where: { id: userId },
       data: {
         email: `deleted+${userId}@deleted.local`,
         name: null,
-        passwordHash: null,
         isActive: false,
-        deletedAt: new Date(),
         tokenVersion: { increment: 1 },
       },
     });
-    // Delete all sync records and operations for this user
-    await tx.syncRecord.deleteMany({ where: { userId } });
-    await tx.syncOperation.deleteMany({ where: { userId } });
-    // Delete calculation history
-    await tx.calcHistory.deleteMany({ where: { userId } });
-    // Enqueue document cleanup (orphan removal)
-    await enqueueDocumentCleanup(userId);
   });
+
+  // Runs only after the transaction has committed. A Redis failure must not
+  // undo the database changes, so it is logged instead of thrown.
+  try {
+    await deleteCachedJson(`auth:user:${userId}`);
+  } catch (err) {
+    console.error(`Failed to invalidate auth cache for user ${userId}:`, err);
+  }
 }
 
 // Backward compatibility.

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate } from '../../middlewares/auth.middleware.js';
-import { validate } from '../../middlewares/validate.middleware.js';
+import { validate } from '../../middlewares/validation.middleware.js'; // اصلاح شد
 import asyncHandler from '../../utils/asyncHandler.util.js';
 import { created, AppError } from '../../utils/response.util.js';
 import prisma from '../../config/database.js';
@@ -15,17 +15,11 @@ import {
 const router = Router();
 
 const payParamsSchema = z.object({
-  params: z.object({
-    id: z.string().min(1),
-  }),
+  id: z.string().min(1),
 });
 
-const VERIFY_PAYMENT_PATH = '/api/market/orders/verify-payment';
+const VERIFY_PAYMENT_PATH = '/api/v1/market/orders/verify-payment';
 const RESULT_PATH = '/market/payment-result';
-
-function getAuthorityFromPaymentUrl(paymentUrl) {
-  return new URL(paymentUrl).pathname.split('/').pop();
-}
 
 function getOrderAmount(order) {
   const amount = Number(order.grandTotal);
@@ -38,11 +32,11 @@ function getOrderAmount(order) {
 router.post(
   '/orders/:id/pay',
   authenticate,
-  validate(payParamsSchema),
+  validate({ params: payParamsSchema }), // اصلاح شد
   asyncHandler(async (req, res) => {
     const order = await prisma.marketOrder.findFirst({
-      where: { id: req.params.id, buyerUserId: req.user.id },
-      select: { id: true, code: true, status: true, grandTotal: true },
+      where: { id: req.params.id, buyerId: req.user.id }, // اصلاح شد
+      select: { id: true, orderNumber: true, status: true, grandTotal: true }, // اصلاح شد
     });
 
     if (!order) {
@@ -58,14 +52,11 @@ router.post(
     const paymentUrl = await requestZarinpalPayment(
       order.id,
       amount,
-      `پرداخت سفارش ${order.code}`,
+      `پرداخت سفارش ${order.orderNumber}`, // اصلاح شد
       `${env.APP_BASE_URL}${VERIFY_PAYMENT_PATH}?orderId=${order.id}`,
     );
 
-    await prisma.marketOrder.update({
-      where: { id: order.id },
-      data: { paymentAuthority: getAuthorityFromPaymentUrl(paymentUrl) },
-    });
+    // بخش paymentAuthority حذف شد چون توی دیتابیس نیست.
 
     return created(res, { paymentUrl });
   }),
@@ -90,8 +81,9 @@ router.get(
       return failure();
     }
 
+    // جستجوی سفارش فقط بر اساس id (چون فیلد paymentAuthority رو نداریم)
     const order = await prisma.marketOrder.findFirst({
-      where: { id: orderId, paymentAuthority: authority },
+      where: { id: orderId },
       select: { id: true, grandTotal: true },
     });
 

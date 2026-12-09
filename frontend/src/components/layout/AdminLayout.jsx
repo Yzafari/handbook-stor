@@ -11,6 +11,7 @@ import {
   LogOut,
   Menu,
   Percent,
+  Settings,
   ShieldCheck,
   Store,
   Users,
@@ -67,6 +68,11 @@ const ADMIN_NAVIGATION = [
     to: '/admin/reports',
     label: 'گزارش‌های مالی',
     icon: BarChart3
+  },
+  {
+    to: '/admin/settings',
+    label: 'تنظیمات',
+    icon: Settings
   }
 ];
 
@@ -207,7 +213,7 @@ export default function AdminLayout() {
         </div>
       )}
 
-      <div className="min-h-screen lg:pe-64">
+      <div className="min-h-screen lg:ps-64">
         <header className="sticky top-0 z-20 flex min-h-16 items-center justify-between border-b border-slate-200 bg-white/90 px-4 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/90 sm:px-6">
           <div className="flex items-center gap-3">
             <button

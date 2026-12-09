@@ -17,36 +17,28 @@ import {
   setOrderShipping,
 } from './market.orders.service.js';
 
-const adminListOrdersSchema = z.object({
-  query: z.object({
-    status: z.string().min(1).optional(),
-    page: z.coerce.number().int().min(1).optional(),
-    limit: z.coerce.number().int().min(1).max(50).optional(),
-  }),
+const adminListOrdersQuery = z.object({
+  status: z.string().min(1).optional(),
+  page: z.coerce.number().int().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(50).optional(),
 });
 
-const setShippingSchema = z.object({
-  body: z.object({
-    shippingTotal: z.coerce.number().min(0),
-  }),
+const setShippingBody = z.object({
+  shippingTotal: z.coerce.number().min(0),
 });
 
 const router = Router();
 
-const createOrderSchema = z.object({
-  body: z.object({
-    acceptTerms: z.literal(true),
-    phone: z.string().min(1),
-    cartId: z.string().min(1),
-  }),
+const createOrderBody = z.object({
+  acceptTerms: z.literal(true),
+  phone: z.string().min(1),
+  cartId: z.string().min(1),
 });
 
-const listOrdersSchema = z.object({
-  query: z.object({
-    scope: z.enum(['active', 'history']).optional(),
-    page: z.coerce.number().int().min(1).optional(),
-    limit: z.coerce.number().int().min(1).max(50).optional(),
-  }),
+const listOrdersQuery = z.object({
+  scope: z.enum(['active', 'history']).optional(),
+  page: z.coerce.number().int().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(50).optional(),
 });
 
 router.get(
@@ -68,7 +60,7 @@ router.get(
 router.post(
   '/orders',
   authenticate,
-  validate(createOrderSchema),
+  validate({ body: createOrderBody }),
   asyncHandler(async (req, res) => {
     const order = await createPurchaseRequest(req.user, req.body);
     return created(res, order);
@@ -78,7 +70,7 @@ router.post(
 router.get(
   '/orders/my',
   authenticate,
-  validate(listOrdersSchema),
+  validate({ query: listOrdersQuery }),
   asyncHandler(async (req, res) => {
     const result = await listMyOrders(req.user.id, req.query);
     return ok(res, result);
@@ -107,7 +99,7 @@ router.get(
   '/admin/orders',
   authenticate,
   authorizeRoles('ADMIN', 'SUPER_ADMIN'),
-  validate(adminListOrdersSchema),
+  validate({ query: adminListOrdersQuery }),
   asyncHandler(async (req, res) => {
     const result = await listOrdersAdmin(req.query);
     return ok(res, result);
@@ -128,7 +120,7 @@ router.put(
   '/admin/orders/:id/shipping',
   authenticate,
   authorizeRoles('ADMIN', 'SUPER_ADMIN'),
-  validate(setShippingSchema),
+  validate({ body: setShippingBody }),
   asyncHandler(async (req, res) => {
     const order = await setOrderShipping(req.user, req.params.id, req.body.shippingTotal);
     return ok(res, order);

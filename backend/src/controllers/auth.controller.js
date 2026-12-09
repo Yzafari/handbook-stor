@@ -1,6 +1,14 @@
+import prisma from '../config/database.js';
 import asyncHandler from '../utils/asyncHandler.util.js';
 import { ok, created } from '../utils/response.util.js';
-import { register, login, refresh, logout, changePassword } from '../services/auth.service.js';
+import {
+  register,
+  login,
+  refresh,
+  logout,
+  changePassword,
+  deleteAccount,
+} from '../services/auth.service.js';
 import { env } from '../config/env.js';
 
 const REFRESH_COOKIE = 'refreshToken';

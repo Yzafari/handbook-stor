@@ -39,8 +39,18 @@ const searchQuerySchema = z.object({
 }).strip();
 const idParamsSchema = z.object({ id: idSchema }).strip();
 
-function validated(schema, handler) {
-  return (req, res, next) => validate(schema)(req, res, () => handler(req, res, next));
+function validated(spec, handler) {
+  const validateRequest = validate(spec);
+  return (req, res, next) => {
+    try {
+      validateRequest(req, res, (err) => {
+        if (err) return next(err);
+        return handler(req, res, next);
+      });
+    } catch (err) {
+      next(err);
+    }
+  };
 }
 
 function paginationMeta(result) {
@@ -56,11 +66,19 @@ const featuredHandler = asyncHandler(async (req, res) => {
   return ok(res, await service.getFeatured(req.query.limit));
 });
 
+const optionalNumber = (value) => (value === undefined ? undefined : Number(value));
+
+function toProductParams(query) {
+  return {
+    ...query,
+    inStock: query.inStock === 'true',
+    minPrice: optionalNumber(query.minPrice),
+    maxPrice: optionalNumber(query.maxPrice),
+  };
+}
+
 const productsHandler = asyncHandler(async (req, res) => {
-  const result = await service.listProducts({
-    ...req.query,
-    inStock: req.query.inStock === 'true',
-  });
+  const result = await service.listProducts(toProductParams(req.query));
   return ok(res, result.items, undefined, paginationMeta(result));
 });
 
@@ -86,22 +104,22 @@ const storeHandler = asyncHandler(async (req, res) => {
 });
 
 const searchHandler = asyncHandler(async (req, res) => {
-  const result = await service.listProducts({
-    ...req.query,
-    inStock: req.query.inStock === 'true',
-  });
+  const result = await service.listProducts(toProductParams(req.query));
   return ok(res, result.items, undefined, paginationMeta(result));
 });
 
-export const getCategories = validated(z.object({}).strip(), categoriesHandler);
-export const getFeatured = validated(featuredQuerySchema, featuredHandler);
-export const listProducts = validated(productQuerySchema, productsHandler);
-export const getProduct = validated(idParamsSchema, productHandler);
-export const getProductListings = validated(idParamsSchema, productListingsHandler);
-export const getPriceHistory = validated(historyQuerySchema.merge(idParamsSchema), priceHistoryHandler);
-export const listStores = validated(storesQuerySchema, storesHandler);
-export const getStore = validated(idParamsSchema, storeHandler);
-export const search = validated(searchQuerySchema, searchHandler);
+export const getCategories = validated({ query: z.object({}).strip() }, categoriesHandler);
+export const getFeatured = validated({ query: featuredQuerySchema }, featuredHandler);
+export const listProducts = validated({ query: productQuerySchema }, productsHandler);
+export const getProduct = validated({ params: idParamsSchema }, productHandler);
+export const getProductListings = validated({ params: idParamsSchema }, productListingsHandler);
+export const getPriceHistory = validated(
+  { query: historyQuerySchema, params: idParamsSchema },
+  priceHistoryHandler,
+);
+export const listStores = validated({ query: storesQuerySchema }, storesHandler);
+export const getStore = validated({ params: idParamsSchema }, storeHandler);
+export const search = validated({ query: searchQuerySchema }, searchHandler);
 
 // Names consumed by the existing market.routes.js.
 export const categories = getCategories;

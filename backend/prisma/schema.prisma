@@ -92,6 +92,8 @@ model User {
   sentConversationMessages ConversationMessage[] @relation("ConversationMessageSender")
   ownedMarketStores       MarketStore[]         @relation("MarketStoreOwner")
   marketMemberships       MarketStoreMember[]   @relation("MarketStoreMemberUser")
+  marketCarts              MarketCart[]
+  marketOrders             MarketOrder[]
 }
 
 model Plan {
@@ -521,6 +523,7 @@ model MarketCategory {
   parent    MarketCategory?  @relation("CategoryTree", fields: [parentId], references: [id])
   children  MarketCategory[] @relation("CategoryTree")
   products  MarketProduct[]
+  taxRules  MarketTaxRule[]
 
   @@index([parentId])
 }
@@ -585,6 +588,7 @@ model MarketStore {
   members          MarketStoreMember[]
   listings         MarketListing[]
   file             MarketStoreFile?
+  sellerOrders     MarketSellerOrder[]
 
   @@index([status])
   @@index([province])
@@ -744,6 +748,7 @@ model MarketCart {
   createdAt DateTime         @default(now())
   updatedAt DateTime         @updatedAt
   items     MarketCartItem[]
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, name])
   @@index([userId])
@@ -789,6 +794,7 @@ model MarketOrder {
   createdAt         DateTime             @default(now())
   updatedAt         DateTime             @updatedAt
   sellerOrders      MarketSellerOrder[]
+  buyer             User                 @relation(fields: [buyerId], references: [id], onDelete: Restrict)
 
   @@index([buyerId, createdAt])
   @@index([status, createdAt])
@@ -810,6 +816,7 @@ model MarketSellerOrder {
   updatedAt        DateTime                 @updatedAt
   order            MarketOrder              @relation(fields: [orderId], references: [id])
   items            MarketOrderItem[]
+  store            MarketStore             @relation(fields: [storeId], references: [id], onDelete: Restrict)
 
   @@index([orderId])
   @@index([storeId, status])
@@ -838,6 +845,7 @@ model MarketTaxRule {
   name       String
   rateBp     Int
   categoryId String?
+  category   MarketCategory? @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   isExempt   Boolean  @default(false)
   validFrom  DateTime
   validTo    DateTime?
