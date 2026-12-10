@@ -4,11 +4,11 @@ on:
   # Automatic builds are disabled until the required repository secret
   # (EXPO_PUBLIC_API_URL) is configured; run the workflow manually from the
   # Actions tab (workflow_dispatch) once it exists.
-  # push:
-  #   branches: [main]
-  #   paths:
-  #     - 'mobile/**'
-  #     - '.github/workflows/build-apk.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/build-apk.yml'
   workflow_dispatch:
 
 jobs:
