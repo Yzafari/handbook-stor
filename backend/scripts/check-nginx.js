@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SPA_CONFIG = 'frontend/nginx.conf';
+const SPA_IMAGE = 'frontend/Dockerfile';
 const TLS_CONFIG = 'deploy/nginx/api.conf.example';
 
 // Every route is capped at 2 MB; only the upload locations raise it. This keeps
@@ -94,6 +95,12 @@ const check = (condition, message) => {
 };
 
 const spa = parseNginx(fs.readFileSync(path.join(repoRoot, SPA_CONFIG), 'utf8'));
+const spaDockerfile = fs.readFileSync(path.join(repoRoot, SPA_IMAGE), 'utf8');
+// The container must start even when the host panel leaves BACKEND_ORIGIN unset
+// or empty, otherwise every request 502s behind a crash loop.
+const SPA_GUARD = 'frontend/docker-entrypoint.d/10-backend-origin.sh';
+const guardPath = path.join(repoRoot, SPA_GUARD);
+const spaGuard = fs.existsSync(guardPath) ? fs.readFileSync(guardPath, 'utf8') : '';
 const tls = parseNginx(fs.readFileSync(path.join(repoRoot, TLS_CONFIG), 'utf8'));
 const named = (directives, name, depth) => directives.filter(entry => entry.name === name && (depth === undefined || entry.depth === depth));
 const headerValue = (directives, header, depth = 1) => named(directives, 'add_header', depth).find(entry => entry.args.startsWith(`${header} `))?.args.slice(header.length + 1) ?? null;
@@ -154,9 +161,19 @@ for (const directive of ['frame-ancestors', 'base-uri', 'form-action', 'object-s
 const healthz = spa.filter(entry => entry.name === 'location' && entry.args === '= /healthz');
 check(healthz.length === 1, `${SPA_CONFIG}: the = /healthz location is required by the container healthcheck`);
 
-const apiProxyPasses = named(spa, 'proxy_pass').filter(entry => entry.args.includes('backend:3000'));
+// The upstream is the placeholder the container entrypoint substitutes, never a
+// literal URL: compose keeps backend:3000 as the default value in the image, and
+// a PaaS host overrides BACKEND_ORIGIN with the API's public origin.
+const UPSTREAM = '$BACKEND_ORIGIN';
+const apiProxyPasses = named(spa, 'proxy_pass');
 check(apiProxyPasses.length > 0, `${SPA_CONFIG}: /api must be proxied to the backend`);
-check(apiProxyPasses.every(entry => entry.args === 'http://backend:3000'), `${SPA_CONFIG}: proxy_pass must keep the /api prefix (no trailing slash)`);
+check(apiProxyPasses.every(entry => entry.args === UPSTREAM), `${SPA_CONFIG}: every proxy_pass must be ${UPSTREAM} (no path, no trailing slash)`);
+check(spaDockerfile.includes('BACKEND_ORIGIN=http://backend:3000'), `${SPA_IMAGE}: must default BACKEND_ORIGIN to http://backend:3000 for the compose topology`);
+check(spaDockerfile.includes('/etc/nginx/templates/default.conf.template'), `${SPA_IMAGE}: nginx.conf must be rendered as a template so BACKEND_ORIGIN reaches it`);
+check(spaGuard !== '', `${SPA_GUARD}: the BACKEND_ORIGIN guard script is required`);
+check(spaGuard.includes('BACKEND_ORIGIN:-') && spaGuard.includes('http://backend:3000'), `${SPA_GUARD}: must fall back to http://backend:3000 when the value is empty`);
+check(spaGuard.includes('${BACKEND_ORIGIN%/}'), `${SPA_GUARD}: must strip a trailing slash before nginx reads the config`);
+check(spaDockerfile.includes('COPY docker-entrypoint.d/ /docker-entrypoint.d/'), `${SPA_IMAGE}: the guard script must be copied into the image`);
 check(named(spa, 'proxy_hide_header').some(entry => entry.args === 'Content-Security-Policy'), `${SPA_CONFIG}: the upstream CSP must be hidden so one policy reaches the browser`);
 check(named(spa, 'proxy_hide_header').some(entry => entry.args === 'Strict-Transport-Security'), `${SPA_CONFIG}: the upstream HSTS must be hidden - the terminator owns that policy`);
 

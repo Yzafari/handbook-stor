@@ -19,7 +19,7 @@ services:
     # Shared with the document/OCR workers, which reach it as postgres:5432.
     networks:
       - default
-      - datacenter
+      - handbook_datacenter_net
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 10s
@@ -87,7 +87,7 @@ services:
     command: sh -c "npx prisma migrate deploy && node src/server.js"
     networks:
       - default
-      - datacenter
+      - handbook_datacenter_net
 
   frontend:
     build: ./frontend
@@ -109,8 +109,10 @@ volumes:
 
 networks:
   # This file owns the shared network, so a plain `docker compose up -d` works on
-  # a fresh host without any manual `docker network create`. The datacenter file
-  # attaches to it as an external network, so the explicit name must stay
-  # identical in both files.
-  datacenter:
+  # a fresh host without any manual `docker network create`. The key matches the
+  # network name used by docker-compose.datacenter.yml on purpose: Compose stores
+  # the key in the com.docker.compose.network label, so an identical key lets both
+  # files reuse a network that either of them created instead of failing on a
+  # label mismatch.
+  handbook_datacenter_net:
     name: handbook_datacenter_net

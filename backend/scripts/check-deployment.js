@@ -122,10 +122,12 @@ for (const name of Object.keys(dcCompose.services ?? {})) {
 }
 // The main stack creates the shared network so a plain `docker compose up -d`
 // works on a fresh host; the datacenter stack only attaches to it.
-check(mainCompose.networks?.datacenter?.external !== true, 'main: must create the datacenter network (external: true breaks `docker compose up -d` on a fresh host)');
-check(mainCompose.networks?.datacenter?.name === NETWORK, `main: network name must be ${NETWORK}`);
+check(mainCompose.networks?.[NETWORK]?.external !== true, 'main: must create the datacenter network (external: true breaks `docker compose up -d` on a fresh host)');
+check(mainCompose.networks?.[NETWORK]?.name === NETWORK, `main: network name must be ${NETWORK}`);
 check(dcCompose.networks?.[NETWORK]?.external === true, 'datacenter: must attach to the network created by the main stack');
-check((mainCompose.services?.backend?.networks ?? []).includes('datacenter'), 'main/backend: must be attached to the datacenter network');
+// Both files must use the same network key, because Compose stores the key in the
+// com.docker.compose.network label and rejects a network whose label differs.
+check((mainCompose.services?.backend?.networks ?? []).includes(NETWORK), `main/backend: must join the ${NETWORK} network`);
 
 // --- internal service addressing ----------------------------------------------------
 const backendEnv = envOf(mainCompose, 'backend');

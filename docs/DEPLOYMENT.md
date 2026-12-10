@@ -35,8 +35,8 @@ Compose از تصاویر `backend/Dockerfile` و `frontend/Dockerfile` ساخت
 - شبکهٔ مشترک `handbook_datacenter_net` را استک اصلی می‌سازد. پس اول `docker compose up -d` را اجرا کنید و بعد سرویس‌های دیتاسنتر را بالا بیاورید؛ وگرنه آن فایل با خطای «network not found» متوقف می‌شود.
 - برای اجرای محلی سرویس‌های دیتاسنتر: `docker compose --env-file backend/.env -f docker-compose.datacenter.yml up -d opensearch redis document-storage`. برای Workerهای جداگانهٔ ایندکس و OCR، `WORKER_DATABASE_URL` را در `backend/.env` تنظیم و `docker compose --env-file backend/.env -f docker-compose.datacenter.yml up -d document-index-worker ocr-worker` را اجرا کنید. برای استقرار واقعی، Storage و OpenSearch را روی میزبان‌های جدا با دیسک پایدار، Snapshot و Backup مستقل مستقر کنید.
 - قبل از هر Migration نسخه پشتیبان و برنامه بازگشت داشته باشید.
-- فایل‌های `/uploads` (آواتار و پیوست‌ها) روی دیسک خود کانتینر نوشته می‌شوند. در compose این مسیر یک volume است. روی هر میزبانی که دیسک پایدار ندارد (مثل Render) با هر ری‌استارت یا دیپلوی پاک می‌شود؛ برای نگه‌داشتن آن‌ها یک دیسک پایدار روی مسیر `UPLOAD_DIR` مانت کنید.
-- استقرار بک‌اند روی Render در `docs/RENDER.md` توضیح داده شده است.
+- فایل‌های `/uploads` (آواتار و پیوست‌ها) روی دیسک خود کانتینر نوشته می‌شوند. در compose این مسیر یک volume است. روی میزبانی که دیسک پایدار ندارد، با هر ری‌استارت یا دیپلوی پاک می‌شود؛ برای نگه‌داشتن آن‌ها یک دیسک پایدار روی مسیر `UPLOAD_DIR` مانت کنید.
+- استقرار روی سرور production در `docs/SERVER.md` توضیح داده شده است.
 
 ## OpenSearch: رمز admin و TLS
 

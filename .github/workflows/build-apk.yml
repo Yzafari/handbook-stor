@@ -84,10 +84,31 @@ jobs:
           EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL }}
         run: npx expo prebuild --platform android --clean
 
-      - name: Disable Gradle Parallelism
+      # The runner image carries large toolchains the Android build never uses.
+      # Removing them keeps a few GB free: a full disk shows up as an unrelated
+      # Gradle cache error ("Could not add entry ... to cache fileHashes.bin").
+      - name: Free disk space
         run: |
-          echo "org.gradle.parallel=false" >> android/gradle.properties
-          echo "org.gradle.caching=false" >> android/gradle.properties
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost || true
+          df -h /
+
+      # Gradle 8.14 writes its file-hash cache from several threads and that cache
+      # fails intermittently in CI (gradle/gradle#28599, #26265): the build dies
+      # with "Could not add entry ... to cache fileHashes.bin". Turning off the
+      # daemon, file watching and parallel workers keeps one writer per cache.
+      - name: Harden Gradle caches for CI
+        run: |
+          rm -rf android/.gradle
+          {
+            echo "org.gradle.parallel=false"
+            echo "org.gradle.caching=false"
+            echo "org.gradle.daemon=false"
+            echo "org.gradle.vfs.watch=false"
+            echo "org.gradle.configuration-cache=false"
+            echo "org.gradle.workers.max=2"
+            echo "org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g"
+          } >> android/gradle.properties
 
       - name: Build release APK
         env:
@@ -95,8 +116,13 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew clean
-          ./gradlew assembleRelease --no-daemon
+          # No `clean`: the checkout is fresh, and a second full resource merge
+          # only adds more cache writes. One retry covers the remaining flake.
+          ./gradlew assembleRelease --no-daemon --no-watch-fs --max-workers=2 || {
+            echo "First attempt failed; clearing the file-hash cache and retrying once."
+            rm -rf .gradle
+            ./gradlew assembleRelease --no-daemon --no-watch-fs --max-workers=2
+          }
 
       - name: List generated APKs
         run: find android/app/build/outputs -name '*.apk' -type f

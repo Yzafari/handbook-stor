@@ -27,7 +27,7 @@ EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=5 \
   CMD curl -fsS http://127.0.0.1:3000/api/health || exit 1
 
-# Apply pending migrations before serving. docker-compose.yml passes the same
-# command, so the two paths behave identically; hosts that only read the image
-# (e.g. Render) still get their schema created on boot.
+# Apply pending migrations before serving, so any host that starts this image
+# directly still gets its schema created on boot. docker-compose.yml passes the
+# same command, so both paths behave identically.
 CMD ["sh", "-c", "npx prisma migrate deploy && exec node src/server.js"]
