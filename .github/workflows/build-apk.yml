@@ -84,10 +84,19 @@ jobs:
           EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL }}
         run: npx expo prebuild --platform android --clean
 
+      - name: Disable Gradle Parallelism
+        run: |
+          echo "org.gradle.parallel=false" >> android/gradle.properties
+          echo "org.gradle.caching=false" >> android/gradle.properties
+
       - name: Build release APK
         env:
           EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL }}
-        run: cd android && chmod +x gradlew && ./gradlew assembleRelease --no-daemon
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew clean
+          ./gradlew assembleRelease --no-daemon
 
       - name: List generated APKs
         run: find android/app/build/outputs -name '*.apk' -type f
