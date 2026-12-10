@@ -120,8 +120,11 @@ check(dcCompose.networks?.[NETWORK]?.name === NETWORK, `datacenter: networks.${N
 for (const name of Object.keys(dcCompose.services ?? {})) {
   check((dcCompose.services[name].networks ?? []).includes(NETWORK), `datacenter/${name}: must join ${NETWORK}`);
 }
-check(mainCompose.networks?.datacenter?.external === true, 'main: the datacenter network must be external');
-check(mainCompose.networks?.datacenter?.name === NETWORK, `main: external network name must be ${NETWORK}`);
+// The main stack creates the shared network so a plain `docker compose up -d`
+// works on a fresh host; the datacenter stack only attaches to it.
+check(mainCompose.networks?.datacenter?.external !== true, 'main: must create the datacenter network (external: true breaks `docker compose up -d` on a fresh host)');
+check(mainCompose.networks?.datacenter?.name === NETWORK, `main: network name must be ${NETWORK}`);
+check(dcCompose.networks?.[NETWORK]?.external === true, 'datacenter: must attach to the network created by the main stack');
 check((mainCompose.services?.backend?.networks ?? []).includes('datacenter'), 'main/backend: must be attached to the datacenter network');
 
 // --- internal service addressing ----------------------------------------------------

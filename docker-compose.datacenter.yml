@@ -224,8 +224,9 @@ volumes:
   handbook_redis_data:
 
 networks:
-  # Named explicitly so docker-compose.yml can attach the backend to it as an
-  # external network; both files must agree on this name.
+  # Created by docker-compose.yml (the main stack); this file only attaches to it.
+  # Start the main stack first (`docker compose up -d`), then bring up the
+  # datacenter services below. The explicit name must stay identical in both files.
   handbook_datacenter_net:
+    external: true
     name: handbook_datacenter_net
-    driver: bridge

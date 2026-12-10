@@ -11,7 +11,14 @@ const SHUTDOWN_TIMEOUT_MS = 10_000;
 
 const server = app.listen(port, () => {
   logger.info(`Server listening on port ${port}`);
-  startCronJobs();
+  // A scheduler that fails to start must not take the API down with it: the
+  // request path is already serving at this point.
+  try {
+    startCronJobs();
+  } catch (error) {
+    logger.error('Failed to start cron jobs:', { message: error?.message, stack: error?.stack });
+    Sentry.captureException(error);
+  }
 });
 
 // Bind failures (e.g. EADDRINUSE) are emitted on the server, not thrown, so

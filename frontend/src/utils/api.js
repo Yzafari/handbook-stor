@@ -4,7 +4,10 @@
 // services/api.js) so authentication, CSRF and refresh logic live in one place.
 import axios from 'axios';
 
-const BASE_URL = '/api';
+// Same-origin by default (nginx and the Vite dev proxy both forward /api).
+// A separate frontend host sets VITE_API_BASE_URL at build time, e.g.
+// https://api.onrender.com/api.
+const BASE_URL = (import.meta.env?.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
 const CSRF_COOKIE = 'gh_csrf';
 const CSRF_HEADER = 'X-CSRF-Token';
 const SAFE_METHODS = new Set(['get', 'head', 'options']);
