@@ -31,5 +31,4 @@ jobs:
           ignore-unfixed: true
       - name: Scan worker image
         run: |
-          docker pull worker:ci
           docker image inspect worker:ci --format '{{.Size}}'
