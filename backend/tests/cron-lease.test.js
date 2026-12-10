@@ -1,6 +1,15 @@
 import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 
+// cron.service imports env.js, which validates the whole configuration at module
+// load. CI has no backend/.env, so provide the required values before that import
+// (the CI workflow sets the same ones for the whole test step).
+process.env.DATABASE_URL ??= 'postgresql://user:password@localhost:5432/db';
+process.env.JWT_ACCESS_SECRET ??= 'ci-jwt-access-secret-that-is-long-enough';
+process.env.ENCRYPTION_KEY ??= '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f';
+process.env.PAYMENT_WEBHOOK_SECRET ??= 'ci-webhook-secret';
+process.env.DATACENTER_SIGNING_SECRET ??= 'ci-datacenter-signing-secret-32chars';
+
 const state = { claim: 1, jobCalls: 0, releases: 0, claimWhere: null, claimData: null };
 
 const prismaStub = {

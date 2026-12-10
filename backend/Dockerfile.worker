@@ -16,9 +16,28 @@ CMD ["npx", "prisma", "migrate", "deploy", "--schema", "prisma/schema.prisma"]
 # Runtime stage: only the worker code and production dependencies.
 FROM node:22-bookworm-slim AS runtime
 ENV NODE_ENV=production
+
+# Debian bookworm has no tesseract-ocr-ckb package, so the Central Kurdish
+# (Sorani) model is fetched from the upstream tesstrain-ckb repository. The URL
+# is pinned to a commit and the download is verified by SHA-256: a moved branch
+# or a tampered file fails the build instead of silently shipping a bad model.
+ENV TESSDATA_PREFIX=/usr/share/tesseract-ocr/5/tessdata
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    poppler-utils ocrmypdf tesseract-ocr tesseract-ocr-fas tesseract-ocr-eng tesseract-ocr-ckb \
-    && rm -rf /var/lib/apt/lists/*
+      poppler-utils ocrmypdf tesseract-ocr tesseract-ocr-fas tesseract-ocr-eng curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p "$TESSDATA_PREFIX" /usr/share/tessdata \
+    && curl -fsSL --retry 3 --retry-delay 2 \
+         -o "$TESSDATA_PREFIX/ckb.traineddata" \
+         "https://raw.githubusercontent.com/Shreeshrii/tesstrain-ckb/0049c8ceef3d9ec6da1fb9216fd18b3d971bc961/data/ckbLayer.traineddata" \
+    && echo "b6c9d0fe10dc90b19451686ddd3829a92a202b564c77befdba8f9bac68152852  $TESSDATA_PREFIX/ckb.traineddata" \
+         | sha256sum -c - \
+    && cp "$TESSDATA_PREFIX/ckb.traineddata" /usr/share/tessdata/ckb.traineddata \
+    && chmod 644 "$TESSDATA_PREFIX/ckb.traineddata" /usr/share/tessdata/ckb.traineddata \
+    && tesseract --list-langs 2>&1 | tee /tmp/tesseract-langs.txt \
+    && grep -qx ckb /tmp/tesseract-langs.txt \
+    && grep -qx eng /tmp/tesseract-langs.txt \
+    && grep -qx fas /tmp/tesseract-langs.txt \
+    && rm -f /tmp/tesseract-langs.txt
 WORKDIR /app
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --chown=node:node package.json ./

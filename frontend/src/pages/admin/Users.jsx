@@ -259,8 +259,20 @@ export default function Users() {
   const [actionLoading, setActionLoading] = useState(false);
 
   const loadRequestIdRef = useRef(0);
+  const isMountedRef = useRef(true);
+
+  // Invalidate any in-flight request on unmount so its `finally` block cannot
+  // call setState after the test environment (or the page) is torn down.
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      loadRequestIdRef.current += 1;
+    };
+  }, []);
 
   const loadUsers = useCallback(async () => {
+    if (!isMountedRef.current) return;
     const requestId = ++loadRequestIdRef.current;
     setLoading(true);
     setLoadError(false);
@@ -275,16 +287,16 @@ export default function Users() {
 
     try {
       const response = await fetchAdminUsers(params);
-      if (requestId !== loadRequestIdRef.current) return;
+      if (!isMountedRef.current || requestId !== loadRequestIdRef.current) return;
       const normalized = normalizeList(response);
       setRows(normalized.items);
       setMeta(normalized.meta);
     } catch (error) {
-      if (requestId !== loadRequestIdRef.current) return;
+      if (!isMountedRef.current || requestId !== loadRequestIdRef.current) return;
       setLoadError(true);
       toast.error(getErrorMessage(error, 'دریافت فهرست کاربران انجام نشد.'));
     } finally {
-      if (requestId === loadRequestIdRef.current) setLoading(false);
+      if (isMountedRef.current && requestId === loadRequestIdRef.current) setLoading(false);
     }
   }, [page, debouncedSearch, roleFilter, activeFilter, toast]);
 
@@ -303,11 +315,13 @@ export default function Users() {
 
     try {
       const response = await fetchAdminUser(user.id);
+      if (!isMountedRef.current) return;
       setDetails(response?.user ? response : response?.data ?? response);
     } catch (error) {
+      if (!isMountedRef.current) return;
       toast.error(getErrorMessage(error, 'دریافت جزئیات کاربر انجام نشد.'));
     } finally {
-      setDetailsLoading(false);
+      if (isMountedRef.current) setDetailsLoading(false);
     }
   };
 
@@ -339,20 +353,25 @@ export default function Users() {
 
   try {
     await updateAdminUser(target.id, payload);
+    if (!isMountedRef.current) return;
 
     toast.success('تغییرات کاربر با موفقیت ثبت شد.');
     setPendingAction(null);
 
     await loadUsers();
+    if (!isMountedRef.current) return;
 
     if (selectedUser?.id === target.id) {
       const refreshed = await fetchAdminUser(target.id);
+      if (!isMountedRef.current) return;
       setDetails(refreshed?.user ? refreshed : refreshed?.data ?? refreshed);
     }
   } catch (error) {
-    toast.error(getErrorMessage(error, 'ثبت تغییرات کاربر انجام نشد.'));
+    if (isMountedRef.current) {
+      toast.error(getErrorMessage(error, 'ثبت تغییرات کاربر انجام نشد.'));
+    }
   } finally {
-    setActionLoading(false);
+    if (isMountedRef.current) setActionLoading(false);
   } 
   };
 

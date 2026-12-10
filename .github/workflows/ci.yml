@@ -34,6 +34,12 @@ jobs:
         run: npx prisma generate
       - name: Backend tests
         run: npm test
+        env:
+          DATABASE_URL: postgresql://user:password@localhost:5432/db
+          JWT_ACCESS_SECRET: ci-jwt-access-secret-that-is-long-enough
+          ENCRYPTION_KEY: 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
+          PAYMENT_WEBHOOK_SECRET: ci-webhook-secret
+          DATACENTER_SIGNING_SECRET: ci-datacenter-signing-secret-32chars
       - name: Validate Prisma schema
         run: npx prisma validate
         env:
