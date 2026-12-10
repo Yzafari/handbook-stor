@@ -187,6 +187,11 @@ const tlsHosts = new Set(
     .filter(host => Object.keys(dcCompose.services ?? {}).includes(host)),
 );
 
+// deploy/generate-certs.sh is POSIX-only (process substitution, /dev/fd), so the
+// PKI contract is verified on Linux (CI); Windows dev machines skip that part.
+if (process.platform === 'win32') {
+  console.log('DEPLOYMENT CHECK: PKI generation skipped on Windows (Linux-only deploy script).');
+} else {
 const opensslAvailable = spawnSync('openssl', ['version'], { encoding: 'utf8' }).status === 0;
 check(opensslAvailable, 'openssl must be installed to verify the certificate contract');
 if (opensslAvailable) {
@@ -228,6 +233,7 @@ if (opensslAvailable) {
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
+}
 }
 
 // Every file mount out of certs/ must name a file the generator produced.
@@ -279,6 +285,7 @@ const productionEnv = {
   COOKIE_SECURE: 'true',
   FRONTEND_URL: 'https://app.example.com',
   CORS_ORIGINS: 'https://app.example.com',
+  APP_BASE_URL: 'https://api.example.com',
   REDIS_URL: 'rediss://:password@redis:6379',
   OPENSEARCH_USERNAME: 'admin',
   OPENSEARCH_PASSWORD: 'DeploymentCheckPass1!',

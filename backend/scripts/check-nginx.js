@@ -1,7 +1,8 @@
 // Structural guard for the nginx layer. It runs as part of `npm run check` and
-// protects the settings that are easy to lose in a refactor: the upload envelope
-// (the backend accepts 100 MB documents), the security headers, the fact that the
-// SPA server stays plain HTTP, and that only the TLS terminator sends HSTS.
+// protects the settings that are easy to lose in a refactor: the split upload
+// envelope (a small server default, large limits only on upload locations), the
+// security headers, the fact that the SPA server stays plain HTTP, and that only
+// the TLS terminator sends HSTS.
 //
 // The values below are policy, not cosmetics: change them here when you change
 // them on purpose. Header checks look at directive semantics (CSP must keep
@@ -15,7 +16,18 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../
 const SPA_CONFIG = 'frontend/nginx.conf';
 const TLS_CONFIG = 'deploy/nginx/api.conf.example';
 
+// Every route is capped at 2 MB; only the upload locations raise it. This keeps
+// unauthenticated JSON endpoints from buffering a 100 MB body at the edge.
+const SERVER_LIMIT = '2m';
 const UPLOAD_LIMIT = '110m';
+const AVATAR_LIMIT = '3m';
+const SCOPED_LIMITS = new Map([
+  ['^~ /api/v1/documents', UPLOAD_LIMIT],
+  ['^~ /api/v1/ocr', UPLOAD_LIMIT],
+  ['^~ /api/v1/market', UPLOAD_LIMIT],
+  ['^~ /api/users/me/avatar', AVATAR_LIMIT],
+  ['^~ /api/v1/users/me/avatar', AVATAR_LIMIT],
+]);
 const UPLOAD_TIMEOUT = '300s';
 const REQUIRED_HEADERS = ['X-Content-Type-Options', 'X-Frame-Options', 'Referrer-Policy', 'Permissions-Policy', 'Content-Security-Policy'];
 
@@ -87,6 +99,16 @@ const named = (directives, name, depth) => directives.filter(entry => entry.name
 const headerValue = (directives, header, depth = 1) => named(directives, 'add_header', depth).find(entry => entry.args.startsWith(`${header} `))?.args.slice(header.length + 1) ?? null;
 const hasHeader = (directives, header, depth = 1) => headerValue(directives, header, depth) !== null;
 
+/** client_max_body_size directly inside the named top-level location, if any. */
+const locationLimit = (directives, target) => {
+  const start = directives.findIndex(entry => entry.name === 'location' && entry.depth === 1 && entry.args === target);
+  if (start === -1) return null;
+  for (let index = start + 1; index < directives.length && directives[index].depth > 1; index += 1) {
+    if (directives[index].name === 'client_max_body_size') return directives[index].args;
+  }
+  return null;
+};
+
 // --- SPA server (plain HTTP behind the terminator) ------------------------------------
 check(!named(spa, 'http').length, `${SPA_CONFIG}: must stay a conf.d include without an http{} wrapper`);
 check(named(spa, 'server', 0).length === 1, `${SPA_CONFIG}: exactly one top-level server block expected`);
@@ -95,10 +117,21 @@ check(!spa.some(entry => entry.name === 'ssl' || (entry.name === 'listen' && ent
 // can lock users out if the host is reached without TLS during a rollout.
 check(!spa.some(entry => entry.name === 'add_header' && entry.args.startsWith('Strict-Transport-Security ')), `${SPA_CONFIG}: HSTS must only be sent by the TLS terminator, never by this server`);
 
-const uploadLimit = named(spa, 'client_max_body_size');
-check(uploadLimit.length === 1 && uploadLimit[0].args === UPLOAD_LIMIT, `${SPA_CONFIG}: client_max_body_size ${UPLOAD_LIMIT}`);
-check(uploadLimit[0]?.depth === 1, `${SPA_CONFIG}: client_max_body_size must be at server level so every location inherits it`);
-check(named(spa, 'client_max_body_size', 2).length === 0, `${SPA_CONFIG}: client_max_body_size must not be scoped to a single location`);
+// Small default for every route; only the upload locations opt into the big
+// envelope. Scoping is expected here, not forbidden.
+const serverLimits = named(spa, 'client_max_body_size', 1);
+check(serverLimits.length === 1 && serverLimits[0].args === SERVER_LIMIT, `${SPA_CONFIG}: server-level client_max_body_size must be ${SERVER_LIMIT}`);
+check(named(spa, 'client_max_body_size', 0).length === 0, `${SPA_CONFIG}: client_max_body_size must live inside the server block`);
+
+for (const [target, limit] of SCOPED_LIMITS) {
+  check(locationLimit(spa, target) === limit, `${SPA_CONFIG}: ${target} must set client_max_body_size ${limit}`);
+}
+
+const scopedOutsideAllowlist = spa
+  .filter(entry => entry.name === 'location' && entry.depth === 1)
+  .filter(entry => locationLimit(spa, entry.args) !== null && !SCOPED_LIMITS.has(entry.args))
+  .map(entry => entry.args);
+check(scopedOutsideAllowlist.length === 0, `${SPA_CONFIG}: client_max_body_size is only allowed in the configured upload locations (found: ${scopedOutsideAllowlist.join(', ')})`);
 check(named(spa, 'client_body_timeout').some(entry => entry.args === UPLOAD_TIMEOUT), `${SPA_CONFIG}: client_body_timeout ${UPLOAD_TIMEOUT}`);
 check(named(spa, 'proxy_read_timeout').length > 0 && named(spa, 'proxy_read_timeout').every(entry => entry.args === UPLOAD_TIMEOUT), `${SPA_CONFIG}: every proxy_read_timeout must be ${UPLOAD_TIMEOUT}`);
 check(named(spa, 'proxy_send_timeout').length > 0 && named(spa, 'proxy_send_timeout').every(entry => entry.args === UPLOAD_TIMEOUT), `${SPA_CONFIG}: every proxy_send_timeout must be ${UPLOAD_TIMEOUT}`);
