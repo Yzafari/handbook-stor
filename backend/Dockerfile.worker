@@ -23,7 +23,7 @@ ENV NODE_ENV=production
 # or a tampered file fails the build instead of silently shipping a bad model.
 ENV TESSDATA_PREFIX=/usr/share/tesseract-ocr/5/tessdata
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      poppler-utils ocrmypdf tesseract-ocr tesseract-ocr-fas tesseract-ocr-eng curl \
+      poppler-utils ocrmypdf tesseract-ocr tesseract-ocr-fas tesseract-ocr-eng curl ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p "$TESSDATA_PREFIX" /usr/share/tessdata \
     && curl -fsSL --retry 3 --retry-delay 2 \

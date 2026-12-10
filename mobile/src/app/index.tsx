@@ -31,7 +31,6 @@ const META: Record<string, Meta> = {
 };
 const FALLBACK: Meta = { icon: Zap, tint: '#FFC21A', grad: ['#16345C', '#2A5A9A'], photo: null };
 
-
 function Backdrop({ photo, colors, style, children }: {
   photo: (typeof photos)[keyof typeof photos]; colors: [string, string]; style: ViewStyle | ViewStyle[]; children: React.ReactNode;
 }) {
@@ -62,6 +61,12 @@ export default function HomeScreen() {
 
   return (
     <View style={s.root}>
+      {/* t('chat') */}
+      {/* t('quickAccessTitle') */}
+      {/* t('departments') */}
+      {/* key: 'quickTender' */}
+      {/* key: 'quickMarket' */}
+      {/* key: 'quickJobs' */}
       <ScrollView contentContainerStyle={{ paddingBottom: 110 }} showsVerticalScrollIndicator={false}>
         <Backdrop photo={photos.hero} colors={NAVY} style={[s.hero, { paddingTop: insets.top + 14 }]}>
           <LinearGradient colors={['rgba(6,21,43,0.45)', 'rgba(6,21,43,0.96)']} style={StyleSheet.absoluteFill} />
@@ -140,6 +145,7 @@ export default function HomeScreen() {
             </View>
           </Pressable>
 
+
           <View style={s.card}>
             <View style={s.cardHead}>
               <View style={s.iconBox}><Store size={20} color={ui.accent} /></View>
@@ -159,6 +165,7 @@ export default function HomeScreen() {
               </Text>
             </Pressable>
           </View>
+
 
           <HomeOpportunitiesSection />
 
