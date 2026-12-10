@@ -84,3 +84,19 @@
 
 - `GET /health/live` — بررسی زنده‌بودن فرآیند API؛ برای liveness probe.
 - `GET /health/ready` — بررسی آمادگی PostgreSQL؛ خرابی Storage یا OpenSearch نباید کل API و ماژول‌های مستقل را از مدار خارج کند و در محیط غیر Production وضعیت آن‌ها جداگانه گزارش می‌شود. جزئیات وابستگی‌ها فقط در محیط غیر Production برگردانده می‌شود.
+
+
+## بازار (Market) — سفارش‌ها
+
+- `POST /market/orders` — ثبت درخواست خرید از سبد (`cartId`، `acceptTerms`، `phone`، `shipProvince`، `shipCity`، `shipAddress`، `companyName?`، `buyerNote?`). موجودی هر قلم در همان تراکنش رزرو می‌شود؛ کمبود موجودی با `409 INSUFFICIENT_STOCK` برگردانده می‌شود.
+- `GET /market/orders/my?scope=active|history` — سفارش‌های خریدار.
+- `GET /market/orders/:id` — جزئیات سفارش خریدار.
+- `POST /market/orders/:id/cancel` — لغو توسط خریدار؛ فقط در وضعیت `AWAITING_SUPPORT` مجاز است (در `AWAITING_PAYMENT` ممکن است پرداخت در جریان باشد). موجودی رزروشده آزاد می‌شود.
+- `POST /market/orders/:id/pay` — ایجاد پرداخت زرین‌پال؛ فقط در `AWAITING_PAYMENT`. مبلغ تومانی (`IRT`) پیش از ارسال به درگاه به ریال تبدیل می‌شود.
+- `GET /market/orders/verify-payment` — بازگشت از درگاه و تأیید سمت سرور.
+- `GET /market/admin/orders` و `GET /market/admin/orders/:id` — فهرست و جزئیات برای مدیر.
+- `PUT /market/admin/orders/:id/shipping` — ثبت هزینه ارسال؛ فقط در `AWAITING_SUPPORT` یا `AWAITING_PAYMENT`. ثبت آن روی سفارش `AWAITING_SUPPORT` وضعیت را به `AWAITING_PAYMENT` می‌برد؛ سفارش پرداخت‌شده قابل ویرایش نیست.
+- `POST /market/admin/orders/:id/reject` — رد سفارش توسط مدیر با بدنه `{ "reason": "..." }` (۳ تا ۵۰۰ نویسه)؛ فقط `AWAITING_SUPPORT`، وضعیت را به `REJECTED` می‌برد، دلیل را در `reviewNote` ثبت می‌کند و موجودی رزروشده را آزاد می‌کند.
+
+### مدل عملیاتی `CronLease`
+قفل کرون‌جاب‌ها در نبود Redis با جدول `CronLease` (`name` کلید یکتا، `owner`، `lockedUntil`) گرفته می‌شود. هر جاب پیش از اجرا یک lease با TTL می‌گیرد و در پایان آن را آزاد می‌کند؛ اجرای جاب خارج از تراکنش دیتابیس انجام می‌شود تا اتصال و snapshot برای دقایق قفل نشود.

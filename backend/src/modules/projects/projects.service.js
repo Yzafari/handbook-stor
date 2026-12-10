@@ -80,6 +80,20 @@ const DEFAULT_PROJECT_ROLES = [
   },
 ];
 
+/** A manager role may only be granted by the project owner. */
+export function canAssignProjectRole(actorRoleKey, targetRoleKey) {
+  if (targetRoleKey === 'MANAGER') return actorRoleKey === 'OWNER';
+  return true;
+}
+
+// The single source of truth for role names. The route schema and the
+// manager-assignment whitelist both derive from these seeds, so an unseeded
+// role (for example a leftover ADMIN) can never be offered to clients.
+export const PROJECT_ROLE_KEYS = DEFAULT_PROJECT_ROLES.map((role) => role.key);
+export const MANAGER_ASSIGNABLE_ROLES = PROJECT_ROLE_KEYS.filter(
+  (key) => key === 'MEMBER' || key === 'VIEWER',
+);
+
 function createProjectCode() {
   return `PRJ-${randomUUID().replaceAll('-', '').toUpperCase()}`;
 }
@@ -619,6 +633,16 @@ export async function addProjectMember({
 
       const actorPermissions = new Set(actor.permissions);
 
+      // Managers can invite members, but only the project owner may appoint
+      // another manager (otherwise managers can replicate themselves forever).
+      if (!canAssignProjectRole(actor.roleKey, targetRole.key)) {
+        throw new AppError(
+          403,
+          'PROJECT_ROLE_ESCALATION_DENIED',
+          'فقط مالک پروژه می‌تواند نقش مدیر پروژه تعیین کند'
+        );
+      }
+
       const hasExcessPermission = targetRole.permissions.some(
         (item) => !actorPermissions.has(item.permission)
       );
@@ -708,7 +732,31 @@ export async function addProjectMember({
   }
 }
 
-export async function listProjectMembers({ projectId }) {
+export async function listProjectMembers({ projectId, userId }) {
+  if (!projectId || !userId) {
+    throw new AppError(
+      401,
+      'UNAUTHORIZED',
+      'برای مشاهده اعضای پروژه باید وارد حساب کاربری شوید'
+    );
+  }
+
+  // Defense in depth: the route already checks project:read, but the service
+  // must not return a roster to a non-member if it is reused elsewhere.
+  const membership = await prisma.projectMember.findFirst({
+    where: {
+      projectId,
+      userId,
+      status: 'ACTIVE',
+      project: { archivedAt: null },
+    },
+    select: { id: true },
+  });
+
+  if (!membership) {
+    throw new AppError(404, 'PROJECT_NOT_FOUND', 'پروژه پیدا نشد یا به آن دسترسی ندارید');
+  }
+
   const members = await prisma.projectMember.findMany({
     where: {
       projectId,

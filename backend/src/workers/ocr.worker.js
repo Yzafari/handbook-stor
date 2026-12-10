@@ -9,6 +9,8 @@ import prisma from '../config/database.js';
 import { getDocumentFile, deleteDocumentFile } from '../utils/datacenter-client.js';
 import { downloadResponseToFile } from '../utils/verified-download.js';
 import { env } from '../config/env.js';
+import { retryDelayMs, shouldStopHeartbeat } from './retry-policy.js';
+import { enforceHeapLimit, childProcessCommand } from './memory-guard.js';
 
 const execFile = promisify(execFileCallback);
 const POLL_MS = env.OCR_WORKER_POLL_MS;
@@ -19,7 +21,10 @@ const MAX_FILE_BYTES = env.OCR_MAX_FILE_BYTES;
 let stopping = false;
 
 async function run(command, args) {
-  return execFile(command, args, { maxBuffer: 32 * 1024 * 1024, timeout: 180_000 });
+  const target = childProcessCommand(command, args, {
+    maxAddressSpaceMb: process.env.WORKER_CHILD_MAX_AS_MB,
+  });
+  return execFile(target.file, target.args, { maxBuffer: 32 * 1024 * 1024, timeout: 180_000 });
 }
 
 function parseConfidence(tsv) {
@@ -82,7 +87,7 @@ async function cleanupFinishedFiles() {
 async function claimJob() {
   const now = new Date();
   const staleBefore = new Date(now.getTime() - 10 * 60 * 1000);
-  const maxAttempts = process.env.OCR_WORKER_MAX_ATTEMPTS ? Number(process.env.OCR_WORKER_MAX_ATTEMPTS) : 5;
+  const maxAttempts = MAX_ATTEMPTS;
   const job = await prisma.ocrJob.findFirst({
     where: { availableAt: { lte: now }, OR: [
       { status: 'PENDING' },
@@ -101,6 +106,7 @@ async function claimJob() {
 
 function startJobHeartbeat(jobId, initialLock) {
   let currentLock = initialLock;
+  let failures = 0;
   const timer = setInterval(async () => {
     const nextLock = new Date();
     try {
@@ -108,10 +114,12 @@ function startJobHeartbeat(jobId, initialLock) {
         where: { id: jobId, status: 'RUNNING', lockedAt: currentLock },
         data: { lockedAt: nextLock },
       });
-      if (result.count === 1) currentLock = nextLock;
+      if (result.count === 1) { currentLock = nextLock; failures = 0; }
       else clearInterval(timer);
     } catch (error) {
+      failures += 1;
       process.stderr.write(`[ocr-worker] heartbeat ${jobId}: ${error?.message || error}\n`);
+      if (shouldStopHeartbeat(failures)) clearInterval(timer);
     }
   }, 60_000);
   timer.unref?.();
@@ -129,11 +137,14 @@ async function processJob(job) {
     const result = await recognize(job, filePath, tempDir);
     const text = result.text.replace(/\u0000/g, '').slice(0, MAX_TEXT_CHARS).trim();
     if (text.length < 2) throw new Error('متنی از تصویر یا سند استخراج نشد');
-    const current = await prisma.ocrJob.findUnique({ where: { id: job.id }, select: { status: true } });
-    if (!current || current.status === 'CANCELLED') return;
-    await prisma.ocrJob.update({ where: { id: job.id }, data: {
-      status: 'DONE', resultText: text, confidence: result.confidence, errorMessage: null, lockedAt: null,
-    } });
+    // Do not resurrect a job the user cancelled while it was processing.
+    const completed = await prisma.ocrJob.updateMany({
+      where: { id: job.id, status: { not: 'CANCELLED' } },
+      data: {
+        status: 'DONE', resultText: text, confidence: result.confidence, errorMessage: null, lockedAt: null,
+      },
+    });
+    if (completed.count === 0) return;
     try {
       await deleteDocumentFile(job.storageKey);
       await prisma.ocrJob.update({ where: { id: job.id }, data: { storageDeleted: true } });
@@ -142,7 +153,7 @@ async function processJob(job) {
     const current = await prisma.ocrJob.findUnique({ where: { id: job.id }, select: { status: true } }).catch(() => null);
     if (!current || current.status === 'CANCELLED') return;
     const exhausted = job.attempts >= MAX_ATTEMPTS;
-    const delayMs = Math.min(30 * 60 * 1000, 20_000 * (2 ** Math.max(0, job.attempts - 1)));
+    const delayMs = retryDelayMs(job.attempts);
     await prisma.ocrJob.update({ where: { id: job.id }, data: {
       status: exhausted ? 'FAILED' : 'RETRY', lockedAt: null,
       errorMessage: exhausted ? 'پردازش تصویر پس از چند تلاش ناموفق بود' : 'پردازش تصویر با خطای موقت روبه‌رو شد',
@@ -161,6 +172,7 @@ process.on('SIGTERM', () => { stopping = true; });
 process.stdout.write('OCR worker started\n');
 while (!stopping) {
   try {
+    enforceHeapLimit({ name: 'ocr' });
     await cleanupFinishedFiles();
     const job = await claimJob();
     if (job) await processJob(job);

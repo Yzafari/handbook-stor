@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import crypto from 'node:crypto';
+import { inspectZip, exceedsZipLimits } from './market.excel.zip-guard.js';
 
 export const MASTER_COLUMNS = [
   'Product_ID',
@@ -157,6 +158,16 @@ export async function parseStoreWorkbook(buffer) {
   const fileErrors = [];
   const sheets = [];
   let workbook;
+
+  // Reject decompression bombs before ExcelJS inflates the whole archive.
+  if (exceedsZipLimits(inspectZip(buffer))) {
+    return {
+      fileErrors: [
+        { code: 'WORKBOOK_TOO_LARGE', message: 'حجم محتوای فایل اکسل بیش از حد مجاز است' },
+      ],
+      sheets: [],
+    };
+  }
 
   try {
     workbook = new ExcelJS.Workbook();

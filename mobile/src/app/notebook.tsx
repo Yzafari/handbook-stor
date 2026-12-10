@@ -66,7 +66,7 @@ export default function NotebookScreen() {
             </Pressable>
           </View>
         )}
-        {entry.syncStatus === 'CONFLICT' && <View style={styles.conflictActions}>"}<Pressable style={styles.keepLocal} onPress={async () => { try { await resolveNotebookConflict(user.id, entry.entryId, 'LOCAL'); await refresh(); } catch (e: any) { setError(e?.message || t('resolveConflictError')); } }}><Text style={styles.keepLocalText}>{t('keepMine')}</Text></Pressable><Pressable style={styles.useServer} onPress={async () => { try { await resolveNotebookConflict(user.id, entry.entryId, 'SERVER'); await refresh(); } catch (e: any) { setError(e?.message || t('resolveConflictError')); } }}><Text style={styles.useServerText}>{t('useServer')}</Text></Pressable></View>}</View>) : <Text style={[styles.emptyText, isDark && styles.mutedDark]}>{t('noNotes')}</Text>}
+        {entry.syncStatus === 'CONFLICT' && <View style={styles.conflictActions}><Pressable style={styles.keepLocal} onPress={async () => { try { await resolveNotebookConflict(user.id, entry.entryId, 'LOCAL'); await refresh(); } catch (e: any) { setError(e?.message || t('resolveConflictError')); } }}><Text style={styles.keepLocalText}>{t('keepMine')}</Text></Pressable><Pressable style={styles.useServer} onPress={async () => { try { await resolveNotebookConflict(user.id, entry.entryId, 'SERVER'); await refresh(); } catch (e: any) { setError(e?.message || t('resolveConflictError')); } }}><Text style={styles.useServerText}>{t('useServer')}</Text></Pressable></View>}</View>) : <Text style={[styles.emptyText, isDark && styles.mutedDark]}>{t('noNotes')}</Text>}
       </ScrollView>}
     </SafeAreaView>
   );

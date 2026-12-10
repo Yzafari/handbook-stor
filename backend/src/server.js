@@ -1,3 +1,4 @@
+import { Sentry } from './config/sentry.js';
 import app from './app.js';
 import prisma from './config/database.js';
 import { startCronJobs } from './services/cron.service.js';
@@ -66,25 +67,13 @@ async function shutdown(signal) {
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
 
-// Sentry is optional - if not available, just log
-const Sentry = (() => {
-  try {
-    return require('@sentry/node');
-  } catch {
-    return null;
-  }
-})();
-
 process.on('unhandledRejection', (reason) => {
   logger.error('Unhandled promise rejection:', {
     message: reason?.message ?? String(reason),
     stack: reason?.stack,
   });
-  // Capture Sentry if available, otherwise just log
-  if (Sentry && Sentry.captureException) {
-    Sentry.captureException(reason);
-  }
-  // ❌ بدون process.exit - تنها log + Sentry (اگر موجود باشد)
+  // No-op when Sentry is not configured (no SENTRY_DSN).
+  Sentry.captureException(reason);
 });
 
 process.on('uncaughtException', (error) => {
@@ -92,9 +81,6 @@ process.on('uncaughtException', (error) => {
     message: error?.message,
     stack: error?.stack,
   });
-  // Capture Sentry if available, otherwise just log
-  if (Sentry && Sentry.captureException) {
-    Sentry.captureException(error);
-  }
+  Sentry.captureException(error);
   setTimeout(() => process.exit(1), 1000).unref();
 });

@@ -1,21 +1,26 @@
 import { useState, useEffect, useCallback } from 'react';
 import Modal from '../../components/common/Modal.jsx';
 import { useToast } from '../../hooks/useToast.js';
-import { getErrorMessage } from '../../utils/error.js';
+import { getErrorMessage } from '../../utils/api.js';
 import {
   fetchAdminOrders,
   fetchAdminOrder,
-  setAdminOrderShipping
+  setAdminOrderShipping,
+  rejectAdminOrder
 } from '../../services/order.service.js';
 import { formatJalaliDate } from '../../utils/format.js';
 
 const ORDER_STATUS_LABELS = {
-  pending: 'در انتظار پرداخت',
-  paid: 'پرداخت شده',
-  processing: 'در حال پردازش',
-  shipped: 'ارسال شده',
-  delivered: 'تحویل داده شده',
-  cancelled: 'لغو شده'
+  AWAITING_SUPPORT: 'در انتظار بررسی',
+  AWAITING_PAYMENT: 'در انتظار پرداخت',
+  PAID: 'پرداخت شده',
+  PROCESSING: 'در حال پردازش',
+  SHIPPED: 'ارسال شده',
+  DELIVERED: 'تحویل داده شده',
+  COMPLETED: 'تکمیل شده',
+  CANCELLED: 'لغو شده',
+  REJECTED: 'رد شده',
+  REFUNDED: 'بازپرداخت شده'
 };
 
 function getOrderStatusLabel(status) {
@@ -30,6 +35,7 @@ export default function MarketOrders() {
   const [isDetailLoading, setIsDetailLoading] = useState(false);
   const [shippingInput, setShippingInput] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const [isRejecting, setIsRejecting] = useState(false);
   const { showToast } = useToast();
 
   const loadOrders = useCallback(async () => {
@@ -64,6 +70,31 @@ export default function MarketOrders() {
 
   function handleCloseDetails() {
     setIsDetailOpen(false);
+  }
+
+  async function handleRejectOrder() {
+    if (!selectedOrder) return;
+    const reason = window.prompt(
+      'دلیل رد سفارش را وارد کنید (حداقل ۳ نویسه):',
+      ''
+    );
+    if (reason === null) return;
+    if (reason.trim().length < 3) {
+      showToast('دلیل رد باید حداقل ۳ نویسه باشد.', 'error');
+      return;
+    }
+
+    setIsRejecting(true);
+    try {
+      await rejectAdminOrder(selectedOrder.id, reason.trim());
+      showToast('سفارش رد شد و موجودی رزروشده آزاد شد.', 'success');
+      handleCloseDetails();
+      await loadOrders();
+    } catch (error) {
+      showToast(getErrorMessage(error), 'error');
+    } finally {
+      setIsRejecting(false);
+    }
   }
 
   async function handleSaveShipping() {
@@ -187,6 +218,17 @@ export default function MarketOrders() {
               >
                 ثبت هزینه ارسال
               </button>
+
+              {selectedOrder.status === 'AWAITING_SUPPORT' && (
+                <button
+                  type="button"
+                  onClick={handleRejectOrder}
+                  disabled={isRejecting}
+                  className="rounded-md bg-red-600 px-4 py-2 text-white hover:bg-red-700 disabled:opacity-50"
+                >
+                  {isRejecting ? 'در حال رد سفارش...' : 'رد سفارش'}
+                </button>
+              )}
             </div>
           </div>
         ) : null}

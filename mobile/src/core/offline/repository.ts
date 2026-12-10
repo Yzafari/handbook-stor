@@ -169,7 +169,7 @@ export async function listNotebookEntries(userId: string): Promise<Array<{ entry
 
 export async function deleteNotebookEntry(userId: string, entryId: string): Promise<void> {
   const db = await getDatabase();
-  const localId = \`${userId}:${entryId}\`;
+  const localId = `${userId}:${entryId}`;
   await db.runAsync(
     `UPDATE notebook_entries SET sync_status='DELETED', updated_at=? WHERE entry_id=? AND owner_user_id=?`,
     [new Date().toISOString(), localId, userId],

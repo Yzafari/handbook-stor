@@ -885,3 +885,10 @@ model MarketJob {
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
 }
+
+model CronLease {
+  name        String    @id
+  owner       String?
+  lockedUntil DateTime?
+  updatedAt   DateTime  @updatedAt
+}

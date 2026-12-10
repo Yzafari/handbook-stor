@@ -4,6 +4,7 @@ import { authenticate } from '../../middlewares/auth.middleware.js';
 import { validate } from '../../middlewares/validation.middleware.js';
 import * as controller from './projects.controller.js';
 import { requireProjectPermission } from './access.js';
+import { PROJECT_ROLE_KEYS } from './projects.service.js';
 
 const router = Router();
 
@@ -92,7 +93,7 @@ const conversationMessagesQuerySchema = z.object({
 const addMemberSchema = z.object({
   userId: z.string().trim().min(1).optional(),
   email: z.string().trim().email('آدرس ایمیل معتبر نیست').optional(),
-  roleKey: z.enum(['ADMIN', 'MANAGER', 'MEMBER', 'VIEWER']),
+  roleKey: z.enum(PROJECT_ROLE_KEYS),
 }).superRefine((data, ctx) => {
   const hasUserId = Boolean(data.userId);
   const hasEmail = Boolean(data.email);
@@ -140,7 +141,7 @@ router.post(
 router.get(
   '/:id/members',
   validate({ params: idParamsSchema }),
-  requireProjectPermission('project:manage_members'),
+  requireProjectPermission('project:read'),
   controller.listMembers
 );
 

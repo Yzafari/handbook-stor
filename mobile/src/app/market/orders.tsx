@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Modal,
   Pressable,
   ScrollView,
@@ -14,6 +15,7 @@ import { useDesignTokens } from '../../core/theme/useDesignTokens';
 import { getUi, type Ui } from '../../core/theme/gridhandUi';
 import { MARKET_TEXTS } from '../../features/market/texts';
 import {
+  cancelOrder,
   formatMarketDate,
   formatMarketPrice,
   getMyOrders,
@@ -32,6 +34,7 @@ export default function OrdersScreen() {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState(false);
   const [selected, setSelected] = React.useState<MarketOrder | null>(null);
+  const [cancelling, setCancelling] = React.useState(false);
 
   const load = React.useCallback(async () => {
     setError(false);
@@ -43,6 +46,28 @@ export default function OrdersScreen() {
       setLoading(false);
     }
   }, []);
+
+  const handleCancel = (order: MarketOrder) => {
+    Alert.alert('لغو سفارش', 'این سفارش لغو شود؟ موجودی رزروشده آزاد می‌شود.', [
+      { text: 'انصراف', style: 'cancel' },
+      {
+        text: 'لغو سفارش',
+        style: 'destructive',
+        onPress: async () => {
+          setCancelling(true);
+          try {
+            await cancelOrder(order.id);
+            setSelected(null);
+            await load();
+          } catch {
+            Alert.alert('خطا', 'لغو سفارش انجام نشد. وضعیت سفارش را بررسی کنید.');
+          } finally {
+            setCancelling(false);
+          }
+        },
+      },
+    ]);
+  };
 
   useFocusEffect(
     React.useCallback(() => {
@@ -135,15 +160,27 @@ export default function OrdersScreen() {
                   <Text style={s.totalLabel}>جمع کل</Text>
                   <Text style={s.totalValue}>{formatMarketPrice(selected.total)}</Text>
                 </View>
+                {selected.status === 'AWAITING_SUPPORT' && (
+                  <Pressable
+                    onPress={() => handleCancel(selected)}
+                    disabled={cancelling}
+                    style={[s.button, s.dangerButton]}
+                    accessibilityRole="button"
+                  >
+                    <Text style={s.buttonText}>
+                      {cancelling ? 'در حال لغو...' : 'لغو سفارش'}
+                    </Text>
+                  </Pressable>
+                )}
+                <Pressable
+                  onPress={() => setSelected(null)}
+                  style={s.button}
+                  accessibilityRole="button"
+                >
+                  <Text style={s.buttonText}>بستن</Text>
+                </Pressable>
               </>
             )}
-            <Pressable
-              onPress={() => setSelected(null)}
-              style={s.button}
-              accessibilityRole="button"
-            >
-              <Text style={s.buttonText}>بستن</Text>
-            </Pressable>
           </View>
         </View>
       </Modal>
@@ -179,6 +216,7 @@ const createStyles = (
       justifyContent: 'center',
     },
     buttonText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
+    dangerButton: { backgroundColor: '#B3261E' },
     overlay: {
       flex: 1,
       backgroundColor: 'rgba(0,0,0,0.5)',

@@ -59,6 +59,8 @@ const schema = z
     DATACENTER_PUBLIC_URL: z.preprocess(value => value === '' || value == null ? undefined : value, z.string().url().optional()),
     DATACENTER_MAX_FILE_BYTES: z.coerce.number().int().min(1024).max(524288000).default(104857600),
     OPENSEARCH_URL: z.string().url().default('http://127.0.0.1:9200'),
+    SENTRY_DSN: z.preprocess(value => value === '' || value == null ? undefined : value, z.string().url().optional()),
+    SENTRY_TRACES_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(0),
     REDIS_URL: z.string().default(''),
     OPENSEARCH_USERNAME: z.string().default(''),
     OPENSEARCH_PASSWORD: z.string().default(''),

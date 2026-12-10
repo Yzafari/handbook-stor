@@ -7,6 +7,7 @@ import { notFoundHandler, errorHandler } from './middlewares/errorHandler.middle
 import routes from './routes/index.js';
 import { UPLOADS_DIR } from './config/paths.js';
 import v1Routes from './routes/v1/index.js';
+import { Sentry } from './config/sentry.js';
 
 const app = express();
 
@@ -51,6 +52,11 @@ app.use(globalLimiter);
 app.use('/api', routes);
 // Versioned mobile API; legacy web API remains available during migration.
 app.use('/api/v1', v1Routes);
+
+// Capture server errors before the app's own JSON error handler formats the
+// response. The 5xx-only filter lives in the expressIntegration() options.
+// No-op when SENTRY_DSN is not configured.
+Sentry.setupExpressErrorHandler(app);
 
 // 404 + centralized error handling. These must be registered last.
 app.use(notFoundHandler);

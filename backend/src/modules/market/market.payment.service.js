@@ -3,8 +3,11 @@ import { AppError } from '../../utils/response.util.js';
 import prisma from '../../config/database.js';
 import { writeAudit } from './market.audit.js';
 import { notifyAdmins } from './market.stores.service.js';
+import { activateSubscription } from '../../services/subscription.service.js';
 
 const GATEWAY_TIMEOUT_MS = 15000;
+// Purchase gift duration advertised at checkout.
+const GIFT_DURATION_DAYS = 180;
 
 function getGatewayConfig() {
   const sandbox = (process.env.ZARINPAL_SANDBOX ?? 'true') !== 'false';
@@ -105,6 +108,79 @@ export async function verifyZarinpalPayment(authority, amount) {
   );
 }
 
+/** A paid order earns the gift only when the configured threshold is met. */
+export function isGiftEligible(grandTotal, threshold) {
+  const total = Number(grandTotal);
+  const limit = Number(threshold);
+  return Number.isFinite(total) && Number.isFinite(limit) && limit > 0 && total >= limit;
+}
+
+/**
+ * Grants the 6-month gift for an order whose `giftApplied` flag is already
+ * claimed. If the grant fails, the claim is released so a repeated callback or
+ * the scheduled retry can try again; the failure never fails the payment.
+ * Returns true when the gift is granted or not owed at all.
+ */
+async function grantGiftAfterClaim(order) {
+  try {
+    const thresholdRow = await prisma.marketSetting.findUnique({ where: { key: 'gift.threshold' } });
+    const threshold = thresholdRow ? Number(thresholdRow.value) : 0;
+    if (!isGiftEligible(order.grandTotal, threshold)) return true;
+
+    const highestPlan = await prisma.plan.findFirst({
+      orderBy: { price: 'desc' },
+      select: { id: true },
+    });
+    if (!highestPlan) throw new Error('no active plan to grant');
+
+    await activateSubscription(prisma, {
+      userId: order.buyerId,
+      planId: highestPlan.id,
+      durationDays: GIFT_DURATION_DAYS,
+    });
+    return true;
+  } catch (error) {
+    // Release the claim so the next attempt can pick the order up again.
+    await prisma.marketOrder
+      .updateMany({ where: { id: order.id, giftApplied: true }, data: { giftApplied: false } })
+      .catch(() => {});
+    await notifyAdmins(
+      'هدیه اشتراک ثبت نشد',
+      `سفارش ${order.orderNumber}: ${error?.message ?? 'unknown error'}`,
+    ).catch(() => {});
+    return false;
+  }
+}
+
+/**
+ * Scheduled retry for paid orders whose gift was never granted (for example a
+ * transient failure after payment). Safe to run concurrently: each order is
+ * claimed with a conditional update before the grant happens.
+ */
+export async function retryPendingPurchaseGifts({ limit = 20 } = {}) {
+  const thresholdRow = await prisma.marketSetting.findUnique({ where: { key: 'gift.threshold' } });
+  const threshold = thresholdRow ? Number(thresholdRow.value) : 0;
+  if (!(threshold > 0)) return 0;
+
+  const orders = await prisma.marketOrder.findMany({
+    where: { status: 'PAID', giftApplied: false, grandTotal: { gte: threshold } },
+    select: { id: true, orderNumber: true, buyerId: true, grandTotal: true },
+    orderBy: { paidAt: 'asc' },
+    take: limit,
+  });
+
+  let granted = 0;
+  for (const order of orders) {
+    const claimed = await prisma.marketOrder.updateMany({
+      where: { id: order.id, giftApplied: false },
+      data: { giftApplied: true },
+    });
+    if (claimed.count !== 1) continue;
+    if (await grantGiftAfterClaim(order)) granted += 1;
+  }
+  return granted;
+}
+
 export async function confirmOrderPayment(actor, orderId, refId) {
   const order = await prisma.marketOrder.findUnique({
     where: { id: orderId },
@@ -187,8 +263,9 @@ export async function confirmOrderPayment(actor, orderId, refId) {
     `سفارش ${order.orderNumber} با موفقیت پرداخت شد.`,
   );
 
-  // The caller must grant the subscription gift only when giftClaimed is true.
-  return { success: true, giftClaimed: result.giftClaimed };
+  const giftGranted = result.giftClaimed ? await grantGiftAfterClaim(order) : false;
+
+  return { success: true, giftClaimed: result.giftClaimed, giftGranted };
 }
 
 export async function refundOrderPayment(adminUser, orderId, reason) {

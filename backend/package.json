@@ -9,12 +9,13 @@
     "dev": "nodemon src/server.js",
     "test": "node --experimental-test-module-mocks --test tests/*.test.js ../datacenter/tests/*.test.mjs",
     "check": "node scripts/check-project.js && node scripts/check-deployment.js && node scripts/check-nginx.js && node scripts/check-dockerignore.js && node --check ../datacenter/server.mjs",
-    "worker:documents": "node src/workers/document-index.worker.js",
-    "worker:ocr": "node src/workers/ocr.worker.js",
+    "worker:documents": "node --max-old-space-size=512 src/workers/document-index.worker.js",
+    "worker:ocr": "node --max-old-space-size=512 src/workers/ocr.worker.js",
     "worker:all": "node src/workers/all.worker.js",
     "documents:import": "node scripts/import-documents.js",
     "prisma:validate": "prisma validate",
     "prisma:generate": "prisma generate",
+    "market:backfill-commission": "node scripts/backfill-commission.js",
     "documents:reindex": "node scripts/reindex-documents.js"
   },
   "prisma": {
@@ -22,6 +23,7 @@
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",
+    "@sentry/node": "^11.25.0",
     "axios": "^1.22.0",
     "bcryptjs": "^2.4.3",
     "cookie-parser": "^1.4.7",

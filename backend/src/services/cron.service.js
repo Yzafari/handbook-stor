@@ -1,17 +1,19 @@
 import cron from 'node-cron';
 import { randomUUID } from 'crypto';
 import redis from '../config/redis.js';
-import prisma from '../config/prisma.js';
+import prisma from '../config/database.js';
 import { expireDueSubscriptions, sendExpiryReminders } from './subscription.service.js';
 import { expirePendingPayments, reconcilePayments } from './payment.service.js';
 import { env } from '../config/env.js';
 import logger from '../utils/logger.util.js';
 import { ingestStoreFilesDirectory } from '../modules/market/market.excel.ingest.js';
+import { retryPendingPurchaseGifts } from '../modules/market/market.payment.service.js';
 
 let isSubscriptionJobRunning = false;
 let isPaymentJobRunning = false;
 let isReconcileJobRunning = false;
 let isMarketIngestRunning = false;
+let isGiftJobRunning = false;
 
 const RELEASE_LOCK_SCRIPT = `
 if redis.call("get", KEYS[1]) == ARGV[1] then
@@ -34,8 +36,8 @@ async function runWithCronLock(jobName, ttlMs, job) {
   try {
     acquired = await redis.set(key, token, { NX: true, PX: ttlMs });
   } catch (error) {
-    logger.warn(`Redis unavailable for cron lock ${jobName}; using Postgres advisory lock`, { error: error.message });
-    return runWithPgAdvisoryLock(jobName, ttlMs, job);
+    logger.warn(`Redis unavailable for cron lock ${jobName}; using database lease`, { error: error.message });
+    return runWithDbLeaseLock(jobName, ttlMs, job);
   }
 
   if (acquired !== 'OK') return false;
@@ -52,28 +54,41 @@ async function runWithCronLock(jobName, ttlMs, job) {
 }
 
 /**
- * Fallback lock when Redis is unavailable. The advisory lock is taken inside an
- * interactive transaction so it stays on one connection for the whole job. Postgres
- * releases it on commit, rollback, or disconnect, so a crashed replica cannot hold it forever.
- * `ttlMs` is used as the transaction timeout.
+ * Fallback lock when Redis is unavailable. A row in `CronLease` is claimed with a
+ * conditional update and released afterwards; the job runs outside any database
+ * transaction, so it cannot hold a pooled connection or a stale snapshot for
+ * minutes the way the previous advisory-lock transaction did. The lease has a
+ * TTL so a crashed replica cannot block the job forever.
  */
-async function runWithPgAdvisoryLock(jobName, ttlMs, job) {
-  try {
-    return await prisma.$transaction(
-      async (tx) => {
-        const [{ locked }] = await tx.$queryRaw`
-          SELECT pg_try_advisory_xact_lock(hashtext(${`cron:lock:${jobName}`})) AS locked
-        `;
-        if (!locked) return false;
+export async function runWithDbLeaseLock(jobName, ttlMs, job) {
+  const owner = randomUUID();
+  const now = new Date();
 
-        await job();
-        return true;
-      },
-      { timeout: ttlMs, maxWait: 5000 }
-    );
-  } catch (error) {
-    logger.error(`Postgres advisory lock path failed for ${jobName}`, { error: error.message });
-    throw error;
+  await prisma.cronLease.upsert({
+    where: { name: jobName },
+    create: { name: jobName, owner: null, lockedUntil: null },
+    update: {},
+  });
+
+  const claimed = await prisma.cronLease.updateMany({
+    where: {
+      name: jobName,
+      OR: [{ lockedUntil: null }, { lockedUntil: { lt: now } }],
+    },
+    data: { owner, lockedUntil: new Date(now.getTime() + ttlMs) },
+  });
+  if (claimed.count !== 1) return false;
+
+  try {
+    await job();
+    return true;
+  } finally {
+    await prisma.cronLease
+      .updateMany({
+        where: { name: jobName, owner },
+        data: { owner: null, lockedUntil: null },
+      })
+      .catch(error => logger.warn(`Failed to release cron lease ${jobName}`, { error: error.message }));
   }
 }
 
@@ -139,6 +154,19 @@ export function startCronJobs() {
       logger.error('Market store files ingest failed', { error: error.message });
     } finally {
       isMarketIngestRunning = false;
+    }
+  });
+
+  // Retry purchase gifts that failed after payment (every 15 minutes).
+  cron.schedule('*/15 * * * *', async () => {
+    if (isGiftJobRunning) return;
+    isGiftJobRunning = true;
+    try {
+      await runWithCronLock('purchase-gifts', 10 * 60 * 1000, () => retryPendingPurchaseGifts());
+    } catch (error) {
+      logger.error('Purchase gift retry failed', { error: error.message });
+    } finally {
+      isGiftJobRunning = false;
     }
   });
 }

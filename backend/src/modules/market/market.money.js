@@ -69,6 +69,17 @@ export function computeOrderTotals({ lines = [], taxRules = [], now = new Date()
   };
 }
 
+/**
+ * Converts a store's commission percentage (Decimal(5,2), e.g. 5.00) to basis
+ * points (500) as stored on MarketSellerOrder. Negative or non-numeric rates
+ * mean "no commission"; anything above 100% is clamped.
+ */
+export function commissionRateBpFromPercent(value) {
+  const percent = Number(value);
+  if (!Number.isFinite(percent) || percent <= 0) return 0;
+  return Math.min(10000, Math.round(percent * 100));
+}
+
 export function normalizeIranPhone(phone) {
   const cleaned = String(phone).replace(/[^0-9]/g, '');
 

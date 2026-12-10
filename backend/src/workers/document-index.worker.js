@@ -10,6 +10,8 @@ import { getDocumentFile } from '../utils/datacenter-client.js';
 import { downloadResponseToFile } from '../utils/verified-download.js';
 import { indexDocument, removeIndexedDocument } from '../modules/search/public-api.js';
 import { env } from '../config/env.js';
+import { retryDelayMs, shouldStopHeartbeat } from './retry-policy.js';
+import { enforceHeapLimit, childProcessCommand } from './memory-guard.js';
 import { extractDocumentPages } from './document-extraction.js';
 
 const execFile = promisify(execFileCallback);
@@ -19,7 +21,10 @@ const MAX_ATTEMPTS = env.DOCUMENT_WORKER_MAX_ATTEMPTS;
 let stopping = false;
 
 async function run(command, args, options = {}) {
-  const { stdout } = await execFile(command, args, { maxBuffer: 64 * 1024 * 1024, timeout: 180_000, ...options });
+  const target = childProcessCommand(command, args, {
+    maxAddressSpaceMb: process.env.WORKER_CHILD_MAX_AS_MB,
+  });
+  const { stdout } = await execFile(target.file, target.args, { maxBuffer: 64 * 1024 * 1024, timeout: 180_000, ...options });
   return stdout;
 }
 
@@ -38,7 +43,7 @@ function detectLanguage(text) {
 async function claimJob() {
   const now = new Date();
   const staleBefore = new Date(now.getTime() - 10 * 60 * 1000);
-  const maxAttempts = process.env.DOCUMENT_WORKER_MAX_ATTEMPTS ? Number(process.env.DOCUMENT_WORKER_MAX_ATTEMPTS) : 5;
+  const maxAttempts = MAX_ATTEMPTS;
   const job = await prisma.documentIndexJob.findFirst({
     where: {
       availableAt: { lte: now },
@@ -61,6 +66,7 @@ async function claimJob() {
 
 function startJobHeartbeat(jobId, initialLock) {
   let currentLock = initialLock;
+  let failures = 0;
   const timer = setInterval(async () => {
     const nextLock = new Date();
     try {
@@ -68,10 +74,12 @@ function startJobHeartbeat(jobId, initialLock) {
         where: { id: jobId, status: 'RUNNING', lockedAt: currentLock },
         data: { lockedAt: nextLock },
       });
-      if (result.count === 1) currentLock = nextLock;
+      if (result.count === 1) { currentLock = nextLock; failures = 0; }
       else clearInterval(timer);
     } catch (error) {
+      failures += 1;
       process.stderr.write(`[document-index] heartbeat ${jobId}: ${error?.message || error}\n`);
+      if (shouldStopHeartbeat(failures)) clearInterval(timer);
     }
   }, 60_000);
   timer.unref?.();
@@ -128,7 +136,7 @@ async function processJob(job) {
       return;
     }
     const exhausted = job.attempts >= MAX_ATTEMPTS;
-    const delayMs = Math.min(60 * 60 * 1000, 30_000 * (2 ** Math.max(0, job.attempts - 1)));
+    const delayMs = retryDelayMs(job.attempts, { baseMs: 30_000, capMs: 60 * 60 * 1000 });
     await prisma.$transaction([
       prisma.document.update({ where: { id: document.id }, data: { indexStatus: exhausted ? 'FAILED' : 'RETRY' } }),
       prisma.documentIndexJob.update({ where: { id: job.id }, data: {
@@ -153,6 +161,7 @@ process.on('SIGTERM', () => { stopping = true; });
 process.stdout.write('Document indexing worker started\n');
 while (!stopping) {
   try {
+    enforceHeapLimit({ name: 'document-index' });
     const job = await claimJob();
     if (job) await processJob(job);
     else await sleep(POLL_MS);

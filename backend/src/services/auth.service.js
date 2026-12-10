@@ -246,10 +246,9 @@ export async function refresh(oldRefreshToken, req) {
       data: { revokedAt: now },
     });
     if (claimed.count !== 1) {
-      await tx.refreshToken.updateMany({
-        where: { userId: storedToken.userId, revokedAt: null },
-        data: { revokedAt: now },
-      });
+      // Another request rotated (or revoked) this token first. This is a benign
+      // concurrent refresh, not token theft: leave the winner's tokens intact and
+      // let this caller fail with a plain 401.
       return false;
     }
     await tx.refreshToken.create({
@@ -264,33 +263,6 @@ export async function refresh(oldRefreshToken, req) {
     return true;
   });
   if (!rotated) throw new AppError(401, 'UNAUTHORIZED', 'توکن قبلاً استفاده یا باطل شده است');
-
-  // Grace window check: if the token was recently revoked (within GRACE_MS),
-  // check Redis cache for the rotated token. If found, return the new token
-  // from cache instead of re-querying the database.
-  const graceCheck = await checkGraceWindow(storedToken.tokenHash, newHash);
-  if (graceCheck) {
-    // Use the cached new refresh token
-    const cachedNewToken = graceCheck;
-    const accessToken = signAccessToken({
-      sub: storedToken.user.id,
-      role: storedToken.user.role,
-      jobRole: storedToken.user.jobRole ?? null,
-      tokenVersion: storedToken.user.tokenVersion ?? 0,
-    });
-
-    await logEvent({
-      userId: storedToken.userId,
-      action: AUDIT_ACTIONS.TOKEN_REFRESH,
-      req,
-    });
-
-    return {
-      accessToken,
-      refreshToken: cachedNewToken,
-      user: toPublicUser(storedToken.user),
-    };
-  }
 
   const accessToken = signAccessToken({
     sub: storedToken.user.id,
@@ -310,30 +282,6 @@ export async function refresh(oldRefreshToken, req) {
     refreshToken: newRefreshToken,
     user: toPublicUser(storedToken.user),
   };
-}
-
-/** Check grace window in Redis or in-memory map.
- * Returns the new token hash if found within the grace period, null otherwise.
- */
-async function checkGraceWindow(oldHash, newHash) {
-  // Try Redis first (multi-instance safe)
-  // Note: We need Redis connectivity for this - see redis-cache.js
-  // For now, fall back to in-memory map
-  const cached = graceMap.get(oldHash);
-  if (cached && cached === newHash) {
-    // Within grace window, remove entry so it's not checked again
-    graceMap.delete(oldHash);
-    return newHash;
-  }
-  // Check if too much time has passed
-  const revocationTime = /* would come from DB */ null;
-  if (revocationTime && Date.now() - revocationTime < GRACE_MS) {
-    // Store in map for single-instance fallback
-    graceMap.set(oldHash, newHash);
-    // Set TTL via external mechanism if needed
-    return newHash;
-  }
-  return null;
 }
 
 /** Logout. */

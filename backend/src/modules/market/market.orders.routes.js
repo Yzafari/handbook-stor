@@ -15,6 +15,7 @@ import {
   listOrdersAdmin,
   getOrderAdmin,
   setOrderShipping,
+  rejectOrderAdmin,
 } from './market.orders.service.js';
 
 const toAsciiDigits = (value) =>
@@ -36,6 +37,10 @@ const adminListOrdersSchema = z.object({
 
 const setShippingSchema = z.object({
   shippingTotal: z.coerce.number().int().min(0).max(10000000000),
+});
+
+const rejectOrderSchema = z.object({
+  reason: z.string().trim().min(3).max(500),
 });
 
 const router = Router();
@@ -144,6 +149,18 @@ router.put(
   asyncHandler(async (req, res) => {
     const order = await setOrderShipping(req.user, req.params.id, req.body.shippingTotal);
     return ok(res, order);
+  }),
+);
+
+router.post(
+  '/admin/orders/:id/reject',
+  authenticate,
+  authorizeRoles('ADMIN', 'SUPER_ADMIN'),
+  validate({ params: idParamsSchema }),
+  validate({ body: rejectOrderSchema }),
+  asyncHandler(async (req, res) => {
+    const order = await rejectOrderAdmin(req.user, req.params.id, req.body.reason);
+    return ok(res, order, 'سفارش رد شد و موجودی آزاد شد');
   }),
 );
 

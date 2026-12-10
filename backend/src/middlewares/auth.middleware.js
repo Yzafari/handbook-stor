@@ -47,14 +47,6 @@ export async function authenticate(req, res, next) {
   catch (error) { return next(error); }
 }
 
-export function authorizeRoles(...roles) {
-  return function (req, res, next) {
-    if (!req.user) return next(new AppError(401, 'UNAUTHORIZED', 'No bearer token provided'));
-    if (!roles.includes(req.user.role)) return next(new AppError(403, 'FORBIDDEN', 'دسترسی مجاز نیست'));
-    return next();
-  };
-}
-
 export async function optionalAuthenticate(req, res, next) {
   const token = readBearerToken(req);
   if (!token) { req.user = null; return next(); }
