@@ -1,4 +1,4 @@
-﻿-- CreateTable
+-- CreateTable
 CREATE TABLE "CronLease" (
     "name" TEXT NOT NULL,
     "owner" TEXT,
