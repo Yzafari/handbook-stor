@@ -36,6 +36,10 @@ export default function MarketOrders() {
   const [shippingInput, setShippingInput] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [isRejecting, setIsRejecting] = useState(false);
+  const [isShippingOpen, setIsShippingOpen] = useState(false);
+  const [shippingOrder, setShippingOrder] = useState(null);
+  const [shippingValue, setShippingValue] = useState('');
+  const [isShippingSaving, setIsShippingSaving] = useState(false);
   const { showToast } = useToast();
 
   const loadOrders = useCallback(async () => {
@@ -121,42 +125,99 @@ export default function MarketOrders() {
     }
   }
 
+  function handleOpenShipping(order) {
+    setShippingOrder(order);
+    setShippingValue(String(order?.shippingTotal ?? 0));
+    setIsShippingOpen(true);
+  }
+
+  function handleCloseShipping() {
+    setIsShippingOpen(false);
+    setShippingOrder(null);
+    setShippingValue('');
+  }
+
+  async function handleShippingSubmit(event) {
+    event.preventDefault();
+    if (!shippingOrder) return;
+
+    const shippingTotal = Number(shippingValue);
+    if (
+      shippingValue === '' ||
+      !Number.isFinite(shippingTotal) ||
+      shippingTotal < 0
+    ) {
+      showToast('هزینه ارسال نامعتبر است.', 'error');
+      return;
+    }
+
+    setIsShippingSaving(true);
+    try {
+      await setAdminOrderShipping(shippingOrder.id, { shippingTotal });
+      showToast('هزینه ارسال ثبت شد.', 'success');
+      handleCloseShipping();
+      await loadOrders();
+    } catch (error) {
+      showToast(getErrorMessage(error), 'error');
+    } finally {
+      setIsShippingSaving(false);
+    }
+  }
+
   return (
     <div dir="rtl" className="p-6">
       <h1 className="text-2xl font-bold text-gray-800">مدیریت سفارشات</h1>
-      <div className="mt-4 overflow-x-auto rounded-lg bg-white shadow">
+      <div className="mt-4 overflow-x-auto rounded-xl border border-slate-800 bg-slate-900 shadow-lg shadow-black/40">
         {isLoading ? (
-          <p className="p-6 text-center text-gray-500">در حال بارگذاری...</p>
+          <p className="p-6 text-center text-slate-400">در حال بارگذاری...</p>
         ) : orders.length === 0 ? (
-          <p className="p-6 text-center text-gray-500">سفارشی یافت نشد.</p>
+          <p className="p-6 text-center text-slate-400">سفارشی یافت نشد.</p>
         ) : (
-          <table className="min-w-full text-right text-sm">
-            <thead className="bg-gray-50 text-gray-600">
+          <table className="min-w-full text-right text-sm text-slate-200">
+            <thead className="bg-slate-950/60 text-xs uppercase tracking-wider text-slate-400">
               <tr>
-                <th className="px-4 py-3 font-medium">شماره سفارش</th>
-                <th className="px-4 py-3 font-medium">شماره موبایل خریدار</th>
-                <th className="px-4 py-3 font-medium">تاریخ</th>
-                <th className="px-4 py-3 font-medium">وضعیت</th>
-                <th className="px-4 py-3 font-medium">مبلغ کل</th>
-                <th className="px-4 py-3 font-medium">عملیات</th>
+                <th className="px-4 py-3 font-semibold">شماره سفارش</th>
+                <th className="px-4 py-3 font-semibold">شماره موبایل خریدار</th>
+                <th className="px-4 py-3 font-semibold">تاریخ</th>
+                <th className="px-4 py-3 font-semibold">وضعیت</th>
+                <th className="px-4 py-3 font-semibold">مبلغ کل</th>
+                <th className="px-4 py-3 text-left font-semibold">عملیات</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100">
+            <tbody className="divide-y divide-slate-800">
               {orders.map((order) => (
-                <tr key={order.id ?? order.orderNumber}>
-                  <td className="px-4 py-3">{order.orderNumber}</td>
-                  <td className="px-4 py-3">{order.buyerPhone}</td>
-                  <td className="px-4 py-3">{formatJalaliDate(order.createdAt)}</td>
-                  <td className="px-4 py-3">{getOrderStatusLabel(order.status)}</td>
-                  <td className="px-4 py-3">{order.grandTotal}</td>
+                <tr
+                  key={order.id ?? order.orderNumber}
+                  className="transition-colors hover:bg-slate-800/50"
+                >
+                  <td className="px-4 py-3 font-medium text-slate-100">{order.orderNumber}</td>
+                  <td className="px-4 py-3 text-slate-300">{order.buyerPhone}</td>
+                  <td className="px-4 py-3 text-slate-400">{formatJalaliDate(order.createdAt)}</td>
                   <td className="px-4 py-3">
-                    <button
-                      type="button"
-                      onClick={() => handleOpenDetails(order.id)}
-                      className="rounded-md bg-blue-600 px-3 py-1 text-white hover:bg-blue-700"
-                    >
-                      جزئیات
-                    </button>
+                    <span className="inline-flex items-center rounded-full bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-300 ring-1 ring-inset ring-slate-700">
+                      {getOrderStatusLabel(order.status)}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 font-medium text-slate-100">{order.grandTotal}</td>
+                  <td className="px-4 py-3">
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenDetails(order.id)}
+                        className="rounded-md bg-blue-600 px-3 py-1 text-white hover:bg-blue-700"
+                      >
+                        جزئیات
+                      </button>
+                      {order.status === 'AWAITING_SUPPORT' && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenShipping(order)}
+                          className="rounded-md bg-gray-600 px-3 py-1 text-white hover:bg-gray-700"
+                        >
+                          Set Shipping
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -232,6 +293,48 @@ export default function MarketOrders() {
             </div>
           </div>
         ) : null}
+      </Modal>
+
+      <Modal
+        isOpen={isShippingOpen}
+        onClose={handleCloseShipping}
+        title="ثبت هزینه ارسال"
+        className="!border-slate-800 !bg-slate-900 !text-slate-100"
+      >
+        <form onSubmit={handleShippingSubmit} className="space-y-5 text-sm">
+          <p className="rounded-lg bg-slate-950/60 px-3 py-2 text-slate-400">
+            شماره سفارش:{' '}
+            <span className="font-medium text-slate-100">
+              {shippingOrder?.orderNumber}
+            </span>
+          </p>
+          <label className="flex flex-col gap-1.5">
+            <span className="text-slate-400">هزینه ارسال (تومان)</span>
+            <input
+              type="number"
+              min="0"
+              value={shippingValue}
+              onChange={(event) => setShippingValue(event.target.value)}
+              className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/40"
+            />
+          </label>
+          <div className="flex gap-3">
+            <button
+              type="submit"
+              disabled={isShippingSaving}
+              className="rounded-lg bg-sky-500 px-4 py-2 font-semibold text-slate-950 transition-colors hover:bg-sky-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 disabled:opacity-50"
+            >
+              ثبت هزینه ارسال
+            </button>
+            <button
+              type="button"
+              onClick={handleCloseShipping}
+              className="rounded-lg border border-slate-700 bg-transparent px-4 py-2 text-slate-300 transition-colors hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-500"
+            >
+              انصراف
+            </button>
+          </div>
+        </form>
       </Modal>
     </div>
   );

@@ -4,6 +4,7 @@ import React, {
   useContext,
   useState,
   useEffect,
+  useMemo,
   useRef,
 } from 'react';
 
@@ -111,35 +112,42 @@ export const AuthProvider = ({ children }) => {
     };
   }, []);
 
-  const login = async (email, password) => {
-    const response = await api.post('/auth/login', {
-      email,
-      password,
-    });
+  const login = useCallback(async (email, password) => {
+    try {
+      const response = await api.post('/auth/login', {
+        email,
+        password,
+      });
 
-    const currentUser = extractUser(response);
-    const token = response?.data?.data?.token || response?.data?.data?.accessToken;
+      const currentUser = extractUser(response);
+      const token = response?.data?.data?.token || response?.data?.data?.accessToken;
 
-    if (!token) {
-      throw new Error('توکن ورود از سرور دریافت نشد.');
+      if (!token) {
+        throw new Error('توکن ورود از سرور دریافت نشد.');
+      }
+
+      authVersion.current += 1;
+
+      setAccessToken(token);
+
+      setUser(currentUser);
+      setLoading(false);
+
+      return currentUser;
+    } catch (error) {
+      // هرگز فرم را در حالت انتظار رها نکن؛ خطا دوباره پرتاب میشود
+      // تا LoginForm پیام مناسب را نشان دهد.
+      setLoading(false);
+      throw error;
     }
+  }, []);
 
-    authVersion.current += 1;
-
-    setAccessToken(token);
-
-    setUser(currentUser);
-    setLoading(false);
-
-    return currentUser;
-  };
-
-  const register = async (userData) => {
+  const register = useCallback(async (userData) => {
     const response = await api.post('/auth/register', userData);
     // Registration creates the account but does not issue an access token.
     // Do not mark this user authenticated until the explicit login succeeds.
     return extractUser(response);
-  };
+  }, []);
 
   const hasRole = useCallback(
     (role) => typeof role === 'string' && role.trim() !== '' && rolesOf(user).includes(role.trim().toUpperCase()),
@@ -169,23 +177,24 @@ export const AuthProvider = ({ children }) => {
     }
   }, []);
 
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        isAuthenticated: Boolean(user),
-        isLoading: loading,
-        hasRole,
-        hasAnyRole,
-        login,
-        register,
-        logout,
-        setUser,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  // مقدار پایدار: بدون useMemo هر رندر Provider یک آبجکت جدید میسازد و
+  // همهی مصرفکنندهها را دوباره رندر میکند.
+  const value = useMemo(
+    () => ({
+      user,
+      isAuthenticated: Boolean(user),
+      isLoading: loading,
+      hasRole,
+      hasAnyRole,
+      login,
+      register,
+      logout,
+      setUser,
+    }),
+    [user, loading, hasRole, hasAnyRole, login, register, logout],
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 
 export const useAuth = () => {

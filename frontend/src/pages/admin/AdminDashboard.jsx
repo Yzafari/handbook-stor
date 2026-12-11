@@ -6,6 +6,8 @@ import {
   ArrowUpLeft,
   CreditCard,
   RefreshCw,
+  ShoppingCart,
+  Store,
   TrendingUp,
   Users,
   Wallet
@@ -22,6 +24,7 @@ import {
 import {
   fetchAdminStats,
   fetchAdminPayments,
+  fetchDashboardStats,
   fetchRevenueStats
 } from '../../services/admin.service.js';
 import { formatJalaliDate, formatToman, toPersianDigits } from '../../utils/format.js';
@@ -221,6 +224,12 @@ export default function AdminDashboard() {
   const [statsError, setStatsError] = useState(false);
   const [revenueError, setRevenueError] = useState(false);
   const [paymentsError, setPaymentsError] = useState(false);
+  const [users, setUsers] = useState(null);
+  const [stores, setStores] = useState(null);
+  const [sales, setSales] = useState(null);
+  const [subscriptions, setSubscriptions] = useState(null);
+  const [dashboardLoading, setDashboardLoading] = useState(true);
+  const [dashboardError, setDashboardError] = useState(false);
 
   const loadStats = useCallback(async () => {
     setStatsLoading(true);
@@ -267,16 +276,35 @@ export default function AdminDashboard() {
     }
   }, [toast]);
 
+  const loadDashboard = useCallback(async () => {
+    setDashboardLoading(true);
+    setDashboardError(false);
+
+    try {
+      const data = await fetchDashboardStats();
+      setUsers(data?.users ?? null);
+      setStores(data?.stores ?? null);
+      setSales(data?.sales ?? null);
+      setSubscriptions(data?.subscriptions ?? null);
+    } catch (error) {
+      setDashboardError(true);
+      toast.error(getErrorMessage(error, 'دریافت آمار داشبورد انجام نشد.'));
+    } finally {
+      setDashboardLoading(false);
+    }
+  }, [toast]);
+
   const refreshAll = useCallback(async () => {
     setRefreshing(true);
-    await Promise.all([loadStats(), loadRevenue(), loadPayments()]);
+    await Promise.all([loadStats(), loadRevenue(), loadPayments(), loadDashboard()]);
     setRefreshing(false);
-  }, [loadStats, loadRevenue, loadPayments]);
+  }, [loadStats, loadRevenue, loadPayments, loadDashboard]);
 
   useEffect(() => {
     loadStats();
     loadPayments();
-  }, [loadStats, loadPayments]);
+    loadDashboard();
+  }, [loadStats, loadPayments, loadDashboard]);
 
   useEffect(() => {
     loadRevenue();
@@ -322,6 +350,59 @@ export default function AdminDashboard() {
           بروزرسانی
         </button>
       </header>
+
+      {dashboardError && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
+        >
+          <span className="flex items-center gap-2">
+            <AlertCircle className="size-4 shrink-0" />
+            دریافت آمار کاربران، فروشگاهها، فروش و اشتراکها ناموفق بود.
+          </span>
+          <button
+            type="button"
+            onClick={loadDashboard}
+            className="shrink-0 font-semibold text-red-700 underline dark:text-red-200"
+          >
+            تلاش مجدد
+          </button>
+        </div>
+      )}
+
+      <section className="grid grid-cols-4 gap-4">
+        <div className="group relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition duration-300 before:pointer-events-none before:absolute before:inset-x-3 before:top-0 before:h-px before:bg-gradient-to-r before:from-transparent before:via-cyan-400/70 before:to-transparent before:content-[''] hover:-translate-y-0.5 hover:shadow-md dark:border-white/10 dark:bg-slate-900/60 dark:shadow-lg dark:shadow-cyan-500/10 dark:backdrop-blur">
+          <Users className="size-5 text-slate-500 transition-colors group-hover:text-cyan-600 dark:text-cyan-300 dark:drop-shadow-[0_0_8px_rgba(34,211,238,0.55)]" aria-hidden="true" />
+          <p className="mt-2 text-sm font-semibold text-slate-600 dark:text-slate-400">کاربران</p>
+          <p className="mt-1 text-2xl font-black tabular-nums text-slate-900 dark:text-cyan-300 dark:drop-shadow-[0_0_10px_rgba(34,211,238,0.45)]">
+            {dashboardLoading ? '…' : formatNumber(users?.total ?? users?.count ?? 0)}
+          </p>
+        </div>
+
+        <div className="group relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition duration-300 before:pointer-events-none before:absolute before:inset-x-3 before:top-0 before:h-px before:bg-gradient-to-r before:from-transparent before:via-violet-400/70 before:to-transparent before:content-[''] hover:-translate-y-0.5 hover:shadow-md dark:border-white/10 dark:bg-slate-900/60 dark:shadow-lg dark:shadow-violet-500/10 dark:backdrop-blur">
+          <Store className="size-5 text-slate-500 transition-colors group-hover:text-violet-600 dark:text-violet-300 dark:drop-shadow-[0_0_8px_rgba(167,139,250,0.55)]" aria-hidden="true" />
+          <p className="mt-2 text-sm font-semibold text-slate-600 dark:text-slate-400">فروشگاهها</p>
+          <p className="mt-1 text-2xl font-black tabular-nums text-slate-900 dark:text-violet-300 dark:drop-shadow-[0_0_10px_rgba(167,139,250,0.45)]">
+            {dashboardLoading ? '…' : formatNumber(stores?.total ?? stores?.count ?? 0)}
+          </p>
+        </div>
+
+        <div className="group relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition duration-300 before:pointer-events-none before:absolute before:inset-x-3 before:top-0 before:h-px before:bg-gradient-to-r before:from-transparent before:via-emerald-400/70 before:to-transparent before:content-[''] hover:-translate-y-0.5 hover:shadow-md dark:border-white/10 dark:bg-slate-900/60 dark:shadow-lg dark:shadow-emerald-500/10 dark:backdrop-blur">
+          <ShoppingCart className="size-5 text-slate-500 transition-colors group-hover:text-emerald-600 dark:text-emerald-300 dark:drop-shadow-[0_0_8px_rgba(52,211,153,0.55)]" aria-hidden="true" />
+          <p className="mt-2 text-sm font-semibold text-slate-600 dark:text-slate-400">فروش</p>
+          <p className="mt-1 text-2xl font-black tabular-nums text-slate-900 dark:text-emerald-300 dark:drop-shadow-[0_0_10px_rgba(52,211,153,0.45)]">
+            {dashboardLoading ? '…' : formatNumber(sales?.total ?? sales?.count ?? 0)}
+          </p>
+        </div>
+
+        <div className="group relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition duration-300 before:pointer-events-none before:absolute before:inset-x-3 before:top-0 before:h-px before:bg-gradient-to-r before:from-transparent before:via-amber-400/70 before:to-transparent before:content-[''] hover:-translate-y-0.5 hover:shadow-md dark:border-white/10 dark:bg-slate-900/60 dark:shadow-lg dark:shadow-amber-500/10 dark:backdrop-blur">
+          <CreditCard className="size-5 text-slate-500 transition-colors group-hover:text-amber-600 dark:text-amber-300 dark:drop-shadow-[0_0_8px_rgba(251,191,36,0.55)]" aria-hidden="true" />
+          <p className="mt-2 text-sm font-semibold">اشتراک‌ها</p>
+          <p className="mt-1 text-2xl font-black tabular-nums text-slate-900 dark:text-amber-300 dark:drop-shadow-[0_0_10px_rgba(251,191,36,0.45)]">
+            {dashboardLoading ? '…' : formatNumber(subscriptions?.total ?? subscriptions?.count ?? 0)}
+          </p>
+        </div>
+      </section>
 
       {statsError && (
         <div role="alert" className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">

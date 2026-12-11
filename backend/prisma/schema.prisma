@@ -79,6 +79,9 @@ model User {
   syncOperations     SyncOperation[]
   ocrJobs            OcrJob[]
   calculationHistory CalculationHistory[]
+  supportTickets     SupportTicket[]
+  activityLogs       ActivityLog[]
+  safetyMessages     SafetyMessage[]
 
   createdProjects       Project[] @relation("ProjectCreator")
   managedProjects       Project[] @relation("ProjectManager")
@@ -891,4 +894,54 @@ model CronLease {
   owner       String?
   lockedUntil DateTime?
   updatedAt   DateTime  @updatedAt
+}
+
+model SupportTicket {
+  id        String   @id @default(cuid())
+  userId    String
+  subject   String
+  message   String   @db.Text
+  status    String   @default("OPEN")
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
+model ActivityLog {
+  id        String   @id @default(cuid())
+  userId    String
+  action    String
+  details   String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+enum SafetyMessageStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model SafetyMessage {
+  id           String              @id @default(cuid())
+  userId       String
+  text         String              @db.Text
+  recordNo     String?
+  status       SafetyMessageStatus @default(PENDING)
+  reviewNote   String?
+  reviewedById String?
+  reviewedAt   DateTime?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
 }

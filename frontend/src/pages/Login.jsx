@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { resolveReturnPath } from '../utils/navigation';
@@ -10,9 +10,16 @@ export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
   const [toast, setToast] = useState(location.state?.toast || null);
+  const hasRedirected = useRef(false);
 
   useEffect(() => {
-    if (!isLoading && isAuthenticated) {
+    if (isLoading || !isAuthenticated || hasRedirected.current) return;
+
+    // Redirect exactly once. navigate() changes `location`; without this guard a
+    // resolved path that points back at /login re-runs the effect and loops.
+    hasRedirected.current = true;
+
+    {
       const isAdmin = user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
       // `from` may be a plain path (PlanCards/PaymentResult/ProtectedRoute) or a
       // location object (older callers); resolveReturnPath normalizes both so the

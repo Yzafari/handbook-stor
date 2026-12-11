@@ -545,9 +545,9 @@ export function isShippingEditable(status) {
   return SHIPPING_EDITABLE_STATUSES.includes(status);
 }
 
-/** Status an order should have after its shipping cost is set. */
-export function nextStatusAfterShipping(currentStatus) {
-  return currentStatus === 'AWAITING_SUPPORT' ? 'AWAITING_PAYMENT' : currentStatus;
+/** Setting the shipping cost always confirms the order and makes it payable. */
+export function nextStatusAfterShipping() {
+  return 'AWAITING_PAYMENT';
 }
 
 // Accepts a non-negative whole amount (integer, or decimal with a zero fraction

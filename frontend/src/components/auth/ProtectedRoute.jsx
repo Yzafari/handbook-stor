@@ -13,6 +13,10 @@ export default function ProtectedRoute({ allowedRoles }) {
   const { user, isAuthenticated, isLoading } = useAuth();
   const location = useLocation();
 
+  // نقش کاربر برای بررسیهای سطح دسترسی
+  const userRole = String(user?.role ?? '').toUpperCase();
+  const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN';
+
   // تا زمانی که وضعیت احراز هویت در حال بررسی است، لودینگ نمایش داده شود
   if (isLoading) {
     return (
@@ -35,6 +39,17 @@ export default function ProtectedRoute({ allowedRoles }) {
     // Keep the full path (pathname + search) as a plain string so Login can hand
     // it straight to navigate(); object shapes were the reason the destination
     // was lost after signing in.
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{ from: `${location.pathname}${location.search}` }}
+      />
+    );
+  }
+
+  // مسیرهای مدیریتی فقط برای ادمینها قابل دسترسی است
+  if (location.pathname.startsWith('/admin') && !isAdmin) {
     return (
       <Navigate
         to="/login"

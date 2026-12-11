@@ -187,6 +187,68 @@ export const auditQuery = z.object({
     z.string().optional()
   ),
 });
+
+const supportTicketStatusEnum = z.enum(['OPEN', 'ANSWERED', 'CLOSED'], {
+  errorMap: () => ({ message: 'status must be one of OPEN, ANSWERED, CLOSED' }),
+});
+
+export const supportTicketQuery = paginationQuerySchema.extend({
+  status: z.preprocess(emptyToUndefined, supportTicketStatusEnum.optional()),
+  search: z.preprocess(
+    emptyToUndefined,
+    z.string({ invalid_type_error: 'search must be a string' }).trim().max(120).optional()
+  ),
+});
+
+export const replyTicketSchema = z.object({
+  reply: z
+    .string({ required_error: 'reply is required', invalid_type_error: 'reply must be a string' })
+    .trim()
+    .min(1, 'reply must not be empty')
+    .max(5000, 'reply must be at most 5000 characters'),
+  status: z.preprocess(emptyToUndefined, supportTicketStatusEnum.optional()),
+});
+
+const safetyMessageStatusEnum = z.enum(['PENDING', 'APPROVED', 'REJECTED'], {
+  errorMap: () => ({ message: 'status must be one of PENDING, APPROVED, REJECTED' }),
+});
+
+export const safetyMessageQuery = paginationQuerySchema.extend({
+  status: z.preprocess(emptyToUndefined, safetyMessageStatusEnum.optional()),
+  userId: z.preprocess(
+    emptyToUndefined,
+    z.string().trim().min(1).max(128).optional()
+  ),
+  search: z.preprocess(
+    emptyToUndefined,
+    z.string({ invalid_type_error: 'search must be a string' }).trim().max(120).optional()
+  ),
+});
+
+// PENDING is set only at creation; a review decision is one of the other two.
+export const updateSafetyMessageStatusSchema = z.object({
+  status: z.enum(['APPROVED', 'REJECTED'], {
+    required_error: 'status is required',
+    errorMap: () => ({ message: 'status must be APPROVED or REJECTED' }),
+  }),
+  note: z
+    .string({ invalid_type_error: 'note must be a string' })
+    .trim()
+    .max(1000, 'note must be at most 1000 characters')
+    .optional(),
+});
+
+export const userActivityQuery = paginationQuerySchema
+  .extend({
+    action: z.preprocess(emptyToUndefined, z.string().trim().max(120).optional()),
+    from: z.preprocess(emptyToUndefined, z.coerce.date().optional()),
+    to: z.preprocess(emptyToUndefined, z.coerce.date().optional()),
+  })
+  .refine((data) => !data.from || !data.to || data.from <= data.to, {
+    message: 'from must be before or equal to to',
+    path: ['from'],
+  });
+
 export const createPlanSchema = z.object({
   name: z.string().min(2, 'name must be at least 2 characters'),
   description: z.string().optional(),
@@ -223,6 +285,11 @@ export default {
   paymentFilterSchema,
   listPaymentsQuery,
   auditQuery,
+  supportTicketQuery,
+  replyTicketSchema,
+  safetyMessageQuery,
+  updateSafetyMessageStatusSchema,
+  userActivityQuery,
   createPlanSchema,
   updatePlanSchema,
   createUserSchema,

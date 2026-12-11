@@ -1,6 +1,7 @@
 import asyncHandler from '../utils/asyncHandler.util.js';
 import { ok } from '../utils/response.util.js';
 import * as userService from '../services/user.service.js';
+import * as safetyService from '../services/safety.service.js';
 
 function parsePagination(query = {}) {
   const page = Math.max(1, parseInt(query.page, 10) || 1);
@@ -44,4 +45,11 @@ export const readNotification = asyncHandler(async (req, res) => {
   const notificationId = req.params.id || req.params.notificationId;
   const notification = await userService.markNotificationRead(req.user.id, notificationId);
   return ok(res, notification, 'اعلان خوانده شد');
+});
+
+export const createSafetyMessage = asyncHandler(async (req, res) => {
+  const message = await safetyService.createSafetyMessage(req.user.id, req.body);
+  // res.status() only sets statusCode; ok() reuses it when it calls res.json().
+  res.status(201);
+  return ok(res, { message }, 'پیام ایمنی ثبت شد و در انتظار بررسی است');
 });

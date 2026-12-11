@@ -11,6 +11,11 @@ import {
   listPaymentsQuery,
   revenueQuery,
   auditQuery,
+  supportTicketQuery,
+  replyTicketSchema,
+  safetyMessageQuery,
+  updateSafetyMessageStatusSchema,
+  userActivityQuery,
   idParamSchema,
   createPlanSchema,
   updatePlanSchema,
@@ -46,6 +51,26 @@ router.patch(
   adminController.updateUser,
 );
 
+// مدیریت وضعیت حسابها فقط برای مدیر ارشد مجاز است
+router.post(
+  '/users/:id/block',
+  authorizeRoles(ROLES.SUPER_ADMIN),
+  validate({ params: idParamSchema }),
+  adminController.blockUser,
+);
+router.post(
+  '/users/:id/unblock',
+  authorizeRoles(ROLES.SUPER_ADMIN),
+  validate({ params: idParamSchema }),
+  adminController.unblockUser,
+);
+router.delete(
+  '/users/:id',
+  authorizeRoles(ROLES.SUPER_ADMIN),
+  validate({ params: idParamSchema }),
+  adminController.deleteUser,
+);
+
 router.get(
   '/payments',
   validate({ query: listPaymentsQuery }),
@@ -61,6 +86,37 @@ router.get(
   '/audit-logs',
   validate({ query: auditQuery }),
   adminController.listAuditLogs,
+);
+
+router.get(
+  '/support-tickets',
+  validate({ query: supportTicketQuery }),
+  adminController.listSupportTickets,
+);
+router.post(
+  '/support-tickets/:id/reply',
+  authorizeRoles(ROLES.SUPER_ADMIN),
+  validate({ params: idParamSchema, body: replyTicketSchema }),
+  adminController.replyToSupportTicket,
+);
+
+router.get(
+  '/safety-messages',
+  validate({ query: safetyMessageQuery }),
+  adminController.listSafetyMessages,
+);
+// The router-level authorizeRoles above already admits exactly ADMIN and
+// SUPER_ADMIN, so the review action needs no extra guard.
+router.patch(
+  '/safety-messages/:id/status',
+  validate({ params: idParamSchema, body: updateSafetyMessageStatusSchema }),
+  adminController.updateSafetyMessageStatus,
+);
+
+router.get(
+  '/users/:id/activity',
+  validate({ params: idParamSchema, query: userActivityQuery }),
+  adminController.listUserActivity,
 );
 
 router.get('/plans', adminController.listAllPlans);

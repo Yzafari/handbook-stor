@@ -10,6 +10,10 @@ export const getRevenueSeries = asyncHandler(async (req, res) => {
   return ok(res, await adminService.getRevenueSeries(req.query));
 });
 
+export const getDashboardStats = asyncHandler(async (req, res) => {
+  return ok(res, await adminService.getDashboardStats());
+});
+
 export const listUsers = asyncHandler(async (req, res) => {
   const result = await adminService.listUsers(req.query);
   return ok(res, result.items, undefined, result.meta);
@@ -30,6 +34,36 @@ export const updateUser = asyncHandler(async (req, res) => {
   return ok(res, { user });
 });
 
+export const blockUser = asyncHandler(async (req, res) => {
+  const user = await adminService.blockUser({
+    id: req.params.id,
+    actor: req.user,
+    req,
+  });
+
+  return ok(res, { user });
+});
+
+export const unblockUser = asyncHandler(async (req, res) => {
+  const user = await adminService.unblockUser({
+    id: req.params.id,
+    actor: req.user,
+    req,
+  });
+
+  return ok(res, { user });
+});
+
+export const deleteUser = asyncHandler(async (req, res) => {
+  const user = await adminService.deleteUser({
+    id: req.params.id,
+    actor: req.user,
+    req,
+  });
+
+  return ok(res, { user });
+});
+
 export const listPayments = asyncHandler(async (req, res) => {
   const result = await adminService.listPayments(req.query);
   return ok(res, result.items, undefined, result.meta);
@@ -42,6 +76,43 @@ export const getPaymentDetail = asyncHandler(async (req, res) => {
 export const listAuditLogs = asyncHandler(async (req, res) => {
   const result = await adminService.listAuditLogs(req.query);
   return ok(res, result.items, undefined, result.meta);
+});
+
+export const listSupportTickets = asyncHandler(async (req, res) => {
+  const result = await adminService.listSupportTickets(req.query);
+  return ok(res, result.items, undefined, result.meta);
+});
+
+export const replyToSupportTicket = asyncHandler(async (req, res) => {
+  const ticket = await adminService.replyToSupportTicket({
+    id: req.params.id,
+    body: req.body,
+    actor: req.user,
+    req,
+  });
+
+  return ok(res, { ticket });
+});
+
+export const listSafetyMessages = asyncHandler(async (req, res) => {
+  const result = await adminService.listSafetyMessages(req.query);
+  return ok(res, result.items, undefined, result.meta);
+});
+
+export const updateSafetyMessageStatus = asyncHandler(async (req, res) => {
+  const message = await adminService.updateSafetyMessageStatus({
+    id: req.params.id,
+    body: req.body,
+    actor: req.user,
+    req,
+  });
+
+  return ok(res, { message });
+});
+
+export const listUserActivity = asyncHandler(async (req, res) => {
+  const result = await adminService.listUserActivity(req.params.id, req.query);
+  return ok(res, { user: result.user, items: result.items }, undefined, result.meta);
 });
 
 export const listAllPlans = asyncHandler(async (req, res) => {

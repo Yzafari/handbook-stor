@@ -35,7 +35,7 @@ const getInitials = (value) => {
 export default function Profile() {
   const navigate = useNavigate();
   const toast = useToast();
-  const { logout } = useAuth();
+  const { logout, setUser: setAuthUser } = useAuth();
 
   const [activeTab, setActiveTab] = useState('profile');
   const [user, setUser] = useState(null);
@@ -177,9 +177,28 @@ export default function Profile() {
       // No manual Content-Type: the browser/axios must add the multipart boundary.
       const res = await api.post('/users/me/avatar', formData);
       const payload = res?.data?.data;
-      const avatarUrl = payload?.avatarUrl ?? payload?.user?.avatarUrl ?? null;
+      const uploadedUrl = payload?.avatarUrl ?? payload?.user?.avatarUrl ?? null;
 
-      setUser((prev) => ({ ...(prev || {}), avatarUrl }));
+      // Read the profile back so the URL is the server's, not a guess at the
+      // upload response shape. Fall back to the upload payload if that fails.
+      let nextUser = null;
+      try {
+        const meRes = await api.get('/users/me');
+        const mePayload = meRes?.data?.data;
+        nextUser = mePayload?.user ?? mePayload ?? null;
+      } catch (err) {
+        nextUser = null;
+      }
+
+      if (!nextUser) {
+        nextUser = { ...(user || {}), ...(uploadedUrl ? { avatarUrl: uploadedUrl } : {}) };
+      } else if (uploadedUrl && !nextUser.avatarUrl) {
+        nextUser = { ...nextUser, avatarUrl: uploadedUrl };
+      }
+
+      setUser(nextUser);
+      setAuthUser(nextUser);
+
       setAvatarFile(null);
       setAvatarPreview(null);
       if (avatarInputRef.current) avatarInputRef.current.value = '';

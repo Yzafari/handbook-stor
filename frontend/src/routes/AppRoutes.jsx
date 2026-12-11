@@ -29,6 +29,7 @@ import MarketReports from '../pages/admin/MarketReports.jsx';
 import MarketStores from '../pages/admin/MarketStores.jsx';
 import MarketOrders from '../pages/admin/MarketOrders.jsx';
 import MarketSettings from '../pages/admin/MarketSettings.jsx';
+import SafetyMessages from '../pages/admin/SafetyMessages.jsx';
 
 const ADMIN_ROLES = ['ADMIN', 'SUPER_ADMIN'];
 
@@ -68,6 +69,7 @@ export function AppRoutes() {
           <Route path="/admin/reports" element={<MarketReports />} />
           <Route path="/admin/categories" element={<MarketCategories />} />
           <Route path="/admin/settings" element={<MarketSettings />} />
+          <Route path="/admin/safety-messages" element={<SafetyMessages />} />
         </Route>
       </Route>
 

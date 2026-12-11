@@ -9,6 +9,7 @@ import { deleteCachedJson } from './cache/redis-cache.js';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const PAYMENT_SORT_FIELDS = new Set(['createdAt', 'amountToman', 'status']);
 const USER_SORT_FIELDS = new Set(['createdAt', 'name', 'email']);
+const SAFETY_MESSAGE_STATUSES = new Set(['PENDING', 'APPROVED', 'REJECTED']);
 const safePage = (v, fallback) => Math.max(1, Number.isInteger(Number(v)) ? Number(v) : fallback);
 const safeLimit = (v, fallback) => Math.min(100, safePage(v, fallback));
 const paginationMeta = (page, limit, total) => ({ page, limit, total, totalPages: Math.ceil(total / limit) });
@@ -190,6 +191,87 @@ export async function listAuditLogs(filters = {}) {
     return { ...log, userId: log.adminId, userEmail: log.admin?.email ?? null, entity: details.entity ?? null, entityId: details.entityId ?? null, ip: details.ip ?? null, userAgent: details.userAgent ?? null, metadata: details.metadata ?? null };
   });
   return { items: normalizedItems, meta: paginationMeta(page, limit, total) };
+}
+
+export async function listSupportTickets(filters = {}) {
+  const page = safePage(filters.page, 1); const limit = safeLimit(filters.limit, 10);
+  const where = {};
+  if (filters.status) where.status = String(filters.status).toUpperCase();
+  if (filters.search) where.OR = [
+    { subject: { contains: filters.search, mode: 'insensitive' } },
+    { message: { contains: filters.search, mode: 'insensitive' } },
+    { user: { email: { contains: filters.search, mode: 'insensitive' } } },
+  ];
+  const [items, total] = await Promise.all([
+    prisma.supportTicket.findMany({ where, orderBy: { createdAt: filters.sortOrder === 'asc' ? 'asc' : 'desc' }, skip: (page - 1) * limit, take: limit,
+      include: { user: { select: { id: true, email: true, name: true } } } }),
+    prisma.supportTicket.count({ where }),
+  ]);
+  return { items: items.map(t => ({ ...t, user: { ...t.user, fullName: t.user.name } })), meta: paginationMeta(page, limit, total) };
+}
+
+export async function replyToSupportTicket({ id: ticketId, body = {}, actor, req } = {}) {
+  const id = ensureId(ticketId, 'شناسه تیکت');
+  const existing = await prisma.supportTicket.findUnique({ where: { id } });
+  if (!existing) throw new AppError(404, 'NOT_FOUND', 'تیکت یافت نشد');
+  const reply = String(body.reply ?? '').trim();
+  if (!reply) throw new AppError(400, 'VALIDATION_ERROR', 'متن پاسخ الزامی است');
+  const status = body.status ? String(body.status).toUpperCase() : 'ANSWERED';
+  const ticket = await prisma.supportTicket.update({ where: { id }, data: { status } });
+  await safeLog({ userId: actor?.id, action: 'ADMIN_TICKET_REPLIED', entity: 'SupportTicket', entityId: id, req, metadata: { status, reply } });
+  return { ...ticket, reply };
+}
+
+export async function listSafetyMessages(filters = {}) {
+  const page = safePage(filters.page, 1); const limit = safeLimit(filters.limit, 10);
+  const where = {};
+  if (filters.status) where.status = String(filters.status).toUpperCase();
+  if (filters.userId) where.userId = String(filters.userId);
+  if (filters.search) where.OR = [
+    { text: { contains: filters.search, mode: 'insensitive' } },
+    { recordNo: { contains: filters.search, mode: 'insensitive' } },
+    { user: { email: { contains: filters.search, mode: 'insensitive' } } },
+  ];
+  const [items, total] = await Promise.all([
+    prisma.safetyMessage.findMany({ where, orderBy: { createdAt: filters.sortOrder === 'asc' ? 'asc' : 'desc' }, skip: (page - 1) * limit, take: limit,
+      include: { user: { select: { id: true, email: true, name: true } } } }),
+    prisma.safetyMessage.count({ where }),
+  ]);
+  return { items: items.map(m => ({ ...m, user: { ...m.user, fullName: m.user.name } })), meta: paginationMeta(page, limit, total) };
+}
+
+export async function updateSafetyMessageStatus({ id: messageId, body = {}, actor, req } = {}) {
+  const id = ensureId(messageId, 'شناسه پیام ایمنی');
+  const existing = await prisma.safetyMessage.findUnique({ where: { id } });
+  if (!existing) throw new AppError(404, 'NOT_FOUND', 'پیام ایمنی یافت نشد');
+  const status = String(body.status ?? '').trim().toUpperCase();
+  if (!SAFETY_MESSAGE_STATUSES.has(status)) throw new AppError(400, 'VALIDATION_ERROR', 'وضعیت پیام ایمنی نامعتبر است');
+  const message = await prisma.safetyMessage.update({ where: { id }, data: {
+    status,
+    reviewNote: body.note?.trim() || null,
+    reviewedById: actor?.id ?? null,
+    reviewedAt: new Date(),
+  } });
+  await safeLog({ userId: actor?.id, action: status === 'APPROVED' ? 'ADMIN_SAFETY_MESSAGE_APPROVED' : 'ADMIN_SAFETY_MESSAGE_REJECTED', entity: 'SafetyMessage', entityId: id, req, metadata: { status, previousStatus: existing.status } });
+  return message;
+}
+
+export async function listUserActivity(userId, filters = {}) {
+  const id = ensureId(userId, 'شناسه کاربر');
+  const page = safePage(filters.page, 1); const limit = safeLimit(filters.limit, 10);
+  const user = await prisma.user.findUnique({ where: { id }, select: { id: true, email: true, name: true } });
+  if (!user) throw new AppError(404, 'NOT_FOUND', 'کاربر یافت نشد');
+  const where = { userId: id };
+  if (filters.action) where.action = String(filters.action);
+  if (filters.from || filters.to) where.createdAt = {
+    ...(filters.from ? { gte: new Date(filters.from) } : {}),
+    ...(filters.to ? { lte: new Date(filters.to) } : {}),
+  };
+  const [items, total] = await Promise.all([
+    prisma.activityLog.findMany({ where, orderBy: { createdAt: filters.sortOrder === 'asc' ? 'asc' : 'desc' }, skip: (page - 1) * limit, take: limit }),
+    prisma.activityLog.count({ where }),
+  ]);
+  return { user: { ...user, fullName: user.name }, items, meta: paginationMeta(page, limit, total) };
 }
 
 export async function listAllPlans() { return prisma.plan.findMany({ orderBy: { createdAt: 'desc' } }); }

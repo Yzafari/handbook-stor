@@ -9,6 +9,11 @@ export async function fetchAdminStats() {
   return response.data?.data ?? response.data;
 }
 
+export async function fetchDashboardStats() {
+  const response = await api.get('/admin/dashboard-stats');
+  return response.data?.data ?? response.data;
+}
+
 export async function fetchRevenueStats(days = 30) {
   const response = await api.get('/admin/stats/revenue', { params: { days } });
   const data = response.data?.data ?? {};
