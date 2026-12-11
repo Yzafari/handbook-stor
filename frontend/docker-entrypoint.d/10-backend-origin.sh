@@ -19,4 +19,11 @@ fi
 # copied with a slash would otherwise turn /api/ into a rewritten path.
 BACKEND_ORIGIN="${BACKEND_ORIGIN%/}"
 
+# A value of "/" strips down to nothing and would render `proxy_pass ;`.
+# The variable is exported even when no proxy block in nginx.conf references
+# it: an unused export is harmless, so the template may drop blocks freely.
+if [ -z "$BACKEND_ORIGIN" ]; then
+  BACKEND_ORIGIN="http://backend:3000"
+fi
+
 export BACKEND_ORIGIN
