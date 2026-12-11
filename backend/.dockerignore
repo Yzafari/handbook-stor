@@ -36,3 +36,5 @@ tmp
 # Documentation is not part of the runtime image.
 *.md
 !README.md
+.env
+*.env
