@@ -68,6 +68,7 @@ export default function SafetyScreen() {
   const [checked, setChecked] = useState<string[]>([]);
   const [broadcastText, setBroadcastText] = useState('');
   const [broadcasts, setBroadcasts] = useState<Broadcast[]>([]);
+  const [submitting, setSubmitting] = useState(false);
   const [sentNotice, setSentNotice] = useState('');
   const [speaking, setSpeaking] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -78,11 +79,12 @@ export default function SafetyScreen() {
   useEffect(() => {
     let active = true;
     readLocal<string[]>('safety-checklist', owner, []).then(value => { if (active) setChecked(value); }).catch(() => {});
-    readLocal<Broadcast[]>('safety-broadcasts', owner, [])
+    getSafetyMessages()
       .then(value => { if (active) setBroadcasts(value); })
       .catch(() => {});
     return () => { active = false; };
   }, [owner]);
+
 
   // One message per detected topic: typing more text inside the same topic
   // must not shuffle the message on every keystroke.
@@ -145,17 +147,26 @@ export default function SafetyScreen() {
       return;
     }
 
-    const entry: Broadcast = {
-      id: `${Date.now()}`,
-      text,
-      recordNo: recordNo.trim(),
-      createdAt: new Date().toISOString(),
-    };
-    const next = [entry, ...broadcasts].slice(0, 30);
-    setBroadcasts(next);
-    setBroadcastText('');
-    setSentNotice('پیام روی همین گوشی ذخیره شد؛ ارسال سروری در این نسخه فعال نیست.');
-    void writeLocal('safety-broadcasts', owner, next).catch(() => {});
+    void (async () => {
+      setSubmitting(true);
+      try {
+        const entry: Broadcast = {
+          id: `${Date.now()}`,
+          text,
+          recordNo: recordNo.trim(),
+          createdAt: new Date().toISOString(),
+        };
+        const next = [entry, ...broadcasts].slice(0, 30);
+        setBroadcasts(next);
+        await writeLocal('safety-broadcasts', owner, next);
+        setBroadcastText('');
+        setSentNotice('پیام ایمنی ارسال شد.');
+      } catch {
+        setSentNotice('ارسال پیام ناموفق بود؛ اتصال شبکه را بررسی کنید.');
+      } finally {
+        setSubmitting(false);
+      }
+    })();
   };
 
   const exportPdf = async () => {
@@ -398,15 +409,21 @@ export default function SafetyScreen() {
         />
         <Pressable
           onPress={sendBroadcast}
+          disabled={submitting}
           accessibilityRole="button"
-          accessibilityLabel="ذخیره پیام ایمنی برای ارسال بعدی"
-          style={({ pressed }) => [styles.sendButton, { backgroundColor: ui.accent }, pressed && { opacity: 0.85 }]}
+          accessibilityLabel="ارسال پیام ایمنی به سرور"
+          accessibilityState={{ disabled: submitting, busy: submitting }}
+          style={({ pressed }) => [
+            styles.sendButton,
+            { backgroundColor: ui.accent },
+            (pressed || submitting) && { opacity: 0.85 },
+          ]}
         >
           <Send size={16} color="#04140E" />
-          <Text style={styles.sendText}>ذخیره پیام برای ارسال</Text>
+          <Text style={styles.sendText}>{submitting ? 'در حال ارسال…' : 'ارسال پیام ایمنی'}</Text>
         </Pressable>
         <Text style={[styles.squareFootnote, { color: ui.muted }]}>
-          {sentNotice || `ذخیره‌شده روی این گوشی: ${toFa(broadcasts.length)} · ارسال سروری در این نسخه فعال نیست.`}
+          {sentNotice || `ذخیره‌شده روی همین گوشی: ${toFa(broadcasts.length)} پیام`}
         </Text>
       </View>
     </AppScreen>

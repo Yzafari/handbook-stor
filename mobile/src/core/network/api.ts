@@ -119,3 +119,69 @@ api.interceptors.response.use((response: any) => response, async (error: AxiosEr
     throw refreshError;
   }
 });
+
+// ---------------------------------------------------------------------------
+// Support tickets & safety messages
+// ---------------------------------------------------------------------------
+
+export type SupportTicketStatus = 'open' | 'pending' | 'answered' | 'closed';
+
+export type SupportTicket = {
+  id: string;
+  subject: string;
+  message: string;
+  category?: string;
+  status: SupportTicketStatus | string;
+  reply?: string | null;
+  createdAt: string;
+  updatedAt?: string;
+};
+
+export type CreateSupportTicketInput = {
+  subject: string;
+  message: string;
+  category?: string;
+  contactPhone?: string;
+};
+
+export type SafetyMessage = {
+  id: string;
+  text: string;
+  recordNo: string;
+  createdAt: string;
+};
+
+export type CreateSafetyMessageInput = {
+  text: string;
+  recordNo?: string;
+};
+
+/** Responses are wrapped as `{ data: ... }` by the backend envelope. */
+function unwrap<T>(payload: any): T {
+  if (payload && typeof payload === 'object' && 'data' in payload) return payload.data as T;
+  return payload as T;
+}
+
+/** Fetches the signed-in user's support tickets. */
+export async function getSupportTickets(): Promise<SupportTicket[]> {
+  const response = await api.get('/support/tickets');
+  return unwrap<SupportTicket[]>(response.data) ?? [];
+}
+
+/** Submits a new support ticket. */
+export async function submitSupportTicket(input: CreateSupportTicketInput): Promise<SupportTicket> {
+  const response = await api.post('/support/tickets', input);
+  return unwrap<SupportTicket>(response.data);
+}
+
+/** Fetches the safety broadcast messages shown on the safety screen. */
+export async function getSafetyMessages(): Promise<SafetyMessage[]> {
+  const response = await api.get('/safety/messages');
+  return unwrap<SafetyMessage[]>(response.data) ?? [];
+}
+
+/** Posts a new safety message to the safety feed. */
+export async function submitSafetyMessage(input: CreateSafetyMessageInput): Promise<SafetyMessage> {
+  const response = await api.post('/safety/messages', input);
+  return unwrap<SafetyMessage>(response.data);
+}
