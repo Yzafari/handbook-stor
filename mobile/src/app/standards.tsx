@@ -1,6 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { ChevronDown, ChevronUp, Download, FileText, RefreshCw, Search } from 'lucide-react-native';
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { Download, FileText, RefreshCw, Search } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { AppScreen } from '../features/common/AppScreen';
 import { useAuth } from '../core/auth/AuthContext';
@@ -11,8 +19,6 @@ import { getCachedSearchPage, searchDocuments } from '../core/search/search';
 import type { SearchDocument } from '../core/search/search';
 import { getStandards, type StandardFile } from '../core/network/standards';
 import { openStandardPdf } from '../features/knowledge/services/standardsPdf.service';
-
-const CATEGORIES = ['همه', 'توانیر', 'ایمنی', 'تجهیزات', 'طراحی'] as const;
 
 // Same normalization the server applies when indexing and searching.
 const norm = (value: string) =>
@@ -29,6 +35,14 @@ const norm = (value: string) =>
     .trim()
     .toLowerCase();
 
+// تابع جدید برای نمایش حجم فایل
+function formatSize(bytes: number): string {
+  if (!bytes) return '—';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 export default function StandardsScreen() {
   const router = useRouter();
   const { user } = useAuth();
@@ -38,13 +52,12 @@ export default function StandardsScreen() {
   const userId = user?.id ?? 'guest';
 
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<(typeof CATEGORIES)[number]>('همه');
 
   const [items, setItems] = useState<StandardFile[]>([]);
   const [storageConfigured, setStorageConfigured] = useState(true);
   const [loadingFiles, setLoadingFiles] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [filesError, setFilesError] = useState('');
-  const [openId, setOpenId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState('');
 
@@ -59,8 +72,9 @@ export default function StandardsScreen() {
   const requestRef = useRef<AbortController | null>(null);
   const searching = query.trim().length >= 2;
 
-  const loadFiles = useCallback(async () => {
-    setLoadingFiles(true);
+  const loadFiles = useCallback(async (mode: 'initial' | 'refresh' = 'initial') => {
+    if (mode === 'refresh') setRefreshing(true);
+    else setLoadingFiles(true);
     setFilesError('');
     try {
       const list = await getStandards();
@@ -70,6 +84,7 @@ export default function StandardsScreen() {
       setFilesError('دریافت فهرست استانداردها از سرور ناموفق بود. اتصال اینترنت را بررسی کنید.');
     } finally {
       setLoadingFiles(false);
+      setRefreshing(false);
     }
   }, []);
 
@@ -78,6 +93,7 @@ export default function StandardsScreen() {
   }, [loadFiles]);
 
   const handleOpen = async (item: StandardFile) => {
+    if (busyId) return;
     setBusyId(item.id);
     setDownloadError('');
     try {
@@ -140,43 +156,31 @@ export default function StandardsScreen() {
   };
 
   const nq = norm(query);
-  const visibleItems = useMemo(() => items.filter(item => {
-    const inCategory = category === 'همه' || item.category === category;
-    const matches = !nq || [item.title, item.code, item.summary, item.category]
-      .some(value => norm(value).includes(nq));
-    return inCategory && matches;
-  }), [items, nq, category]);
+  
+  // فیلتر جستجو اصلاح شد تا فقط روی fileName اعمال شود
+  const visibleItems = useMemo(
+    () => items.filter(item => !nq || norm(item.fileName).includes(nq)),
+    [items, nq]
+  );
 
-  return (
-    <AppScreen title="استانداردها و دستورالعمل‌ها" subtitle="دانلود فایل‌های PDF و جستجو در دیتاسنتر">
+  const header = (
+    <View>
       <View style={[styles.search, { flexDirection: rowDirection, backgroundColor: ui.surface, borderColor: ui.border }]}>
         <Search size={17} color={ui.muted} />
         <TextInput
           value={query}
           onChangeText={setQuery}
-          placeholder="جستجوی استاندارد، شماره یا موضوع..."
+          placeholder="جستجوی نام فایل استاندارد..."
           placeholderTextColor={ui.muted}
           style={[styles.searchInput, { color: ui.text, textAlign }]}
           returnKeyType="search"
         />
       </View>
 
-      <View style={styles.chips}>
-        {CATEGORIES.map(item => {
-          const active = item === category;
-          return (
-            <Pressable key={item} onPress={() => setCategory(item)}
-              style={[styles.chip, { backgroundColor: active ? ui.accentSoft : ui.surface, borderColor: active ? ui.accent : ui.border }]}>
-              <Text style={{ color: active ? ui.accent : ui.muted, fontSize: 11, fontWeight: '700' }}>{item}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      <View style={[styles.sectionRow, { flexDirection: rowDirection }]}>
+      <View style={[styles.sectionRow, { flexDirection: rowDirection, marginTop: 12 }]}>
         <Text style={[styles.section, { color: ui.text, textAlign }]}>فایل‌های استاندارد</Text>
-        <Pressable onPress={() => void loadFiles()} hitSlop={8}
-          style={[styles.refresh, { flexDirection: rowDirection }]} disabled={loadingFiles}>
+        <Pressable onPress={() => void loadFiles('refresh')} hitSlop={8}
+          style={[styles.refresh, { flexDirection: rowDirection }]} disabled={loadingFiles || refreshing}>
           <RefreshCw size={13} color={ui.blue} />
           <Text style={{ color: ui.blue, fontSize: 11, fontWeight: '700' }}>بروزرسانی</Text>
         </Pressable>
@@ -190,93 +194,116 @@ export default function StandardsScreen() {
         </Text>
       )}
       {!!downloadError && <Text style={[styles.error, { textAlign }]}>{downloadError}</Text>}
-      {!loadingFiles && !filesError && visibleItems.length === 0 && (
-        <Text style={{ color: ui.muted, textAlign, marginVertical: 12 }}>موردی با این مشخصات پیدا نشد.</Text>
+    </View>
+  );
+
+  const empty = loadingFiles || filesError ? null : (
+    <View style={styles.emptyBox}>
+      <FileText size={30} color={ui.muted} />
+      <Text style={{ color: ui.muted, textAlign, marginTop: 8, fontSize: 12, lineHeight: 20 }}>
+        {items.length === 0
+          ? 'هنوز فایلی روی سرور ثبت نشده است.'
+          : 'موردی با این مشخصات پیدا نشد.'}
+      </Text>
+    </View>
+  );
+
+  const footer = searching ? (
+    <View style={{ marginTop: 18 }}>
+      <Text style={[styles.section, { color: ui.text, textAlign }]}>فایل‌های دیتاسنتر</Text>
+      {offline && <Text style={[styles.note, { textAlign }]}>{t('searchOffline')}</Text>}
+      {!!error && <Text style={[styles.error, { textAlign }]}>{error}</Text>}
+      {loading && !remote.length && <ActivityIndicator style={{ marginVertical: 16 }} color={ui.accent} />}
+      {!loading && !error && remote.length === 0 && (
+        <Text style={{ color: ui.muted, textAlign, marginVertical: 8 }}>{t('noResults')}</Text>
       )}
-
-      {visibleItems.map(item => {
-        const open = openId === item.id;
-        const busy = busyId === item.id;
-        return (
-          <Pressable key={item.id} onPress={() => setOpenId(open ? null : item.id)}
-            style={[styles.card, { backgroundColor: ui.surface, borderColor: ui.border }]}>
-            <View style={[styles.cardHead, { flexDirection: rowDirection }]}>
-              <View style={[styles.icon, { backgroundColor: ui.surfaceAlt }]}><FileText size={17} color={ui.blue} /></View>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.code, { color: ui.blue, textAlign }]}>{item.code}</Text>
-                <Text style={[styles.title, { color: ui.text, textAlign }]}>{item.title}</Text>
-              </View>
-              {open ? <ChevronUp size={17} color={ui.muted} /> : <ChevronDown size={17} color={ui.muted} />}
-            </View>
-
-            {open && (
-              <View style={[styles.body, { borderTopColor: ui.border }]}>
-                <Text style={[styles.summary, { color: ui.muted, textAlign }]}>{item.summary}</Text>
-                <Text style={[styles.category, { color: ui.muted, textAlign }]}>دسته: {item.category}</Text>
-              </View>
-            )}
-
-            <Pressable
-              onPress={() => void handleOpen(item)}
-              disabled={busy || !item.available}
-              accessibilityRole="button"
-              accessibilityLabel={`دانلود ${item.title}`}
-              style={[styles.download, {
-                flexDirection: rowDirection,
-                backgroundColor: item.available ? ui.accent : ui.surfaceAlt,
-                borderColor: item.available ? ui.accent : ui.border,
-                opacity: busy ? 0.7 : 1,
-              }]}
-            >
-              {busy ? (
-                <ActivityIndicator size="small" color={item.available ? '#04140E' : ui.muted} />
-              ) : (
-                <Download size={15} color={item.available ? '#04140E' : ui.muted} />
-              )}
-              <Text style={{ color: item.available ? '#04140E' : ui.muted, fontSize: 12, fontWeight: '800' }}>
-                {busy ? 'در حال دانلود...' : item.available ? 'دانلود PDF' : 'لینک دانلود تنظیم نشده'}
-              </Text>
-            </Pressable>
-          </Pressable>
-        );
-      })}
-
-      {searching && (
-        <View style={{ marginTop: 16 }}>
-          <Text style={[styles.section, { color: ui.text, textAlign }]}>فایل‌های دیتاسنتر</Text>
-          {offline && <Text style={[styles.note, { textAlign }]}>{t('searchOffline')}</Text>}
-          {!!error && <Text style={[styles.error, { textAlign }]}>{error}</Text>}
-          {loading && !remote.length && <ActivityIndicator style={{ marginVertical: 16 }} color={ui.accent} />}
-          {!loading && !error && remote.length === 0 && (
-            <Text style={{ color: ui.muted, textAlign, marginVertical: 8 }}>{t('noResults')}</Text>
+      {remote.map(doc => (
+        <Pressable key={doc.id}
+          onPress={() => router.push({ pathname: '/document/[id]', params: { id: doc.id, page: doc.pageNumber ? String(doc.pageNumber) : undefined } })}
+          style={[styles.card, { backgroundColor: ui.surface, borderColor: ui.border }]}>
+          <Text style={[styles.title, { color: ui.text, textAlign }]} numberOfLines={2}>{doc.title}</Text>
+          {!!doc.pageNumber && <Text style={[styles.code, { color: ui.blue, textAlign }]}>صفحه {doc.pageNumber}</Text>}
+          {!!doc.snippets?.[0] && (
+            <Text style={[styles.summary, { color: ui.muted, textAlign }]} numberOfLines={3}>{doc.snippets[0]}</Text>
           )}
-          {remote.map(doc => (
-            <Pressable key={doc.id}
-              onPress={() => router.push({ pathname: '/document/[id]', params: { id: doc.id, page: doc.pageNumber ? String(doc.pageNumber) : undefined } })}
-              style={[styles.card, { backgroundColor: ui.surface, borderColor: ui.border }]}>
-              <Text style={[styles.title, { color: ui.text, textAlign }]} numberOfLines={2}>{doc.title}</Text>
-              {!!doc.pageNumber && <Text style={[styles.code, { color: ui.blue, textAlign }]}>صفحه {doc.pageNumber}</Text>}
-              {!!doc.snippets?.[0] && (
-                <Text style={[styles.summary, { color: ui.muted, textAlign }]} numberOfLines={3}>{doc.snippets[0]}</Text>
-              )}
-            </Pressable>
-          ))}
-          {hasMore && (
-            <Pressable onPress={loadMore} style={styles.more} disabled={loadingMore}>
-              {loadingMore ? <ActivityIndicator color={ui.accent} /> : <Text style={{ color: ui.blue, fontWeight: '700' }}>نمایش بیشتر</Text>}
-            </Pressable>
+        </Pressable>
+      ))}
+      {hasMore && (
+        <Pressable onPress={loadMore} style={styles.more} disabled={loadingMore}>
+          {loadingMore ? <ActivityIndicator color={ui.accent} /> : <Text style={{ color: ui.blue, fontWeight: '700' }}>نمایش بیشتر</Text>}
+        </Pressable>
+      )}
+    </View>
+  ) : null;
+
+  const renderItem = ({ item }: { item: StandardFile }) => {
+    const busy = busyId === item.id;
+    const disabled = busy || !item.available;
+    return (
+      <Pressable
+        onPress={() => void handleOpen(item)}
+        disabled={disabled}
+        accessibilityRole="button"
+        accessibilityLabel={`دانلود ${item.fileName}`}
+        accessibilityState={{ disabled, busy }}
+        style={[styles.card, {
+          backgroundColor: ui.surface,
+          borderColor: ui.border,
+          opacity: !item.available ? 0.65 : 1,
+        }]}
+      >
+        <View style={[styles.cardHead, { flexDirection: rowDirection }]}>
+          <View style={[styles.icon, { backgroundColor: ui.surfaceAlt }]}>
+            <FileText size={17} color={ui.blue} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.title, { color: ui.text, textAlign }]} numberOfLines={2}>{item.fileName}</Text>
+            <View style={[styles.metaRow, { flexDirection: rowDirection }]}>
+              <Text style={[styles.code, { color: ui.muted }]}>{formatSize(item.size)}</Text>
+              <Text style={styles.pdfBadge}>PDF</Text>
+            </View>
+          </View>
+          {busy ? (
+            <ActivityIndicator size="small" color={ui.accent} />
+          ) : (
+            <Download size={17} color={item.available ? ui.blue : ui.muted} />
           )}
         </View>
-      )}
+        {busy && (
+          <Text style={[styles.downloading, { textAlign }]}>در حال دانلود...</Text>
+        )}
+        {!item.available && (
+          <Text style={[styles.downloading, { color: ui.muted, textAlign }]}>لینک دانلود تنظیم نشده</Text>
+        )}
+      </Pressable>
+    );
+  };
+
+  return (
+    <AppScreen title="استانداردها و دستورالعمل‌ها" subtitle="دانلود فایل‌های PDF و جستجو در دیتاسنتر" scroll={false}>
+      <FlatList
+        data={visibleItems}
+        keyExtractor={item => item.id}
+        renderItem={renderItem}
+        ListHeaderComponent={header}
+        ListEmptyComponent={empty}
+        ListFooterComponent={footer}
+        contentContainerStyle={styles.listContent}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        refreshing={refreshing}
+        onRefresh={() => void loadFiles('refresh')}
+        initialNumToRender={10}
+        windowSize={9}
+      />
     </AppScreen>
   );
 }
 
 const styles = StyleSheet.create({
+  listContent: { padding: 16, paddingBottom: 40 },
   search: { alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8 },
   searchInput: { flex: 1, fontSize: 13, paddingVertical: 4 },
-  chips: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 7, marginVertical: 12 },
-  chip: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 6 },
   sectionRow: { alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
   section: { fontSize: 13, fontWeight: '800' },
   refresh: { alignItems: 'center', gap: 5 },
@@ -285,11 +312,12 @@ const styles = StyleSheet.create({
   more: { alignItems: 'center', padding: 12 },
   card: { borderWidth: 1, borderRadius: 14, padding: 13, marginBottom: 9 },
   cardHead: { alignItems: 'center', gap: 10 },
-  icon: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  code: { fontSize: 10, fontWeight: '800' },
-  title: { fontSize: 13, fontWeight: '800', marginTop: 3, lineHeight: 20 },
-  body: { borderTopWidth: StyleSheet.hairlineWidth, marginTop: 10, paddingTop: 10, gap: 6 },
-  summary: { fontSize: 12, lineHeight: 21 },
-  category: { fontSize: 10, fontWeight: '700' },
-  download: { alignItems: 'center', justifyContent: 'center', gap: 7, borderWidth: 1, borderRadius: 11, paddingVertical: 10, marginTop: 11 },
+  icon: { width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  title: { fontSize: 13, fontWeight: '800', lineHeight: 20 },
+  metaRow: { alignItems: 'center', flexWrap: 'wrap', gap: 7, marginTop: 7 },
+  code: { fontSize: 10, fontWeight: '700' },
+  pdfBadge: { fontSize: 9, fontWeight: '800', color: '#FFFFFF', backgroundColor: '#D92D20', borderRadius: 5, overflow: 'hidden', paddingHorizontal: 5, paddingVertical: 1 },
+  summary: { fontSize: 12, lineHeight: 21, marginTop: 9 },
+  downloading: { fontSize: 11, fontWeight: '700', color: '#0B5C4A', marginTop: 8 },
+  emptyBox: { alignItems: 'center', paddingVertical: 28 },
 });

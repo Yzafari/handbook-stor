@@ -19,7 +19,8 @@ export async function downloadStandardPdf(item: StandardFile): Promise<string> {
   const directory = cacheDirectory();
   await FileSystem.makeDirectoryAsync(directory, { intermediates: true }).catch(() => {});
 
-  const target = `${directory}${item.id}.pdf`;
+  const safeName = item.key.replace(/[^A-Za-z0-9._-]/g, '_');
+  const target = `${directory}${safeName}`;
   const info = await FileSystem.getInfoAsync(target).catch(() => ({ exists: false } as any));
   if (info.exists) return target;
 

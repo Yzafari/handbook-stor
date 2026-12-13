@@ -1,43 +1,37 @@
 import { api } from './api';
 
-export type StandardCategory = 'توانیر' | 'ایمنی' | 'تجهیزات' | 'طراحی';
-
 export type StandardFile = {
   id: string;
-  category: StandardCategory | string;
-  code: string;
-  title: string;
-  summary: string;
+  key: string;
   fileName: string;
-  mimeType: string;
-  /** آدرس کامل فایل روی سکوکلاود؛ تا وقتی سرور تنظیم نشده باشد null است. */
-  downloadUrl: string | null;
+  size: number;
+  lastModified: string | null;
+  downloadUrl: string;
   available: boolean;
 };
 
 export type StandardsList = {
   items: StandardFile[];
   storageConfigured: boolean;
+  expiresIn: number;
 };
 
 function readStandard(data: any): StandardFile {
-  if (!data || typeof data.id !== 'string' || typeof data.title !== 'string') {
+  if (!data || typeof data.key !== 'string' || typeof data.downloadUrl !== 'string') {
     throw new Error('ساختار استاندارد دریافتی از سرور معتبر نیست');
   }
   return {
-    id: data.id,
-    category: typeof data.category === 'string' ? data.category : 'طراحی',
-    code: typeof data.code === 'string' ? data.code : '',
-    title: data.title,
-    summary: typeof data.summary === 'string' ? data.summary : '',
-    fileName: typeof data.fileName === 'string' ? data.fileName : '',
-    mimeType: typeof data.mimeType === 'string' ? data.mimeType : 'application/pdf',
-    downloadUrl: typeof data.downloadUrl === 'string' ? data.downloadUrl : null,
-    available: data.available === true,
+    id: data.key,
+    key: data.key,
+    fileName: typeof data.fileName === 'string' ? data.fileName : data.key.split('/').pop() || data.key,
+    size: Number.isFinite(Number(data.size)) ? Number(data.size) : 0,
+    lastModified: typeof data.lastModified === 'string' ? data.lastModified : null,
+    downloadUrl: data.downloadUrl,
+    available: true,
   };
 }
 
-/** فهرست استانداردها و لینک دانلود هر فایل را از سرور می‌گیرد. */
+/** فهرست PDF های باکت را با لینک امضاشده از سرور می‌گیرد. */
 export async function getStandards(): Promise<StandardsList> {
   const response = await api.get('/standards');
   const data = response.data?.data;
@@ -49,5 +43,6 @@ export async function getStandards(): Promise<StandardsList> {
   return {
     items: data.items.map(readStandard),
     storageConfigured: data.storageConfigured === true,
+    expiresIn: Number(data.expiresIn) || 3600,
   };
 }

@@ -1,51 +1,62 @@
+import { AppError } from '../utils/response.util.js';
 import { env } from '../config/env.js';
-import { STANDARDS_CATALOG } from '../data/standards.catalog.js';
+import { createDownloadUrl, isS3Configured, listStandardObjects } from './s3.service.js';
 
-/**
- * پایهٔ عمومی فضای ذخیره‌سازی سکوکلاود. تا وقتی فایل‌ها آپلود نشده‌اند خالی
- * است و پاسخ `downloadUrl: null` می‌گیرد؛ کلاینت همان فهرست را نشان می‌دهد.
- */
-function storageBaseUrl() {
-  const value = (env.SAKOOCLOUD_STORAGE_BASE_URL || '').trim();
-  return value ? value.replace(/\/+$/, '') : '';
+const PREFIX = 'standards/';
+
+function baseName(key) {
+  return key.split('/').pop() || key;
 }
 
-/** آدرس دانلود یک فایل از مسیر نسبی‌اش در سکوکلاود. */
-export function buildStorageUrl(fileName) {
-  const base = storageBaseUrl();
-  if (!base) return null;
-  const path = String(fileName || '')
-    .split('/')
-    .filter(Boolean)
-    .map((segment) => encodeURIComponent(segment))
-    .join('/');
-  if (!path) return null;
-  return `${base}/${path}`;
-}
-
-function toPublicStandard(entry) {
-  const downloadUrl = buildStorageUrl(entry.fileName);
+async function toPublicStandard(object) {
+  const key = object.Key;
   return {
-    id: entry.id,
-    category: entry.category,
-    code: entry.code,
-    title: entry.title,
-    summary: entry.summary,
-    fileName: entry.fileName,
-    mimeType: 'application/pdf',
-    downloadUrl,
-    available: Boolean(downloadUrl),
+    id: key,
+    key,
+    fileName: baseName(key),
+    size: Number(object.Size ?? 0),
+    lastModified: object.LastModified ? object.LastModified.toISOString() : null,
+    downloadUrl: await createDownloadUrl(key),
+    available: true,
   };
 }
 
-export function listStandards() {
+/** فهرست فایل‌های باکت به همراه لینک امضاشدهٔ یک‌ساعته. */
+export async function listStandards() {
+  if (!isS3Configured()) {
+    throw new AppError(500, 'S3_NOT_CONFIGURED', 'اتصال به فضای ذخیره‌سازی روی سرور تنظیم نشده است');
+  }
+
+  let objects;
+  try {
+    objects = await listStandardObjects(PREFIX);
+  } catch (error) {
+    console.error('[standards] S3 list failed:', error?.name, error?.message);
+    throw new AppError(500, 'S3_LIST_FAILED', 'دریافت فهرست فایل‌ها از فضای ذخیره‌سازی ناموفق بود');
+  }
+
+  const items = await Promise.all(objects.map(toPublicStandard));
+  items.sort((a, b) => a.fileName.localeCompare(b.fileName));
+
   return {
-    items: STANDARDS_CATALOG.map(toPublicStandard),
-    storageConfigured: Boolean(storageBaseUrl()),
+    items,
+    storageConfigured: true,
+    expiresIn: env.S3_PRESIGN_EXPIRES_SECONDS,
   };
 }
 
-export function findStandardById(id) {
-  const entry = STANDARDS_CATALOG.find((item) => item.id === id);
-  return entry ? toPublicStandard(entry) : null;
+/** یک فایل با کلید مشخص. کلید مسیر کامل داخل باکت است. */
+export async function findStandardByKey(key) {
+  const decoded = decodeURIComponent(String(key || '')).replace(/^\/+/, '');
+  if (!decoded.startsWith(PREFIX) || !decoded.toLowerCase().endsWith('.pdf')) return null;
+  if (!isS3Configured()) {
+    throw new AppError(500, 'S3_NOT_CONFIGURED', 'اتصال به فضای ذخیره‌سازی روی سرور تنظیم نشده است');
+  }
+  return {
+    id: decoded,
+    key: decoded,
+    fileName: baseName(decoded),
+    downloadUrl: await createDownloadUrl(decoded),
+    available: true,
+  };
 }

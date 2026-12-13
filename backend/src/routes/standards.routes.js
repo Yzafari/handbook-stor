@@ -5,6 +5,7 @@ const router = Router();
 
 // فهرست استانداردها عمومی است تا مهمان هم بتواند فایل‌ها را ببیند و دانلود کند.
 router.get('/', listStandardsHandler);
-router.get('/:id', getStandardHandler);
+// کلید فایل شامل «/» است، پس پارامتر باید wildcard باشد.
+router.get('/*key', getStandardHandler);
 
 export default router;
