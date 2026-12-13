@@ -80,6 +80,22 @@ const schema = z
     AUTH_MAX_FAILED: z.coerce.number().int().min(3).max(20).default(5),
     AUTH_LOCK_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
     SMTP_SECURE: bool('false'),
+    // Bale bot settings. The token stays on the server and is never sent to clients.
+    BALE_BOT_TOKEN: z.string().default(''),
+    // Username or numeric chat id of the account that receives the safety messages.
+    BALE_TARGET_CHAT_ID: z.string().min(1).default('@handbook_tozi'),
+    BALE_API_BASE_URL: z.string().url().default('https://tapi.bale.ai'),
+    // Public base URL of the Sakoocloud bucket, e.g.
+    // https://files.example.com/standards. Empty until the PDFs are uploaded.
+    SAKOOCLOUD_STORAGE_BASE_URL: z.preprocess(
+      (value) => (value === '' || value == null ? undefined : value),
+      z.string().url().optional(),
+    ),
+    // Public origin of this API, used to build links to uploaded safety videos.
+    PUBLIC_API_URL: z.preprocess(
+      (value) => (value === '' || value == null ? undefined : value),
+      z.string().url().optional(),
+    ),
   })
   .superRefine((v, ctx) => {
     const bad = (path, message) => ctx.addIssue({ code: 'custom', path: [path], message });

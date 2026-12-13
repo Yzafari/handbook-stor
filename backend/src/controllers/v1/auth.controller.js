@@ -1,6 +1,7 @@
 import asyncHandler from '../../utils/asyncHandler.util.js';
 import { ok, created } from '../../utils/response.util.js';
-import { register, login, refresh, logout, changePassword } from '../../services/auth.service.js';
+import { register, login, refresh, logout, changePassword, phoneLoginOrRegister } from '../../services/auth.service.js';
+import { getActiveSubscriptionByPhoneNumber, toPublicSubscription } from '../../services/subscription.service.js';
 
 function readRefreshToken(req) { return req.body?.refreshToken ?? null; }
 
@@ -16,6 +17,29 @@ export const registerMobile = asyncHandler(async (req, res) => {
     tokenType: 'Bearer',
     user: result.user,
   }, 'ثبت‌نام با موفقیت انجام شد');
+});
+
+/**
+ * Phone-number sign-in. If the number has no account, one is created and the
+ * user is signed in at once (mode 'register' forces a new account, 'login'
+ * refuses an unknown number). The response also carries the subscription that
+ * belongs to this phone number, so the app can show access state right away.
+ */
+export const phoneAuthMobile = asyncHandler(async (req, res) => {
+  const { isNewUser, ...session } = await phoneLoginOrRegister(req.body, req);
+  const subscription = toPublicSubscription(
+    await getActiveSubscriptionByPhoneNumber(session.user.phoneNumber),
+  );
+  const payload = {
+    accessToken: session.accessToken,
+    refreshToken: session.refreshToken,
+    tokenType: 'Bearer',
+    user: session.user,
+    subscription,
+    isNewUser,
+  };
+  if (isNewUser) return created(res, payload, 'ثبت‌نام با موفقیت انجام شد');
+  return ok(res, payload, 'ورود موفق بود');
 });
 
 export const loginMobile = asyncHandler(async (req, res) => {

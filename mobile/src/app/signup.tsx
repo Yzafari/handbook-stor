@@ -15,7 +15,6 @@ export default function SignupScreen() {
   const { register } = useAuth();
   const { t, direction } = useAppSettings();
   const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -25,21 +24,18 @@ export default function SignupScreen() {
 
   const submit = async () => {
     setError('');
-    if (!fullName.trim() || !email.trim() || !password) { setError('نام، ایمیل و رمز عبور را کامل کنید.'); return; }
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) { setError('فرمت ایمیل معتبر نیست.'); return; }
-    if (password.length < 8 || !/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/\d/.test(password)) {
-      setError('رمز عبور باید حداقل ۸ کاراکتر و شامل حرف کوچک، حرف بزرگ و عدد باشد.');
-      return;
-    }
+    const normalizedPhone = phone.replace(/[\s-]/g, '');
+    if (!fullName.trim() || !normalizedPhone || !password) { setError('نام، شماره موبایل و رمز عبور را کامل کنید.'); return; }
+    if (!/^(?:\+98|0098|0)?9\d{9}$/.test(normalizedPhone)) { setError('شماره موبایل معتبر نیست.'); return; }
+    if (password.length < 4) { setError('رمز عبور باید حداقل ۴ کاراکتر باشد.'); return; }
     if (password !== confirm) { setError('تکرار رمز عبور مطابقت ندارد.'); return; }
 
     setLoading(true);
     try {
       await register({
         fullName: fullName.trim(),
-        email: email.trim(),
+        phoneNumber: normalizedPhone,
         password,
-        ...(phone.trim() ? { phone: phone.trim() } : {}),
       });
       router.replace('/');
     } catch (e: any) {
@@ -64,8 +60,7 @@ export default function SignupScreen() {
             <Text style={styles.title}>ساخت حساب کاربری</Text>
             <Text style={styles.subtitle}>برای همگام‌سازی اطلاعات، دفترچه فنی و امکانات همکاران ثبت‌نام کنید.</Text>
             <TextInput style={styles.input} value={fullName} onChangeText={setFullName} placeholder="نام و نام خانوادگی" placeholderTextColor="rgba(255,255,255,0.55)" textAlign={align} />
-            <TextInput style={styles.input} value={email} onChangeText={setEmail} placeholder={t('email')} placeholderTextColor="rgba(255,255,255,0.55)" autoCapitalize="none" keyboardType="email-address" textAlign={align} />
-            <TextInput style={styles.input} value={phone} onChangeText={setPhone} placeholder="شماره موبایل (اختیاری)" placeholderTextColor="rgba(255,255,255,0.55)" keyboardType="phone-pad" textAlign={align} />
+            <TextInput style={styles.input} value={phone} onChangeText={setPhone} placeholder={t('phoneNumber')} placeholderTextColor="rgba(255,255,255,0.55)" keyboardType="phone-pad" textAlign={align} />
             <TextInput style={styles.input} value={password} onChangeText={setPassword} placeholder={t('password')} placeholderTextColor="rgba(255,255,255,0.55)" secureTextEntry textAlign={align} />
             <TextInput style={styles.input} value={confirm} onChangeText={setConfirm} placeholder="تکرار رمز عبور" placeholderTextColor="rgba(255,255,255,0.55)" secureTextEntry textAlign={align} />
             {!!error && <Text style={[styles.error, { textAlign: align }]}>{error}</Text>}

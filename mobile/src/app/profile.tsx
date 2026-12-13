@@ -44,7 +44,7 @@ export default function ProfileScreen() {
       <View style={[styles.card, isDark && styles.cardDark]}>
         <View style={[styles.avatar, isDark && styles.avatarDark]}><Text style={styles.avatarText}>{getJobRoleAvatar(user?.jobRole)}</Text></View>
         <Text style={[styles.name, isDark && styles.textDark]}>{user?.name || t('guestUser')}</Text>
-        <Text style={[styles.meta, isDark && styles.mutedDark]}>{user?.email || t('noAccount')}</Text>
+        <Text style={[styles.meta, isDark && styles.mutedDark]}>{user?.phoneNumber || user?.email || t('noAccount')}</Text>
         {!!user && <Text style={[styles.meta, isDark && styles.mutedDark]}>{t('systemRole')}: {user.role}</Text>}
       </View>
       <Pressable style={[styles.settingsButton, direction === 'ltr' && styles.rowLtr, isDark && styles.cardDark]} onPress={() => router.push('/settings')}><Text style={[styles.settingsButtonText, isDark && styles.textDark]}>{t('settings')}</Text><Text style={styles.chevron}>‹</Text></Pressable>

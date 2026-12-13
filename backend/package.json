@@ -16,7 +16,8 @@
     "prisma:validate": "prisma validate",
     "prisma:generate": "prisma generate",
     "market:backfill-commission": "node scripts/backfill-commission.js",
-    "documents:reindex": "node scripts/reindex-documents.js"
+    "documents:reindex": "node scripts/reindex-documents.js",
+    "uploads:cleanup": "node scripts/cleanup-safety-uploads.js"
   },
   "prisma": {
     "seed": "node prisma/seed.js"

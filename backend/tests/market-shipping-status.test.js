@@ -20,9 +20,12 @@ test('setting shipping on an already payable order keeps it payable', () => {
   assert.equal(nextStatusAfterShipping('AWAITING_PAYMENT'), 'AWAITING_PAYMENT');
 });
 
-test('setting shipping never resurrects a settled order', () => {
-  for (const status of ['PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'COMPLETED', 'CANCELLED', 'REFUNDED']) {
-    assert.equal(nextStatusAfterShipping(status), status);
+test('the status after shipping is always payable', () => {
+  // Settled orders never reach this helper: setOrderShipping rejects them with
+  // isShippingEditable (next test) and the write is a compare-and-set on the
+  // editable statuses, so the helper has no previous status to preserve.
+  for (const status of ['AWAITING_SUPPORT', 'AWAITING_PAYMENT', 'PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'COMPLETED', 'CANCELLED', 'REFUNDED']) {
+    assert.equal(nextStatusAfterShipping(status), 'AWAITING_PAYMENT');
   }
 });
 

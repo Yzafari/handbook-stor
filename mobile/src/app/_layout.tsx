@@ -10,6 +10,8 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ErrorBoundary } from '../core/components/ErrorBoundary';
 import { AuthProvider } from '../core/auth/AuthContext';
+import { GuestAccessProvider } from '../core/guest/GuestAccessContext';
+import { GuestGuard } from '../core/guest/GuestGuard';
 import { AppSettingsProvider, useAppSettings } from '../core/settings/AppSettingsContext';
 import { ThemeProvider } from '../core/theme/ThemeContext';
 import '../../global.css';
@@ -61,9 +63,13 @@ export default function RootLayout() {
     <AppSettingsProvider>
       <ThemeProvider>
         <AuthProvider>
-          <ErrorBoundary>
-            <AppNavigator />
-          </ErrorBoundary>
+          <GuestAccessProvider>
+            <ErrorBoundary>
+              <GuestGuard>
+                <AppNavigator />
+              </GuestGuard>
+            </ErrorBoundary>
+          </GuestAccessProvider>
         </AuthProvider>
       </ThemeProvider>
     </AppSettingsProvider>

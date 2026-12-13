@@ -1,6 +1,6 @@
 import prisma from '../config/database.js';
 import { randomUUID } from 'node:crypto';
-import { hashPassword, comparePassword, encrypt } from '../utils/hash.util.js';
+import { hashPassword, comparePassword, encrypt, hashPhone } from '../utils/hash.util.js';
 
 import {
   signAccessToken,
@@ -40,7 +40,8 @@ export function toPublicUser(dbUser) {
 
   return {
     id: dbUser.id,
-    email: dbUser.email,
+    email: dbUser.email ?? null,
+    phoneNumber: dbUser.phoneNumber ?? null,
     name: dbUser.name,
     fullName: dbUser.name,
     role: dbUser.role,
@@ -409,6 +410,7 @@ export async function deleteAccount(userId) {
       where: { id: userId },
       data: {
         email: `deleted+${userId}@deleted.local`,
+        phoneNumber: null,
         name: null,
         jobRole: null,
         province: null,
@@ -429,6 +431,192 @@ export async function deleteAccount(userId) {
   } catch (err) {
     console.error(`Failed to invalidate auth cache for user ${userId}:`, err);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Phone-number accounts (mobile app)
+// ---------------------------------------------------------------------------
+// The phone number is the login identifier: one phone number owns exactly one
+// account. Accounts created here get a cuid() id, which is the UUID that the
+// JWT carries and that subscriptions and the panel use.
+
+const PHONE_PATTERN = /^(?:\+98|0098|0)?9\d{9}$/;
+
+/** Normalise a phone number to the canonical 09XXXXXXXXX form. */
+export function normalizePhoneNumber(value) {
+  const raw = String(value ?? '').replace(/[\s\-()]/g, '');
+  if (!PHONE_PATTERN.test(raw)) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'شماره موبایل معتبر نیست');
+  }
+  const national = raw.replace(/^(?:\+98|0098)/, '').replace(/^0/, '');
+  return `0${national}`;
+}
+
+export async function findUserByPhoneNumber(phoneNumber) {
+  const normalized = normalizePhoneNumber(phoneNumber);
+  return prisma.user.findUnique({ where: { phoneNumber: normalized } });
+}
+
+/** Create the refresh token record and access token for a phone account. */
+async function startPhoneSession(user, req) {
+  const { token: refreshToken, tokenHash, expiresAt } = generateRefreshToken();
+
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: user.id },
+      data: { failedLoginCount: 0, lockedUntil: null, lastLoginAt: new Date() },
+    }),
+    prisma.refreshToken.create({
+      data: {
+        userId: user.id,
+        tokenHash,
+        expiresAt,
+        ip: req?.ip ?? null,
+        userAgent: req?.headers?.['user-agent'] ?? null,
+      },
+    }),
+  ]);
+
+  const accessToken = signAccessToken({
+    sub: user.id,
+    role: user.role,
+    jobRole: user.jobRole ?? null,
+    tokenVersion: user.tokenVersion ?? 0,
+  });
+
+  await logEvent({ userId: user.id, action: AUDIT_ACTIONS.LOGIN_SUCCESS });
+
+  return { accessToken, refreshToken, user: toPublicUser(user) };
+}
+
+/** Create a phone account. The caller must handle the conflict case. */
+async function createPhoneAccount({ phoneNumber, password, fullName, name, province, jobRole }) {
+  const normalized = normalizePhoneNumber(phoneNumber);
+  const passwordHash = await hashPassword(password);
+
+  let user;
+  try {
+    user = await prisma.user.create({
+      data: {
+        phoneNumber: normalized,
+        password: passwordHash,
+        name: fullName || name || 'کاربر جدید',
+        jobRole: jobRole ?? null,
+        province: province ?? null,
+        phoneEncrypted: encrypt(normalized),
+        phoneHash: hashPhone(normalized),
+        role: 'USER',
+      },
+    });
+  } catch (error) {
+    if (error?.code === 'P2002') {
+      throw new AppError(409, 'CONFLICT', 'این شماره موبایل قبلا ثبت شده است');
+    }
+    throw error;
+  }
+
+  await logEvent({
+    action: AUDIT_ACTIONS.REGISTER,
+    entity: 'User',
+    entityId: user.id,
+  });
+
+  return user;
+}
+
+/** Register an account with a phone number and a freely chosen password. */
+export async function registerWithPhone(data) {
+  const normalized = normalizePhoneNumber(data.phoneNumber);
+  const existing = await prisma.user.findUnique({ where: { phoneNumber: normalized } });
+  if (existing) {
+    throw new AppError(409, 'CONFLICT', 'این شماره موبایل قبلا ثبت شده است');
+  }
+  const user = await createPhoneAccount(data);
+  return toPublicUser(user);
+}
+
+/** Sign in with an existing phone number. */
+export async function loginWithPhone({ phoneNumber, password }, req = null) {
+  const normalized = normalizePhoneNumber(phoneNumber);
+  const user = await prisma.user.findUnique({ where: { phoneNumber: normalized } });
+
+  const errorMessage = 'شماره موبایل یا رمز عبور اشتباه است';
+  const now = new Date();
+
+  if (user?.lockedUntil && user.lockedUntil > now) {
+    throw new AppError(401, 'UNAUTHORIZED', errorMessage);
+  }
+
+  if (user?.lockedUntil && user.lockedUntil <= now) {
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { failedLoginCount: 0, lockedUntil: null },
+    });
+    user.failedLoginCount = 0;
+    user.lockedUntil = null;
+  }
+
+  const isValid = user
+    ? await comparePassword(password, user.password)
+    : await comparePassword(password, await getDummyHash());
+
+  if (!user || !isValid || user.isActive === false) {
+    if (user && user.isActive !== false) {
+      const updated = await prisma.user.update({
+        where: { id: user.id },
+        data: { failedLoginCount: { increment: 1 } },
+        select: { failedLoginCount: true },
+      });
+      if (updated.failedLoginCount >= AUTH.MAX_FAILED) {
+        await prisma.user.update({
+          where: { id: user.id },
+          data: { lockedUntil: new Date(Date.now() + AUTH.LOCK_MINUTES * 60000) },
+        });
+      }
+      await logEvent({ userId: user.id, action: AUDIT_ACTIONS.LOGIN_FAILED });
+    }
+    throw new AppError(401, 'UNAUTHORIZED', errorMessage);
+  }
+
+  return startPhoneSession(user, req);
+}
+
+/**
+ * Find-or-create sign-in used by the mobile app.
+ * mode 'auto' signs in or creates the account; 'login' and 'register' restrict it.
+ */
+export async function phoneLoginOrRegister(
+  { phoneNumber, password, fullName, name, province, jobRole, mode = 'auto' },
+  req = null,
+) {
+  const normalized = normalizePhoneNumber(phoneNumber);
+  const existing = await prisma.user.findUnique({ where: { phoneNumber: normalized } });
+
+  if (existing) {
+    if (mode === 'register') {
+      throw new AppError(409, 'CONFLICT', 'این شماره موبایل قبلا ثبت شده است');
+    }
+    const session = await loginWithPhone({ phoneNumber: normalized, password }, req);
+    return { ...session, isNewUser: false };
+  }
+
+  if (mode === 'login') {
+    // Same cost as a wrong password, so the response does not reveal whether
+    // an account exists for this number.
+    await comparePassword(password, await getDummyHash());
+    throw new AppError(401, 'UNAUTHORIZED', 'شماره موبایل یا رمز عبور اشتباه است');
+  }
+
+  const created = await createPhoneAccount({
+    phoneNumber: normalized,
+    password,
+    fullName,
+    name,
+    province,
+    jobRole,
+  });
+  const session = await startPhoneSession(created, req);
+  return { ...session, isNewUser: true };
 }
 
 // Backward compatibility.

@@ -1,0 +1,11 @@
+{
+  "enabled": true,
+  "name": "lineman",
+  "version": "1.0.0",
+  "basePath": "/lineman",
+  "dependencies": [],
+  "requires": [
+    "auth",
+    "postgresql"
+  ]
+}

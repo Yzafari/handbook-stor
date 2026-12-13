@@ -52,7 +52,10 @@ enum DocumentVisibility {
 
 model User {
   id               String    @id @default(cuid())
-  email            String    @unique
+  // Email is kept only for legacy and web-panel accounts. Mobile accounts use
+  // the phone number as their login identifier, so both remain optional.
+  email            String?   @unique
+  phoneNumber      String?   @unique
   password         String
   name             String?
   role             Role      @default(USER)
@@ -82,6 +85,7 @@ model User {
   supportTickets     SupportTicket[]
   activityLogs       ActivityLog[]
   safetyMessages     SafetyMessage[]
+  linemanProfile     LinemanProfile?
 
   createdProjects       Project[] @relation("ProjectCreator")
   managedProjects       Project[] @relation("ProjectManager")
@@ -944,4 +948,22 @@ model SafetyMessage {
 
   @@index([userId, createdAt])
   @@index([status, createdAt])
+}
+
+// Progress of the in-app "Lineman" game, one row per account.
+model LinemanProfile {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  level           Int      @default(1)
+  totalScore      Int      @default(0)
+  coins           Int      @default(0)
+  deathStreak     Int      @default(0)
+  inventory       Json
+  equipped        Json
+  settings        Json
+  clientUpdatedAt Float    @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

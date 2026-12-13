@@ -13,16 +13,18 @@ export default function LoginScreen() {
   const router = useRouter();
   const { login } = useAuth();
   const { t, direction } = useAppSettings();
-  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const align = direction === 'rtl' ? 'right' : 'left';
 
   const submit = async () => {
-    if (!email.trim() || !password) { setError(t('requiredFields')); return; }
+    const normalizedPhone = phone.replace(/[\s-]/g, '');
+    if (!normalizedPhone || !password) { setError(t('requiredFields')); return; }
+    if (!/^(?:\+98|0098|0)?9\d{9}$/.test(normalizedPhone)) { setError(t('invalidPhone')); return; }
     setLoading(true); setError('');
-    try { await login(email.trim(), password); router.replace('/'); }
+    try { await login(normalizedPhone, password); router.replace('/'); }
     catch (e: any) { setError(apiErrorMessage(e, t('loginError'))); }
     finally { setLoading(false); }
   };
@@ -48,7 +50,7 @@ export default function LoginScreen() {
             <View style={styles.logo}><Zap size={34} color="#04121F" fill="#04121F" /></View>
             <Text style={styles.title}>{t('loginTitle')}</Text>
             <Text style={styles.subtitle}>{t('loginSubtitle')}</Text>
-            <TextInput style={styles.input} value={email} onChangeText={setEmail} placeholder={t('email')} placeholderTextColor="rgba(255,255,255,0.55)" autoCapitalize="none" keyboardType="email-address" textAlign={align} />
+            <TextInput style={styles.input} value={phone} onChangeText={setPhone} placeholder={t('phoneNumber')} placeholderTextColor="rgba(255,255,255,0.55)" keyboardType="phone-pad" textAlign={align} />
             <TextInput style={styles.input} value={password} onChangeText={setPassword} placeholder={t('password')} placeholderTextColor="rgba(255,255,255,0.55)" secureTextEntry textAlign={align} />
             {!!error && <Text style={[styles.error, { textAlign: align }]}>{error}</Text>}
             <Pressable style={[styles.primary, loading && styles.disabled]} onPress={submit} disabled={loading}>

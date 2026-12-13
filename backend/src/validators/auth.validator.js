@@ -60,3 +60,30 @@ export const changePasswordSchema = {
   }),
 };
 export const refreshTokenSchema = z.object({ refreshToken: z.string().regex(/^[a-f0-9]{64}$/i) });
+
+// Mobile accounts sign in with a phone number. The password is chosen freely by
+// the user, so only a minimum length is enforced.
+const phoneNumber = z
+  .string({ required_error: 'شماره موبایل الزامی است', invalid_type_error: 'شماره موبایل نامعتبر است' })
+  .trim()
+  .regex(/^(\+98|0098|0)?9\d{9}$/, 'شماره موبایل معتبر نیست');
+
+const phonePassword = z
+  .string({ required_error: 'رمز عبور الزامی است', invalid_type_error: 'رمز عبور نامعتبر است' })
+  .min(4, 'رمز عبور باید حداقل ۴ کاراکتر باشد')
+  .max(72, 'رمز عبور نباید بیشتر از ۷۲ کاراکتر باشد');
+
+export const phoneAuthSchema = {
+  body: z
+    .object({
+      phoneNumber,
+      password: phonePassword,
+      fullName: z.string().trim().min(2, 'نام باید حداقل ۲ کاراکتر باشد').max(100).optional(),
+      province: z.enum(PROVINCE_VALUES).optional(),
+      jobRole: z.string().trim().max(50).optional(),
+      // auto: sign in or create the account; login: only existing accounts;
+      // register: only new accounts.
+      mode: z.enum(['auto', 'login', 'register']).optional(),
+    })
+    .strict(),
+};

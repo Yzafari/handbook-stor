@@ -70,4 +70,12 @@ const paymentLimiter = jsonLimiter({
   message: 'Too many payment requests, please try again later',
 });
 
-export { globalLimiter, authLimiter, sessionLimiter, paymentLimiter, searchLimiter, ocrLimiter };
+// User-submitted safety messages that reach a human on Bale; keep this small.
+const safetyLimiter = jsonLimiter({
+  name: 'safety',
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: 'تعداد پیام‌های ارسالی بیش از حد مجاز است؛ چند دقیقه بعد دوباره تلاش کنید',
+});
+
+export { globalLimiter, authLimiter, sessionLimiter, paymentLimiter, searchLimiter, ocrLimiter, safetyLimiter };

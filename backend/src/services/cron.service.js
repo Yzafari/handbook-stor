@@ -8,12 +8,14 @@ import { env } from '../config/env.js';
 import logger from '../utils/logger.util.js';
 import { ingestStoreFilesDirectory } from '../modules/market/market.excel.ingest.js';
 import { retryPendingPurchaseGifts } from '../modules/market/market.payment.service.js';
+import { cleanupSafetyUploads } from './safetyUploadCleanup.service.js';
 
 let isSubscriptionJobRunning = false;
 let isPaymentJobRunning = false;
 let isReconcileJobRunning = false;
 let isMarketIngestRunning = false;
 let isGiftJobRunning = false;
+let isSafetyCleanupRunning = false;
 
 const RELEASE_LOCK_SCRIPT = `
 if redis.call("get", KEYS[1]) == ARGV[1] then
@@ -154,6 +156,22 @@ export function startCronJobs() {
       logger.error('Market store files ingest failed', { error: error.message });
     } finally {
       isMarketIngestRunning = false;
+    }
+  });
+
+  // Delete safety videos older than 7 days once a day (03:30).
+  cron.schedule('30 3 * * *', async () => {
+    if (isSafetyCleanupRunning) return;
+    isSafetyCleanupRunning = true;
+    try {
+      await runWithCronLock('safety-uploads', 30 * 60 * 1000, async () => {
+        const result = await cleanupSafetyUploads();
+        logger.info(`Safety upload cleanup: deleted ${result.deleted} of ${result.scanned} files`);
+      });
+    } catch (error) {
+      logger.error('Safety upload cleanup failed', { error: error.message });
+    } finally {
+      isSafetyCleanupRunning = false;
     }
   });
 

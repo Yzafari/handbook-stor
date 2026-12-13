@@ -74,17 +74,34 @@ export async function clearRefreshToken(): Promise<void> {
 
 const USER_CACHE_KEY = 'handbook_user_v1';
 
-export async function saveCachedUser(user: { id: string; email: string; name: string; role: string; jobRole: string | null; province: string | null }): Promise<void> {
+export type CachedUser = {
+  id: string;
+  email: string | null;
+  phoneNumber: string | null;
+  name: string;
+  role: 'USER' | 'ADMIN' | 'SUPER_ADMIN';
+  jobRole: string | null;
+  province: string | null;
+};
+
+export async function saveCachedUser(user: CachedUser): Promise<void> {
   await setItem(USER_CACHE_KEY, JSON.stringify(user));
 }
 
-export async function readCachedUser(): Promise<{ id: string; email: string; name: string; role: 'USER' | 'ADMIN' | 'SUPER_ADMIN'; jobRole: string | null; province: string | null } | null> {
+export async function readCachedUser(): Promise<CachedUser | null> {
   const raw = await getItem(USER_CACHE_KEY);
   if (!raw) return null;
   try {
     const user = JSON.parse(raw);
-    if (typeof user.id !== 'string' || typeof user.email !== 'string') return null;
-    return { ...user, jobRole: typeof user.jobRole === 'string' ? user.jobRole : null, province: typeof user.province === 'string' ? user.province : null };
+    // Older builds cached users without a phone number; they still restore.
+    if (typeof user.id !== 'string' || typeof user.name !== 'string') return null;
+    return {
+      ...user,
+      email: typeof user.email === 'string' ? user.email : null,
+      phoneNumber: typeof user.phoneNumber === 'string' ? user.phoneNumber : null,
+      jobRole: typeof user.jobRole === 'string' ? user.jobRole : null,
+      province: typeof user.province === 'string' ? user.province : null,
+    };
   } catch { return null; }
 }
 

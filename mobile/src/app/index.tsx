@@ -13,6 +13,7 @@ import { useAppSettings } from '../core/settings/AppSettingsContext';
 import { useDesignTokens } from '../core/theme/useDesignTokens';
 import { getJobRoleAvatar } from '../core/localization/labels';
 import { useAuth } from '../core/auth/AuthContext';
+import { useGuestAccess } from '../core/guest/GuestAccessContext';
 import { getUi, NAVY, photos, type Ui } from '../core/theme/gridhandUi';
 import { MARKET_TEXTS } from '../features/market/texts';
 import { MarketFeaturedCarousel } from '../features/market/MarketFeaturedCarousel';
@@ -42,6 +43,7 @@ export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
+  const { locked: guestLocked } = useGuestAccess();
   const { t } = useAppSettings();
   const { isDark, isRTL, rowDirection, textAlign } = useDesignTokens();
   const ui = getUi(isDark);
@@ -103,6 +105,19 @@ export default function HomeScreen() {
             <Camera size={18} color={ui.accent} />
           </Pressable>
         </Pressable>
+
+        {guestLocked ? (
+          <Pressable
+            style={{ marginHorizontal: 16, marginTop: 14, padding: 14, borderRadius: 16, backgroundColor: '#FFF4D6', borderWidth: 1, borderColor: '#F0C64A' }}
+            onPress={() => router.push('/guest-locked' as Href)}
+            accessibilityRole="button"
+          >
+            <Text style={{ color: '#6B4E00', fontWeight: '800', textAlign: 'right' }}>دورهٔ مهمان ۷ روزه تمام شد</Text>
+            <Text style={{ color: '#7A5C10', marginTop: 6, textAlign: 'right', fontSize: 12, lineHeight: 19 }}>
+              برای دسترسی کامل، لطفاً اشتراک تهیه کنید یا وارد شوید. بازار نرم‌افزار باز است.
+            </Text>
+          </Pressable>
+        ) : null}
 
         <View style={s.pad}>
           <View style={s.sectionHead}>
@@ -178,7 +193,7 @@ export default function HomeScreen() {
       </Pressable>
       <Pressable
         style={s.gameFab}
-        onPress={() => router.push('/game' as Href)}
+        onPress={() => router.push('/game')}
         accessibilityRole="button"
         accessibilityLabel="Game"
       >
@@ -228,6 +243,6 @@ const createStyles = (ui: Ui, row: 'row' | 'row-reverse', align: 'left' | 'right
   pillText: { color: ui.accent, fontSize: 11, fontWeight: '800' },
   footer: { color: ui.muted, textAlign: 'center', fontSize: 10, marginTop: 22 },
   fab: { position: 'absolute', ...(isRTL ? { left: 18 } : { right: 18 }), bottom: 24, width: 58, height: 58, borderRadius: 20, shadowColor: '#00A36C', shadowOpacity: 0.45, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
-  gameFab: { position: 'absolute', right: 18, bottom: 24, width: 58, height: 58, borderRadius: 20, shadowColor: '#E89B00', shadowOpacity: 0.45, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
+  gameFab: { position: 'absolute', ...(isRTL ? { right: 18 } : { left: 18 }), bottom: 24, width: 58, height: 58, borderRadius: 20, shadowColor: '#E89B00', shadowOpacity: 0.45, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
   fabInner: { flex: 1, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
 });

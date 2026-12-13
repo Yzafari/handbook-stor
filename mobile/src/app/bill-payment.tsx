@@ -47,6 +47,41 @@ export default function BillPaymentScreen() {
 
   return (
     <AppScreen title="محاسبه و پرداخت قبض" subtitle="برآورد پله‌ای هزینهٔ برق و راهنمای پرداخت">
+      <View style={[styles.summary, { backgroundColor: ui.surface, borderColor: ui.border }]}>
+        <View style={[styles.summaryHead, { flexDirection: rowDirection }]}>
+          <CreditCard size={18} color={ui.blue} />
+          <Text style={{ color: ui.text, fontWeight: '800', fontSize: 14 }}>مراحل پرداخت</Text>
+        </View>
+        {PAYMENT_STEPS.map((step, index) => (
+          <Text key={step} style={[styles.step, { color: ui.muted, textAlign }]}>{toFa(index + 1)}. {step}</Text>
+        ))}
+        <Pressable
+          onPress={() => Linking.openURL('https://bargheman.com/bill-inquiry-without-id')}
+          accessibilityRole="link"
+          accessibilityLabel="ورود به سامانه استعلام و پرداخت قبض برق"
+          style={{
+            marginTop: 14,
+            paddingVertical: 14,
+            paddingHorizontal: 16,
+            borderRadius: 12,
+            backgroundColor: ui.blue,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Text
+            style={{
+              color: '#FFFFFF',
+              fontSize: 14,
+              fontWeight: '800',
+              textAlign: 'center',
+            }}
+          >
+            استعلام و پرداخت آنلاین قبض برق
+          </Text>
+        </Pressable>
+      </View>
+
       <View style={[styles.note, { backgroundColor: ui.surfaceAlt, flexDirection: rowDirection }]}>
         <Info size={16} color={ui.blue} />
         <Text style={{ flex: 1, color: ui.muted, fontSize: 10.5, lineHeight: 18, textAlign }}>
@@ -108,42 +143,6 @@ export default function BillPaymentScreen() {
             </View>
           </>
         )}
-      </View>
-
-      <View style={[styles.summary, { backgroundColor: ui.surface, borderColor: ui.border, marginTop: 12 }]}>
-        <View style={[styles.summaryHead, { flexDirection: rowDirection }]}>
-          <CreditCard size={18} color={ui.blue} />
-          <Text style={{ color: ui.text, fontWeight: '800', fontSize: 14 }}>مراحل پرداخت</Text>
-        </View>
-        {PAYMENT_STEPS.map((step, index) => (
-          <Text key={step} style={[styles.step, { color: ui.muted, textAlign }]}>{toFa(index + 1)}. {step}</Text>
-        ))}
-                <Pressable
-          onPress={() =>
- Linking.openURL('https://bargheman.com/bill-inquiry-without-id')}
-          accessibilityRole="link"
-          accessibilityLabel="ورود به سامانه استعلام و پرداخت قبض برق"
-          style={{
-            marginTop: 14,
-            paddingVertical: 14,
-            paddingHorizontal: 16,
-            borderRadius: 12,
-            backgroundColor: ui.blue,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <Text
-            style={{
-              color: '#FFFFFF',
-              fontSize: 14,
-              fontWeight: '800',
-              textAlign: 'center',
-            }}
-          >
-            استعلام و پرداخت آنلاین قبض برق
-          </Text>
-        </Pressable>
       </View>
     </AppScreen>
   );

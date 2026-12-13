@@ -7,6 +7,7 @@ import subscriptionRoutes from '../subscription.routes.js';
 import paymentRoutes from '../payment.routes.js';
 import calculationHistoryRoutes from '../calculationHistory.routes.js';
 import safetyRoutes from '../safety.routes.js';
+import standardsRoutes from '../standards.routes.js';
 import { discoverAndRegisterModules, mountRegisteredModules } from '../../core/module-registry.js';
 
 const router = Router();
@@ -18,6 +19,8 @@ router.use('/subscriptions', subscriptionRoutes);
 router.use('/payment', paymentRoutes);
 router.use('/calculation-history', calculationHistoryRoutes);
 router.use('/safety-messages', safetyRoutes);
+router.use('/safety', safetyRoutes);
+router.use('/standards', standardsRoutes);
 
 // Modules opt in through an enabled manifest and are mounted at their own basePath.
 await discoverAndRegisterModules();

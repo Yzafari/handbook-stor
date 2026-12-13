@@ -16,7 +16,7 @@ type AuthContextValue = {
   user: AuthUser | null;
   loading: boolean;
   status: AuthStatus;
-  login: (email: string, password: string) => Promise<void>;
+  login: (phoneNumber: string, password: string) => Promise<void>;
   register: (input: RegisterInput) => Promise<void>;
   logout: () => Promise<void>;
   updateProfile: (patch: { province?: string; jobRole?: string }) => Promise<void>;
@@ -91,9 +91,9 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
     return () => { active = false; stopInterval(); subscription.remove(); };
   }, [sessionAuthenticated, loading]);
 
-  const login = useCallback(async (email: string, password: string) => {
+  const login = useCallback(async (phoneNumber: string, password: string) => {
     const previousUserId = userRef.current?.id;
-    const authenticated = await performLogin(email, password);
+    const authenticated = await performLogin(phoneNumber, password);
     if (previousUserId && previousUserId !== authenticated.id) {
       await clearLocalArtifacts(previousUserId);
     }

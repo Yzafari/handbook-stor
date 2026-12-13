@@ -26,6 +26,21 @@ export async function getActiveSubscription(userId) {
   });
 }
 
+/**
+ * Active subscription of the account that owns this phone number.
+ * Billing and panel access still key on the user id; the phone number is only
+ * the lookup key used after the mobile sign-in.
+ */
+export async function getActiveSubscriptionByPhoneNumber(phoneNumber) {
+  if (!phoneNumber) return null;
+  const user = await prisma.user.findUnique({
+    where: { phoneNumber },
+    select: { id: true },
+  });
+  if (!user) return null;
+  return getActiveSubscription(user.id);
+}
+
 export function toPublicSubscription(sub) {
   if (!sub) return null;
   const endDate = toDate(sub.endDate);

@@ -1,15 +1,84 @@
 import express from 'express';
+import multer from 'multer';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   listSafetyMessagesHandler,
   approveSafetyMessageHandler,
   rejectSafetyMessageHandler,
+  sendBalePvHandler,
 } from '../controllers/safety.controller.js';
-import { authenticate } from '../middlewares/auth.middleware.js';
+import { authenticate, optionalAuthenticate } from '../middlewares/auth.middleware.js';
 import { authorizeRoles } from '../middlewares/role.middleware.js';
+import { safetyLimiter } from '../middlewares/rateLimit.middleware.js';
+import { validate } from '../middlewares/validation.middleware.js';
+import { baleSafetyMessageSchema } from '../validators/safety.validator.js';
+import { AppError } from '../utils/response.util.js';
+import { UPLOADS_DIR } from '../config/paths.js';
 
 const adminOnly = [authenticate, authorizeRoles('ADMIN', 'SUPER_ADMIN')];
 
 const router = express.Router();
+
+// ---------------------------------------------------------------------------
+// Safety message -> Bale private message
+// ---------------------------------------------------------------------------
+
+const VIDEO_DIR = path.join(UPLOADS_DIR, 'safety');
+fs.mkdirSync(VIDEO_DIR, { recursive: true });
+
+const ALLOWED_VIDEO_MIME = new Map([
+  ['video/mp4', '.mp4'],
+  ['video/quicktime', '.mov'],
+  ['video/webm', '.webm'],
+  ['video/3gpp', '.3gp'],
+  ['video/x-matroska', '.mkv'],
+]);
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => cb(null, VIDEO_DIR),
+    filename: (req, file, cb) => {
+      const ext = ALLOWED_VIDEO_MIME.get(file.mimetype) || '.bin';
+      const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      cb(null, `safety-${suffix}${ext}`);
+    },
+  }),
+  limits: { fileSize: 25 * 1024 * 1024, files: 1 },
+  fileFilter: (req, file, cb) => {
+    if (!ALLOWED_VIDEO_MIME.has(file.mimetype)) {
+      return cb(new AppError(400, 'VALIDATION_ERROR', 'فرمت ویدیو پشتیبانی نمی‌شود'));
+    }
+    cb(null, true);
+  },
+});
+
+function uploadVideo(req, res, next) {
+  upload.single('video')(req, res, (err) => {
+    if (!err) return next();
+    if (err instanceof AppError) return next(err);
+    if (err instanceof multer.MulterError) {
+      const message = err.code === 'LIMIT_FILE_SIZE'
+        ? 'حجم ویدیو بیش از ۲۵ مگابایت است'
+        : 'خطا در آپلود ویدیو';
+      return next(new AppError(400, 'VALIDATION_ERROR', message));
+    }
+    return next(err);
+  });
+}
+
+router.post(
+  '/send-bale-pv',
+  safetyLimiter,
+  optionalAuthenticate,
+  uploadVideo,
+  validate({ body: baleSafetyMessageSchema }),
+  sendBalePvHandler,
+);
+
+// ---------------------------------------------------------------------------
+// Admin review
+// ---------------------------------------------------------------------------
 
 router.get('/', ...adminOnly, listSafetyMessagesHandler);
 router.patch('/:id/approve', ...adminOnly, approveSafetyMessageHandler);

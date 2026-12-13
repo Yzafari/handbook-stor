@@ -2,12 +2,31 @@ import axios from 'axios';
 import { api, getApiBaseUrl, restoreSession, setAccessToken } from './api';
 import { clearRefreshToken, saveRefreshToken, saveCachedUser, clearCachedUser, readRefreshToken } from '../security/secureTokens';
 
-export type AuthUser = { id: string; email: string; name: string; role: 'USER' | 'ADMIN' | 'SUPER_ADMIN'; jobRole: string | null; province: string | null };
+export type AuthUser = {
+  id: string;
+  email: string | null;
+  phoneNumber: string | null;
+  name: string;
+  role: 'USER' | 'ADMIN' | 'SUPER_ADMIN';
+  jobRole: string | null;
+  province: string | null;
+};
 export type AuthResponse = { accessToken: string; refreshToken: string; user: AuthUser };
 
-export async function login(email: string, password: string): Promise<AuthUser> {
-  const response = await api.post('/auth/login', { email, password });
-  const data = response.data?.data as AuthResponse;
+type PhoneAuthInput = {
+  phoneNumber: string;
+  password: string;
+  fullName?: string;
+  mode?: 'auto' | 'login' | 'register';
+};
+
+/**
+ * Phone number is the account identifier. The API finds the account or creates
+ * it, then returns the session for that account.
+ */
+async function phoneAuth(input: PhoneAuthInput): Promise<AuthUser> {
+  const response = await api.post('/auth/phone', input);
+  const data = response.data?.data as AuthResponse | undefined;
   if (!data?.accessToken || !data?.refreshToken || !data?.user) throw new Error('پاسخ ورود از سرور معتبر نیست');
   setAccessToken(data.accessToken);
   await saveRefreshToken(data.refreshToken);
@@ -15,28 +34,19 @@ export async function login(email: string, password: string): Promise<AuthUser> 
   return data.user;
 }
 
+export async function login(phoneNumber: string, password: string): Promise<AuthUser> {
+  return phoneAuth({ phoneNumber, password, mode: 'auto' });
+}
+
 export type RegisterInput = {
   fullName: string;
-  email: string;
+  phoneNumber: string;
   password: string;
-  phone?: string;
 };
 
-/**
- * Creates the account and signs it in with the tokens the API returns for the
- * new session, so a successful sign-up lands the user straight in the app.
- */
+/** Creates the account for this phone number and signs it in. */
 export async function register(input: RegisterInput): Promise<AuthUser> {
-  const response = await api.post('/auth/register', input);
-  const data = response.data?.data as AuthResponse | { user?: AuthUser };
-  const session = data as AuthResponse;
-  if (!session?.accessToken || !session?.refreshToken || !session?.user) {
-    throw new Error('پاسخ ثبت‌نام از سرور معتبر نیست');
-  }
-  setAccessToken(session.accessToken);
-  await saveRefreshToken(session.refreshToken);
-  await saveCachedUser(session.user);
-  return session.user;
+  return phoneAuth({ ...input, mode: 'register' });
 }
 
 export async function restoreAuthenticatedUser(): Promise<AuthUser | null> {
