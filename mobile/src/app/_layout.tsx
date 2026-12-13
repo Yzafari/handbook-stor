@@ -4,6 +4,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   StyleSheet,
+  Text,
   View,
 } from 'react-native';
 import { Stack } from 'expo-router';
@@ -14,6 +15,7 @@ import { GuestAccessProvider } from '../core/guest/GuestAccessContext';
 import { GuestGuard } from '../core/guest/GuestGuard';
 import { AppSettingsProvider, useAppSettings } from '../core/settings/AppSettingsContext';
 import { ThemeProvider } from '../core/theme/ThemeContext';
+import { getApiBaseUrl } from '../core/network/api';
 import '../../global.css';
 
 /**
@@ -32,6 +34,33 @@ import '../../global.css';
  */
 I18nManager.allowRTL(false);
 I18nManager.forceRTL(false);
+
+/**
+ * A build without `EXPO_PUBLIC_API_URL` can reach no server. Check it once at
+ * startup and show a readable Persian message, so the user never sees a blank
+ * screen or an "undefined is not an object" crash.
+ */
+const configError: string | null = (() => {
+  try {
+    getApiBaseUrl();
+    return null;
+  } catch (error: any) {
+    return error?.message ?? 'خطا: آدرس سرور در تنظیمات محیطی یافت نشد.';
+  }
+})();
+
+function ConfigErrorScreen({ message }: { message: string }) {
+  return (
+    <View style={styles.configError}>
+      <Text style={styles.configErrorTitle}>تنظیمات سرور ناقص است</Text>
+      <Text style={styles.configErrorBody}>{message}</Text>
+      <Text style={styles.configErrorHint}>
+        فایل mobile/.env را از mobile/.env.example بسازید و مقدار
+        {'\n'}EXPO_PUBLIC_API_URL را روی آدرس عمومی سرور بگذارید. سپس برنامه را دوباره بسازید.
+      </Text>
+    </View>
+  );
+}
 
 function AppNavigator() {
   const { isDark } = useAppSettings();
@@ -59,6 +88,8 @@ function AppNavigator() {
 }
 
 export default function RootLayout() {
+  if (configError) return <ConfigErrorScreen message={configError} />;
+
   return (
     <AppSettingsProvider>
       <ThemeProvider>
@@ -76,4 +107,17 @@ export default function RootLayout() {
   );
 }
 
-const styles = StyleSheet.create({ root: { flex: 1, direction: 'ltr' } });
+const styles = StyleSheet.create({
+  root: { flex: 1, direction: 'ltr' },
+  configError: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    backgroundColor: '#F5F7F8',
+    gap: 12,
+  },
+  configErrorTitle: { fontSize: 18, fontWeight: '700', color: '#1F2A44', textAlign: 'center' },
+  configErrorBody: { fontSize: 14, lineHeight: 22, color: '#444', textAlign: 'center' },
+  configErrorHint: { fontSize: 13, lineHeight: 21, color: '#666', textAlign: 'center' },
+});

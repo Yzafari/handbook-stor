@@ -13,7 +13,10 @@ FROM nginx:1.27-alpine AS runner
 # over /etc/nginx/templates/*.template at container start. This default keeps the
 # compose topology; the guard script repairs an empty or trailing-slash value
 # before nginx reads the config, so the container always starts.
-ENV BACKEND_ORIGIN=http://backend:3000
+# Default for a host that does not set the variable (the current deployment).
+# Compose sets BACKEND_ORIGIN=http://backend:3000; a PaaS host sets its public
+# API origin. nginx.conf never contains a domain of its own.
+ENV BACKEND_ORIGIN=https://handbook-stor.sakooapps.ir
 COPY --from=build /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/templates/default.conf.template
 COPY docker-entrypoint.d/ /docker-entrypoint.d/

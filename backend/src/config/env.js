@@ -152,8 +152,40 @@ const schema = z
 const parsed = schema.safeParse(process.env);
 
 if (!parsed.success) {
-  const msg = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
-  throw new Error(`Invalid environment configuration -> ${msg}`);
+  const details = parsed.error.issues
+    .map((issue) => `  - ${issue.path.join('.')}: ${issue.message}`)
+    .join('\n');
+  const message = [
+    'Environment configuration is invalid:',
+    details,
+    '',
+    'Fix it in the server .env file. Copy backend/.env.example to backend/.env,',
+    'then fill in every required value. See docs/SERVER.md.',
+  ].join('\n');
+
+  // Tests import this module with a complete environment; if one is ever
+  // missing there, a thrown error points at the failing test instead of
+  // killing the whole runner with exit(1).
+  if (process.env.NODE_ENV === 'test') throw new Error(message);
+
+  console.error(`\n[config] ${message}\n`);
+  process.exit(1);
 }
 
 export const env = parsed.data;
+
+// Non-critical settings: the server still starts, but the feature that needs
+// them answers with a clear error instead of failing later at request time.
+if (process.env.NODE_ENV !== 'test') {
+  const warn = (text) => console.warn(`[config] ${text}`);
+
+  if (!env.BALE_BOT_TOKEN) {
+    warn('BALE_BOT_TOKEN is empty: sending safety messages to Bale is disabled (POST answers 503).');
+  }
+  if (!env.SAKOOCLOUD_STORAGE_BASE_URL) {
+    warn('SAKOOCLOUD_STORAGE_BASE_URL is empty: standards files have no download link yet.');
+  }
+  if (!env.PUBLIC_API_URL) {
+    warn('PUBLIC_API_URL is empty: upload links fall back to APP_BASE_URL.');
+  }
+}

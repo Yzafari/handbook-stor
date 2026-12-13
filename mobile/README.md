@@ -8,10 +8,9 @@
 
 ## Configuration
 1. Copy `.env.example` to `.env`.
-2. Set `EXPO_PUBLIC_API_URL` to the full API base URL, including `/api/v1`.
-   - Android emulator: `http://10.0.2.2:3000/api/v1`
-   - iOS simulator: `http://localhost:3000/api/v1`
-   - Physical phone: use the development computer's LAN IP; both devices must be on the same network.
+2. Set `EXPO_PUBLIC_API_URL` to the public HTTPS origin of the backend. The app adds `/api/v1` when the value has no path, so both `https://host` and `https://host/api/v1` work.
+   - This project's server: `https://handbook-admin.sakooapps.ir`
+   - Local development only: the development computer's LAN IP, because a phone cannot reach `localhost`. Both devices must be on the same network.
    - Release builds: a public HTTPS URL. The value is inlined at build time and a release build without it fails with a clear error instead of calling a LAN address.
 3. Install dependencies with `npm ci`.
 

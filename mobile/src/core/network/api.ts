@@ -1,17 +1,14 @@
 import axios from 'axios';
 import type { AxiosError, InternalAxiosRequestConfig } from 'axios';
-import Constants from 'expo-constants';
 import { readRefreshToken, saveRefreshToken, clearRefreshToken, clearCachedUser } from '../security/secureTokens';
-
-const API_PORT = 3000;
 
 const trimTrailingSlash = (value: string) => value.replace(/\/+$/, '');
 
 /**
  * Accepts both `https://host/api/v1` and a bare origin such as
- * `http://1.2.3.4:3000`. The API lives under `/api/v1`, and forgetting the
- * prefix is the most common misconfiguration, so add it only when the value
- * has no path of its own.
+ * `https://host`. The API lives under `/api/v1`, and forgetting the prefix is
+ * the most common misconfiguration, so add it only when the value has no path
+ * of its own.
  */
 function normalizeBaseUrl(value: string): string {
   const trimmed = trimTrailingSlash(value.trim());
@@ -20,30 +17,21 @@ function normalizeBaseUrl(value: string): string {
 }
 
 /**
- * Resolves the API base URL.
+ * Resolves the API base URL from `EXPO_PUBLIC_API_URL` only.
  *
- * - `EXPO_PUBLIC_API_URL` is the single source of truth; Expo inlines it at
- *   build time, so release builds never ship a developer's LAN address.
- * - In development the Expo dev-server host is used as a fallback so a
- *   physical device on the same Wi-Fi can reach the local backend.
- * - In a release build without the variable we fail loudly instead of
- *   silently calling an unreachable IP.
+ * Expo inlines `EXPO_PUBLIC_*` values at build time, so one value works for
+ * development and release builds. There is no local fallback: a missing value
+ * fails loudly instead of silently calling a development machine that a phone
+ * can never reach.
  */
 export function getApiBaseUrl(): string {
   const configured = process.env.EXPO_PUBLIC_API_URL?.trim();
-  if (configured) {
-    return normalizeBaseUrl(configured);
+  if (!configured) {
+    throw new Error(
+      'خطا: آدرس سرور در تنظیمات محیطی یافت نشد (EXPO_PUBLIC_API_URL). فایل mobile/.env را از mobile/.env.example بسازید و آدرس عمومی سرور را در آن بگذارید.'
+    );
   }
-
-  if (__DEV__) {
-    const hostUri = Constants.expoConfig?.hostUri;
-    const host = hostUri?.split(':')[0];
-    return `http://${host ?? 'localhost'}:${API_PORT}/api/v1`;
-  }
-
-  throw new Error(
-    'EXPO_PUBLIC_API_URL is not set. Configure it before building a release (see mobile/.env.example).'
-  );
+  return normalizeBaseUrl(configured);
 }
 
 // Resolved lazily so a missing EXPO_PUBLIC_API_URL surfaces as a single clear
