@@ -41,6 +41,11 @@ export default function SearchScreen() {
     try {
       const page = await searchDocuments(userId, q, null, filters, controller.signal);
       if (current !== sequence.current) return;
+      if (page.searchEnabled === false) {
+        if (!cached) { setItems([]); setCursor(null); setHasMore(false); setError(t('searchUnavailable')); }
+        else setOffline(true);
+        return;
+      }
       setItems(page.items); setCursor(page.nextCursor); setHasMore(page.hasMore); setOffline(false);
     } catch (e: any) {
       if (e?.code !== 'ERR_CANCELED' && current === sequence.current) {
@@ -63,6 +68,7 @@ export default function SearchScreen() {
     const cached = await getCachedSearchPage(userId, query, cursor, filters).catch(() => null);
     try {
       const page = await searchDocuments(userId, query, cursor, filters);
+      if (page.searchEnabled === false) { setHasMore(false); return; }
       setItems((previous: SearchDocument[]) => [...previous, ...page.items.filter((item: SearchDocument) => !previous.some((old: SearchDocument) => old.id === item.id))]);
       setCursor(page.nextCursor); setHasMore(page.hasMore); setOffline(false);
     } catch {

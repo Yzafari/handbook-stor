@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   FlatList,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -19,6 +20,13 @@ import { getCachedSearchPage, searchDocuments } from '../core/search/search';
 import type { SearchDocument } from '../core/search/search';
 import { getStandards, type StandardFile } from '../core/network/standards';
 import { openStandardPdf } from '../features/knowledge/services/standardsPdf.service';
+
+const ONLINE_SEARCH_OFF = 'جستجوی آنلاین در حال حاضر فعال نیست';
+
+const isSearchUnavailable = (e: any) => {
+  const status = e?.response?.status ?? e?.status;
+  return status === 503 || e?.code === 'SEARCH_UNAVAILABLE';
+};
 
 const norm = (value: string) =>
   String(value || '')
@@ -65,6 +73,8 @@ export default function StandardsScreen() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState('');
+  const [searchDisabled, setSearchDisabled] = useState(false);
+  const searchDisabledRef = useRef(false);
   const sequence = useRef(0);
   const requestRef = useRef<AbortController | null>(null);
   const searching = query.trim().length >= 2;
@@ -93,13 +103,23 @@ export default function StandardsScreen() {
     if (busyId) return;
     setBusyId(item.id);
     setDownloadError('');
+    const started = Date.now();
     try {
       await openStandardPdf(item);
+      if (Platform.OS === 'web') {
+        const remaining = 250 - (Date.now() - started);
+        if (remaining > 0) await new Promise(resolve => setTimeout(resolve, remaining));
+      }
     } catch (e: any) {
       setDownloadError(e?.message || 'دانلود فایل ناموفق بود.');
     } finally {
       setBusyId(null);
     }
+  };
+
+  const disableOnlineSearch = () => {
+    searchDisabledRef.current = true;
+    setSearchDisabled(true);
   };
 
   const runSearch = useCallback(async (value: string) => {
@@ -120,15 +140,32 @@ export default function StandardsScreen() {
       setRemote(cached.page.items); setCursor(cached.page.nextCursor);
       setHasMore(cached.page.hasMore); setOffline(cached.stale);
     }
+    if (searchDisabledRef.current) {
+      if (!cached) { setRemote([]); setCursor(null); setHasMore(false); }
+      setError('');
+      if (current === sequence.current) setLoading(false);
+      return;
+    }
     try {
       const page = await searchDocuments(userId, q, null, {}, controller.signal);
       if (current !== sequence.current) return;
+      if (page.searchEnabled === false) {
+        disableOnlineSearch();
+        if (!cached) { setRemote([]); setCursor(null); setHasMore(false); }
+        else setOffline(true);
+        setError('');
+        return;
+      }
       setRemote(page.items); setCursor(page.nextCursor); setHasMore(page.hasMore); setOffline(false);
     } catch (e: any) {
-      if (e?.code !== 'ERR_CANCELED' && current === sequence.current) {
+      if (e?.code === 'ERR_CANCELED' || current !== sequence.current) return;
+      if (isSearchUnavailable(e)) {
+        disableOnlineSearch();
+        setError('');
         if (cached) setOffline(true);
-        else { setRemote([]); setError(t('searchUnavailable')); }
-      }
+        else { setRemote([]); setCursor(null); setHasMore(false); }
+      } else if (cached) setOffline(true);
+      else { setRemote([]); setError(t('searchUnavailable')); }
     } finally {
       if (current === sequence.current) setLoading(false);
     }
@@ -142,13 +179,17 @@ export default function StandardsScreen() {
   useEffect(() => () => requestRef.current?.abort(), []);
 
   const loadMore = async () => {
-    if (!hasMore || !cursor || loadingMore || !searching) return;
+    if (!hasMore || !cursor || loadingMore || !searching || searchDisabledRef.current) return;
     setLoadingMore(true);
     try {
       const page = await searchDocuments(userId, query.trim(), cursor, {});
+      if (page.searchEnabled === false) { disableOnlineSearch(); setHasMore(false); return; }
       setRemote(prev => [...prev, ...page.items.filter(item => !prev.some(old => old.id === item.id))]);
       setCursor(page.nextCursor); setHasMore(page.hasMore); setOffline(false);
-    } catch { setOffline(true); }
+    } catch (e: any) {
+      if (isSearchUnavailable(e)) { disableOnlineSearch(); setHasMore(false); }
+      else setOffline(true);
+    }
     finally { setLoadingMore(false); }
   };
 
@@ -207,9 +248,10 @@ export default function StandardsScreen() {
     <View style={{ marginTop: 18 }}>
       <Text style={[styles.section, { color: ui.text, textAlign }]}>فایل‌های دیتاسنتر</Text>
       {offline && <Text style={[styles.note, { textAlign }]}>{t('searchOffline')}</Text>}
-      {!!error && <Text style={[styles.error, { textAlign }]}>{error}</Text>}
+      {searchDisabled && <Text style={[styles.note, { textAlign }]}>{ONLINE_SEARCH_OFF}</Text>}
+      {!!error && !searchDisabled && <Text style={[styles.error, { textAlign }]}>{error}</Text>}
       {loading && !remote.length && <ActivityIndicator style={{ marginVertical: 16 }} color={ui.accent} />}
-      {!loading && !error && remote.length === 0 && (
+      {!loading && !error && !searchDisabled && remote.length === 0 && (
         <Text style={{ color: ui.muted, textAlign, marginVertical: 8 }}>{t('noResults')}</Text>
       )}
       {remote.map(doc => (

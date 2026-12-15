@@ -17,7 +17,7 @@ export type SearchDocument = {
   updatedAt?: string;
 };
 
-export type SearchPage = { items: SearchDocument[]; nextCursor: string | null; hasMore: boolean };
+export type SearchPage = { items: SearchDocument[]; nextCursor: string | null; hasMore: boolean; searchEnabled?: boolean };
 export type SearchFilters = { type?: 'pdf' | 'image' | 'text'; language?: 'fa' | 'en' | 'ku' };
 
 function normalizeQuery(value: string): string {
@@ -61,13 +61,16 @@ export async function cacheSearchPage(userId: string, query: string, cursor: str
 
 export async function searchDocuments(userId: string, query: string, cursor: string | null = null, filters: SearchFilters = {}, signal?: AbortSignal): Promise<SearchPage> {
   const normalized = normalizeQuery(query);
-  if (normalized.length < 2) return { items: [], nextCursor: null, hasMore: false };
+  if (normalized.length < 2) return { items: [], nextCursor: null, hasMore: false, searchEnabled: true };
   const response = await api.get('/search', { params: { q: normalized, cursor: cursor ?? undefined, limit: 20, ...filters }, signal });
+  const searchEnabled = response.data?.meta?.searchEnabled !== false;
   const page: SearchPage = {
     items: response.data?.data ?? [],
     nextCursor: response.data?.meta?.nextCursor ?? null,
     hasMore: Boolean(response.data?.meta?.hasMore),
+    searchEnabled,
   };
+  if (!searchEnabled) return page;
   await cacheSearchPage(userId, normalized, cursor, page, filters).catch(() => {});
   await Promise.all(page.items.map(item => cacheDocument({ userId, documentId: item.id, metadata: item, version: item.updatedAt }).catch(() => {})));
   return page;
