@@ -49,6 +49,6 @@ export async function openStandardPdf(item: StandardFile): Promise<void> {
   await Sharing.shareAsync(uri, {
     mimeType: 'application/pdf',
     UTI: 'com.adobe.pdf',
-    dialogTitle: item.title,
+    dialogTitle: item.fileName,
   });
 }

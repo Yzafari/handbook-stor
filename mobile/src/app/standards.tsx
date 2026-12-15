@@ -20,7 +20,6 @@ import type { SearchDocument } from '../core/search/search';
 import { getStandards, type StandardFile } from '../core/network/standards';
 import { openStandardPdf } from '../features/knowledge/services/standardsPdf.service';
 
-// Same normalization the server applies when indexing and searching.
 const norm = (value: string) =>
   String(value || '')
     .normalize('NFKC')
@@ -35,7 +34,6 @@ const norm = (value: string) =>
     .trim()
     .toLowerCase();
 
-// تابع جدید برای نمایش حجم فایل
 function formatSize(bytes: number): string {
   if (!bytes) return '—';
   if (bytes < 1024) return `${bytes} B`;
@@ -52,7 +50,6 @@ export default function StandardsScreen() {
   const userId = user?.id ?? 'guest';
 
   const [query, setQuery] = useState('');
-
   const [items, setItems] = useState<StandardFile[]>([]);
   const [storageConfigured, setStorageConfigured] = useState(true);
   const [loadingFiles, setLoadingFiles] = useState(true);
@@ -156,8 +153,6 @@ export default function StandardsScreen() {
   };
 
   const nq = norm(query);
-  
-  // فیلتر جستجو اصلاح شد تا فقط روی fileName اعمال شود
   const visibleItems = useMemo(
     () => items.filter(item => !nq || norm(item.fileName).includes(nq)),
     [items, nq]
@@ -190,7 +185,7 @@ export default function StandardsScreen() {
       {!!filesError && <Text style={[styles.error, { textAlign }]}>{filesError}</Text>}
       {!loadingFiles && !filesError && !storageConfigured && (
         <Text style={[styles.note, { textAlign }]}>
-          لینک فضای ذخیره‌سازی هنوز روی سرور تنظیم نشده است. فهرست نمایش داده می‌شود ولی دانلود پس از تنظیم لینک فعال می‌شود.
+          لینک فضای ذخیره‌سازی هنوز روی سرور تنظیم نشده است.
         </Text>
       )}
       {!!downloadError && <Text style={[styles.error, { textAlign }]}>{downloadError}</Text>}
