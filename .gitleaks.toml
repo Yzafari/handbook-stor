@@ -1,0 +1,19 @@
+# Gitleaks configuration.
+#
+# Starts from the built-in rules and then allows the files that are meant to
+# hold placeholder values: env templates and documentation. Real values live
+# only in env files on the server and are git-ignored.
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Env templates and docs contain placeholders, not real secrets."
+paths = [
+  '''(^|/)\.env\.example$''',
+  '''(^|/)\.env\.sample$''',
+  '''(^|/)\.env\.template$''',
+  '''^docs/''',
+  '''^README\.md$''',
+  '''^mobile/README\.md$''',
+]
