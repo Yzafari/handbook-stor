@@ -128,7 +128,7 @@ jobs:
         run: find android/app/build/outputs -name '*.apk' -type f
 
       - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: handbook-distribution-apk-${{ github.run_number }}
           path: mobile/android/app/build/outputs/apk/release/*.apk
