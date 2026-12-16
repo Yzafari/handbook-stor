@@ -36,14 +36,14 @@ describe('LoginForm', () => {
     renderForm();
     fireEvent.click(screen.getByRole('button', { name: 'ورود' }));
 
-    expect(await screen.findByText('ایمیل الزامی است')).toBeInTheDocument();
+    expect(await screen.findByText('ایمیل یا شماره موبایل الزامی است')).toBeInTheDocument();
     expect(await screen.findByText('رمز عبور الزامی است')).toBeInTheDocument();
     expect(loginMock).not.toHaveBeenCalled();
   });
 
-  it('shows validation message for invalid email', async () => {
+  it('shows validation message for an invalid identifier', async () => {
     renderForm();
-    fireEvent.change(screen.getByLabelText('ایمیل'), {
+    fireEvent.change(screen.getByLabelText('ایمیل یا شماره موبایل'), {
       target: { value: 'not-an-email' },
     });
     fireEvent.change(screen.getByLabelText('رمز عبور'), {
@@ -51,15 +51,15 @@ describe('LoginForm', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'ورود' }));
 
-    expect(await screen.findByText('ایمیل معتبر نیست')).toBeInTheDocument();
+    expect(await screen.findByText('ایمیل یا شماره موبایل معتبر نیست')).toBeInTheDocument();
     expect(loginMock).not.toHaveBeenCalled();
   });
 
-  it('calls login with entered credentials on valid submit', async () => {
+  it('calls login with entered email on valid submit', async () => {
     loginMock.mockResolvedValue({ id: 'u1', role: 'USER' });
     renderForm();
 
-    fireEvent.change(screen.getByLabelText('ایمیل'), {
+    fireEvent.change(screen.getByLabelText('ایمیل یا شماره موبایل'), {
       target: { value: 'user@example.com' },
     });
     fireEvent.change(screen.getByLabelText('رمز عبور'), {
@@ -76,11 +76,28 @@ describe('LoginForm', () => {
     });
   });
 
+  it('calls login with a phone number on valid submit', async () => {
+    loginMock.mockResolvedValue({ id: 'u2', role: 'USER' });
+    renderForm();
+
+    fireEvent.change(screen.getByLabelText('ایمیل یا شماره موبایل'), {
+      target: { value: '09121234567' },
+    });
+    fireEvent.change(screen.getByLabelText('رمز عبور'), {
+      target: { value: 'Pass1234' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'ورود' }));
+
+    await waitFor(() => {
+      expect(loginMock).toHaveBeenCalledWith('09121234567', 'Pass1234');
+    });
+  });
+
   it('navigates admins to /admin after successful login', async () => {
     loginMock.mockResolvedValue({ id: 'a1', role: 'ADMIN' });
     renderForm();
 
-    fireEvent.change(screen.getByLabelText('ایمیل'), {
+    fireEvent.change(screen.getByLabelText('ایمیل یا شماره موبایل'), {
       target: { value: 'admin@example.com' },
     });
     fireEvent.change(screen.getByLabelText('رمز عبور'), {
@@ -104,7 +121,7 @@ describe('LoginForm', () => {
     });
     renderForm();
 
-    fireEvent.change(screen.getByLabelText('ایمیل'), {
+    fireEvent.change(screen.getByLabelText('ایمیل یا شماره موبایل'), {
       target: { value: 'user@example.com' },
     });
     fireEvent.change(screen.getByLabelText('رمز عبور'), {
@@ -128,7 +145,7 @@ describe('LoginForm', () => {
     });
     renderForm();
 
-    fireEvent.change(screen.getByLabelText('ایمیل'), {
+    fireEvent.change(screen.getByLabelText('ایمیل یا شماره موبایل'), {
       target: { value: 'user@example.com' },
     });
     fireEvent.change(screen.getByLabelText('رمز عبور'), {

@@ -276,7 +276,7 @@ export default function MarketStores() {
     setUploadLoading(true);
     try {
       const result = await uploadAdminStoreFile(selectedStore.id, uploadFile);
-      const totals = result?.summary?.totals;
+      const totals = result?.summary?.totals ?? result?.summary;
       const statusLabel = IMPORT_STATUS_LABELS[result?.status] ?? result?.status ?? 'نامشخص';
       showToast(
         `وضعیت: ${statusLabel} | تعداد خطاها: ${toPersianDigits(Number(result?.errorCount) || 0)} | ردیف‌های صحیح: ${toPersianDigits(Number(totals?.rowsOk) || 0)} | ردیف‌های دارای خطا: ${toPersianDigits(Number(totals?.rowsError) || 0)}`,

@@ -190,7 +190,7 @@ export default function StoreFiles() {
               >
                 <dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt>
                 <dd className="mt-1 text-lg font-black text-slate-800 dark:text-slate-100">
-                  {toPersianDigits(toCount(result?.summary?.totals?.[key]))}
+                  {toPersianDigits(toCount((result?.summary?.totals ?? result?.summary)?.[key]))}
                 </dd>
               </div>
             ))}

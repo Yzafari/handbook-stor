@@ -31,7 +31,7 @@ export default function LoginForm() {
   const onSubmit = async (values) => {
     setServerError('');
     try {
-      const user = await login(values.email, values.password);
+      const user = await login(values.identifier, values.password);
       setToast({ type: 'success', message: 'خوش آمدید! ورود با موفقیت انجام شد.' });
       const role = user?.role;
       if (role === 'ADMIN' || role === 'SUPER_ADMIN') {
@@ -69,13 +69,13 @@ export default function LoginForm() {
       )}
 
       <Input
-        id="email"
-        type="email"
-        label="ایمیل"
-        placeholder="you@example.com"
-        autoComplete="email"
-        error={errors.email?.message}
-        {...register('email')}
+        id="identifier"
+        type="text"
+        label="ایمیل یا شماره موبایل"
+        placeholder="you@example.com یا 09xxxxxxxxx"
+        autoComplete="username"
+        error={errors.identifier?.message}
+        {...register('identifier')}
       />
 
       <div className="relative">

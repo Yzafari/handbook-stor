@@ -27,8 +27,27 @@ const phoneSchema = z
   .optional()
   .or(z.literal(''));
 
+const phoneNumberRegex = /^(\+98|0098|0)?9\d{9}$/;
+
+function normalizeIdentifier(value) {
+  return String(value ?? '')
+    .trim()
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\s-]+/g, '');
+}
+
 export const loginSchema = z.object({
-  email: emailSchema,
+  identifier: z
+    .string({ error: 'ایمیل یا شماره موبایل الزامی است' })
+    .trim()
+    .min(1, 'ایمیل یا شماره موبایل الزامی است')
+    .max(254, 'ایمیل یا شماره موبایل بیش از حد طولانی است.')
+    .refine((value) => {
+      const normalized = normalizeIdentifier(value);
+      if (phoneNumberRegex.test(normalized)) return true;
+      return z.string().email().safeParse(value).success;
+    }, 'ایمیل یا شماره موبایل معتبر نیست'),
   password: z
     .string({ error: 'رمز عبور الزامی است' })
     .min(1, 'رمز عبور الزامی است')

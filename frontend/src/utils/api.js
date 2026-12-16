@@ -11,7 +11,7 @@ const BASE_URL = (import.meta.env?.VITE_API_BASE_URL || '/api').replace(/\/+$/, 
 const CSRF_COOKIE = 'gh_csrf';
 const CSRF_HEADER = 'X-CSRF-Token';
 const SAFE_METHODS = new Set(['get', 'head', 'options']);
-const AUTH_ENDPOINTS = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/csrf-token'];
+const AUTH_ENDPOINTS = ['/auth/login', '/auth/phone', '/auth/register', '/auth/refresh', '/auth/csrf-token'];
 
 let accessToken = null;
 let refreshPromise = null;

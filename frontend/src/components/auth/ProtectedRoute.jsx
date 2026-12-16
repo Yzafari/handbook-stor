@@ -50,13 +50,7 @@ export default function ProtectedRoute({ allowedRoles }) {
 
   // مسیرهای مدیریتی فقط برای ادمینها قابل دسترسی است
   if (location.pathname.startsWith('/admin') && !isAdmin) {
-    return (
-      <Navigate
-        to="/login"
-        replace
-        state={{ from: `${location.pathname}${location.search}` }}
-      />
-    );
+    return <Navigate to="/unauthorized" replace />;
   }
 
   // بررسی دسترسی بر اساس نقش کاربر (در صورت نیاز)

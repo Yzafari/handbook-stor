@@ -12,11 +12,33 @@ import Dashboard from '../pages/Dashboard.jsx';
 import Profile from '../pages/Profile.jsx';
 import StoreFiles from '../pages/StoreFiles.jsx';
 import SellerOrders from '../pages/SellerOrders.jsx';
+import SellerProducts from '../pages/SellerProducts.jsx';
+import Opportunities from '../pages/Opportunities.jsx';
+import Departments from '../pages/Departments.jsx';
+import SellerApply from '../pages/SellerApply.jsx';
 import Pricing from '../pages/Pricing.jsx';
 import Checkout from '../pages/Checkout.jsx';
 import PaymentResult from '../pages/PaymentResult.jsx';
 import Unauthorized from '../pages/Unauthorized.jsx';
 import NotFound from '../pages/NotFound.jsx';
+import Search from '../pages/Search.jsx';
+import Standards from '../pages/Standards.jsx';
+import TechnicalTools from '../pages/TechnicalTools.jsx';
+import ToolDetail from '../pages/ToolDetail.jsx';
+import ToolHistory from '../pages/ToolHistory.jsx';
+import Projects from '../pages/Projects.jsx';
+import ProjectDetail from '../pages/ProjectDetail.jsx';
+import Notebook from '../pages/Notebook.jsx';
+import Safety from '../pages/Safety.jsx';
+import BillPayment from '../pages/BillPayment.jsx';
+import Market from '../pages/Market.jsx';
+import MarketProduct from '../pages/MarketProduct.jsx';
+import MarketCart from '../pages/MarketCart.jsx';
+import BuyerMarketOrders from '../pages/MarketOrders.jsx';
+import MarketPaymentResult from '../pages/MarketPaymentResult.jsx';
+import Notifications from '../pages/Notifications.jsx';
+import Subscription from '../pages/Subscription.jsx';
+import Settings from '../pages/Settings.jsx';
 
 import AdminDashboard from '../pages/admin/AdminDashboard.jsx';
 import Users from '../pages/admin/Users.jsx';
@@ -30,6 +52,7 @@ import MarketStores from '../pages/admin/MarketStores.jsx';
 import MarketOrders from '../pages/admin/MarketOrders.jsx';
 import MarketSettings from '../pages/admin/MarketSettings.jsx';
 import SafetyMessages from '../pages/admin/SafetyMessages.jsx';
+import Tickets from '../pages/admin/Tickets.jsx';
 
 const ADMIN_ROLES = ['ADMIN', 'SUPER_ADMIN'];
 
@@ -42,6 +65,7 @@ export function AppRoutes() {
         <Route path="/register" element={<Register />} />
         <Route path="/pricing" element={<Pricing />} />
         <Route path="/payment/result" element={<PaymentResult />} />
+        <Route path="/market/payment-result" element={<MarketPaymentResult />} />
         <Route path="/unauthorized" element={<Unauthorized />} />
       </Route>
 
@@ -50,9 +74,33 @@ export function AppRoutes() {
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/store" element={<StoreFiles />} />
+          <Route path="/seller/products" element={<SellerProducts />} />
           <Route path="/seller/orders" element={<SellerOrders />} />
+          <Route path="/seller/apply" element={<SellerApply />} />
           <Route path="/checkout" element={<Navigate to="/pricing" replace />} />
           <Route path="/checkout/:planId" element={<Checkout />} />
+
+          <Route path="/search" element={<Search />} />
+          <Route path="/standards" element={<Standards />} />
+          <Route path="/tools" element={<TechnicalTools />} />
+          <Route path="/tools/history" element={<ToolHistory />} />
+          <Route path="/tools/:id" element={<ToolDetail />} />
+          <Route path="/projects" element={<Projects />} />
+          <Route path="/projects/:id" element={<ProjectDetail />} />
+          <Route path="/notebook" element={<Notebook />} />
+          <Route path="/opportunities" element={<Opportunities />} />
+          <Route path="/departments" element={<Departments />} />
+          <Route path="/safety" element={<Safety />} />
+          <Route path="/bill-payment" element={<BillPayment />} />
+
+          <Route path="/market" element={<Market />} />
+          <Route path="/market/cart" element={<MarketCart />} />
+          <Route path="/market/orders" element={<BuyerMarketOrders />} />
+          <Route path="/market/products/:id" element={<MarketProduct />} />
+
+          <Route path="/notifications" element={<Notifications />} />
+          <Route path="/subscription" element={<Subscription />} />
+          <Route path="/settings" element={<Settings />} />
         </Route>
       </Route>
 
@@ -70,6 +118,7 @@ export function AppRoutes() {
           <Route path="/admin/categories" element={<MarketCategories />} />
           <Route path="/admin/settings" element={<MarketSettings />} />
           <Route path="/admin/safety-messages" element={<SafetyMessages />} />
+          <Route path="/admin/tickets" element={<Tickets />} />
         </Route>
       </Route>
 

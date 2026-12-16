@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import RegisterForm from '../components/auth/RegisterForm';
+import { PRODUCT_NAME } from '../constants/product.js';
 
 export default function Register() {
   const { isAuthenticated, isLoading, user } = useAuth();
@@ -23,7 +24,7 @@ export default function Register() {
         <div className="absolute inset-0 opacity-20 [background-image:radial-gradient(circle_at_80%_20%,white,transparent_35%),radial-gradient(circle_at_20%_70%,white,transparent_35%)]" />
         <div className="relative">
           <Link to="/" className="text-2xl font-bold tracking-tight">
-            GetHub
+            {PRODUCT_NAME}
           </Link>
           <p className="mt-3 max-w-sm text-brand-100">
             چند ثانیه تا دسترسی به همه امکانات فاصله دارید.
@@ -40,7 +41,7 @@ export default function Register() {
           </ul>
         </div>
         <p className="relative text-xs text-brand-200">
-          © {new Date().getFullYear()} GetHub — تمامی حقوق محفوظ است.
+          © {new Date().getFullYear()} {PRODUCT_NAME} — تمامی حقوق محفوظ است.
         </p>
       </div>
 
@@ -48,7 +49,7 @@ export default function Register() {
         <div className="w-full max-w-md rounded-2xl bg-white p-8 shadow-xl ring-1 ring-gray-100">
           <div className="mb-6 text-center lg:text-right">
             <Link to="/" className="text-xl font-bold text-brand-600 lg:hidden">
-              GetHub
+              {PRODUCT_NAME}
             </Link>
             <h2 className="mt-2 text-2xl font-bold text-gray-900">ثبت‌نام</h2>
             <p className="mt-1 text-sm text-gray-500">

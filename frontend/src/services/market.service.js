@@ -61,9 +61,9 @@ export async function downloadAdminStoreFile(id) {
   return { blob: response.data, fileName };
 }
 
-export async function fetchAdminStoreDocument(storeId, name) {
+export async function fetchAdminStoreDocument(_storeId, name) {
   const response = await api.get(
-    `/v1/market/admin/stores/${encodeURIComponent(storeId)}/documents/${encodeURIComponent(name)}`,
+    `/v1/market/admin/store-docs/${encodeURIComponent(name)}`,
     { responseType: 'blob' }
   );
   return response.data;

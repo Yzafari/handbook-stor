@@ -23,12 +23,14 @@ function rolesOf(user) {
     .map((role) => role.trim().toUpperCase());
 }
 
+// Mobile accounts can be phone-only (email is null), so an identifier is
+// accepted when either email or phone is present.
 const isValidUser = (user) =>
   Boolean(
     user &&
       typeof user === 'object' &&
       user.id &&
-      user.email &&
+      (user.email || user.phone) &&
       user.role,
   );
 
@@ -112,12 +114,25 @@ export const AuthProvider = ({ children }) => {
     };
   }, []);
 
-  const login = useCallback(async (email, password) => {
+  const login = useCallback(async (identifier, password) => {
     try {
-      const response = await api.post('/auth/login', {
-        email,
-        password,
-      });
+      const raw = String(identifier ?? '').trim();
+      const normalized = raw
+        .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+        .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+        .replace(/[\s-]+/g, '');
+      const isPhone = /^(\+98|0098|0)?9\d{9}$/.test(normalized);
+
+      const response = isPhone
+        ? await api.post('/auth/phone', {
+            phoneNumber: normalized,
+            password,
+            mode: 'login',
+          })
+        : await api.post('/auth/login', {
+            email: raw.toLowerCase(),
+            password,
+          });
 
       const currentUser = extractUser(response);
       const token = response?.data?.data?.token || response?.data?.data?.accessToken;

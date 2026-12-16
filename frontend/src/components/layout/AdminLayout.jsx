@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   Activity,
+  ArrowLeft,
   BarChart3,
   CreditCard,
   FileSearch,
@@ -12,9 +13,11 @@ import {
   Menu,
   Percent,
   Settings,
+  ShieldAlert,
   ShieldCheck,
   ShoppingCart,
   Store,
+  Ticket,
   Users,
   X
 } from 'lucide-react';
@@ -79,6 +82,16 @@ const ADMIN_NAVIGATION = [
     to: '/admin/settings',
     label: 'تنظیمات',
     icon: Settings
+  },
+  {
+    to: '/admin/safety-messages',
+    label: 'پیام‌های ایمنی',
+    icon: ShieldAlert
+  },
+  {
+    to: '/admin/tickets',
+    label: 'تیکت‌های پشتیبانی',
+    icon: Ticket
   }
 ];
 
@@ -129,6 +142,13 @@ function SidebarContent({ user, onNavigate, onLogout, logoutLoading }) {
       <NavigationLinks onNavigate={onNavigate} />
 
       <div className="mt-auto border-t border-slate-100 p-4 dark:border-slate-800">
+        <Link
+          to="/dashboard"
+          onClick={onNavigate}
+          className="mb-3 flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+        >
+          <ArrowLeft className="size-4" /> بازگشت به برنامه کاربری
+        </Link>
         <div className="mb-3 min-w-0 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
           <p className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">
             {user?.fullName || 'مدیر سامانه'}
