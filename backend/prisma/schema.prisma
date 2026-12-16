@@ -82,7 +82,8 @@ model User {
   syncOperations     SyncOperation[]
   ocrJobs            OcrJob[]
   calculationHistory CalculationHistory[]
-  supportTickets     SupportTicket[]
+  supportTickets     SupportTicket[] @relation("SupportTicketUser")
+  repliedSupportTickets SupportTicket[] @relation("SupportTicketRepliedBy")
   activityLogs       ActivityLog[]
   safetyMessages     SafetyMessage[]
   linemanProfile     LinemanProfile?
@@ -556,6 +557,8 @@ model MarketProduct {
   viewCount      Int                 @default(0)
   ownerStoreId   String?
   hasAvailable   Boolean             @default(false)
+  // Soft-delete marker added by migration add_market_product_deleted_at.
+  deletedAt      DateTime?
   createdAt      DateTime            @default(now())
   updatedAt      DateTime            @updatedAt
   category       MarketCategory      @relation(fields: [categoryId], references: [id])
@@ -901,17 +904,22 @@ model CronLease {
 }
 
 model SupportTicket {
-  id        String   @id @default(cuid())
-  userId    String
-  subject   String
-  message   String   @db.Text
-  status    String   @default("OPEN")
-  createdAt DateTime @default(now())
+  id          String   @id @default(cuid())
+  userId      String
+  subject     String
+  message     String   @db.Text
+  status      String   @default("OPEN")
+  reply       String?  @db.Text
+  repliedAt   DateTime?
+  repliedById String?
+  createdAt   DateTime @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User  @relation("SupportTicketUser", fields: [userId], references: [id], onDelete: Cascade)
+  repliedBy User? @relation("SupportTicketRepliedBy", fields: [repliedById], references: [id], onDelete: SetNull)
 
   @@index([userId, createdAt])
   @@index([status, createdAt])
+  @@index([repliedById])
 }
 
 model ActivityLog {
@@ -937,6 +945,9 @@ model SafetyMessage {
   userId       String
   text         String              @db.Text
   recordNo     String?
+  // Added by migration add_safety_message_metadata (nullable, additive).
+  location     String?
+  videoUrl     String?
   status       SafetyMessageStatus @default(PENDING)
   reviewNote   String?
   reviewedById String?
