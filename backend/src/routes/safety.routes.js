@@ -12,7 +12,8 @@ import { authenticate, optionalAuthenticate } from '../middlewares/auth.middlewa
 import { authorizeRoles } from '../middlewares/role.middleware.js';
 import { safetyLimiter } from '../middlewares/rateLimit.middleware.js';
 import { validate } from '../middlewares/validation.middleware.js';
-import { baleSafetyMessageSchema } from '../validators/safety.validator.js';
+import { baleSafetyMessageSchema, userSafetyMessageSchema } from '../validators/safety.validator.js';
+import * as userController from '../controllers/user.controller.js';
 import { AppError } from '../utils/response.util.js';
 import { UPLOADS_DIR } from '../config/paths.js';
 
@@ -66,6 +67,14 @@ function uploadVideo(req, res, next) {
     return next(err);
   });
 }
+
+router.post(
+  '/messages',
+  authenticate,
+  safetyLimiter,
+  validate({ body: userSafetyMessageSchema }),
+  userController.createSafetyMessage,
+);
 
 router.post(
   '/send-bale-pv',

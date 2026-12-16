@@ -56,6 +56,25 @@ export async function getStats() {
   };
 }
 
+const DASHBOARD_SALES_STATUSES = ['PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'COMPLETED'];
+
+export async function getDashboardStats() {
+  const now = new Date();
+  const [users, stores, sales, subscriptions] = await Promise.all([
+    prisma.user.count(),
+    prisma.marketStore.count(),
+    prisma.marketOrder.count({ where: { status: { in: DASHBOARD_SALES_STATUSES } } }),
+    prisma.subscription.count({ where: { status: 'ACTIVE', endDate: { gt: now } } }),
+  ]);
+
+  return {
+    users: { total: users },
+    stores: { total: stores },
+    sales: { total: sales },
+    subscriptions: { total: subscriptions },
+  };
+}
+
 export async function getRevenueSeries(filters = {}) {
   const days = Math.min(365, Math.max(1, Number.parseInt(filters.days, 10) || 30));
   const groupBy = ['day', 'week', 'month'].includes(filters.groupBy) ? filters.groupBy : 'day';
@@ -202,12 +221,20 @@ export async function listSupportTickets(filters = {}) {
     { message: { contains: filters.search, mode: 'insensitive' } },
     { user: { email: { contains: filters.search, mode: 'insensitive' } } },
   ];
+  const repliedBySelect = { id: true, email: true, name: true };
   const [items, total] = await Promise.all([
     prisma.supportTicket.findMany({ where, orderBy: { createdAt: filters.sortOrder === 'asc' ? 'asc' : 'desc' }, skip: (page - 1) * limit, take: limit,
-      include: { user: { select: { id: true, email: true, name: true } } } }),
+      include: { user: { select: { id: true, email: true, name: true } }, repliedBy: { select: repliedBySelect } } }),
     prisma.supportTicket.count({ where }),
   ]);
-  return { items: items.map(t => ({ ...t, user: { ...t.user, fullName: t.user.name } })), meta: paginationMeta(page, limit, total) };
+  return {
+    items: items.map(t => ({
+      ...t,
+      user: { ...t.user, fullName: t.user.name },
+      repliedBy: t.repliedBy ? { ...t.repliedBy, fullName: t.repliedBy.name } : null,
+    })),
+    meta: paginationMeta(page, limit, total),
+  };
 }
 
 export async function replyToSupportTicket({ id: ticketId, body = {}, actor, req } = {}) {
@@ -217,9 +244,18 @@ export async function replyToSupportTicket({ id: ticketId, body = {}, actor, req
   const reply = String(body.reply ?? '').trim();
   if (!reply) throw new AppError(400, 'VALIDATION_ERROR', 'متن پاسخ الزامی است');
   const status = body.status ? String(body.status).toUpperCase() : 'ANSWERED';
-  const ticket = await prisma.supportTicket.update({ where: { id }, data: { status } });
-  await safeLog({ userId: actor?.id, action: 'ADMIN_TICKET_REPLIED', entity: 'SupportTicket', entityId: id, req, metadata: { status, reply } });
-  return { ...ticket, reply };
+  const repliedAt = new Date();
+  const repliedById = actor?.id ?? null;
+  const ticket = await prisma.supportTicket.update({
+    where: { id },
+    data: { status, reply, repliedAt, repliedById },
+    include: { repliedBy: { select: { id: true, email: true, name: true } } },
+  });
+  await safeLog({ userId: actor?.id, action: 'ADMIN_TICKET_REPLIED', entity: 'SupportTicket', entityId: id, req, metadata: { status, replyLength: reply.length, repliedById } });
+  return {
+    ...ticket,
+    repliedBy: ticket.repliedBy ? { ...ticket.repliedBy, fullName: ticket.repliedBy.name } : null,
+  };
 }
 
 export async function listSafetyMessages(filters = {}) {

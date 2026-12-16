@@ -3,9 +3,73 @@ import { AppError } from '../../utils/response.util.js';
 import { writeAudit } from './market.audit.js';
 
 const SHIPPABLE_SELLER_ORDER_STATUSES = ['CONFIRMED', 'PROCESSING'];
+const SELLER_ORDER_STATUSES = ['PENDING', 'CONFIRMED', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED', 'DISPUTED'];
 
 function isStoreStaff(store, userId) {
   return store?.ownerUserId === userId || (store?.members?.length ?? 0) > 0;
+}
+
+export async function listSellerOrders(sellerUserId, { status, page, limit } = {}) {
+  const safePage = Math.max(1, Number.parseInt(page, 10) || 1);
+  const safeLimit = Math.min(50, Math.max(1, Number.parseInt(limit, 10) || 20));
+  const where = {
+    store: {
+      OR: [
+        { ownerUserId: sellerUserId },
+        { members: { some: { userId: sellerUserId } } },
+      ],
+    },
+  };
+  if (status && SELLER_ORDER_STATUSES.includes(status)) where.status = status;
+
+  const [sellerOrders, total] = await Promise.all([
+    prisma.marketSellerOrder.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      skip: (safePage - 1) * safeLimit,
+      take: safeLimit,
+      include: {
+        order: {
+          select: {
+            id: true,
+            orderNumber: true,
+            buyerPhone: true,
+            createdAt: true,
+            buyer: { select: { id: true, name: true } },
+          },
+        },
+        items: true,
+      },
+    }),
+    prisma.marketSellerOrder.count({ where }),
+  ]);
+
+  return {
+    items: sellerOrders.map((sellerOrder) => ({
+      id: sellerOrder.id,
+      orderId: sellerOrder.orderId,
+      orderNumber: sellerOrder.order?.orderNumber ?? null,
+      buyerName: sellerOrder.order?.buyer?.name ?? null,
+      buyerPhone: sellerOrder.order?.buyerPhone ?? null,
+      storeCode: sellerOrder.storeCode,
+      storeName: sellerOrder.storeName,
+      status: sellerOrder.status,
+      createdAt: sellerOrder.order?.createdAt ?? sellerOrder.createdAt,
+      itemsSubtotal: String(sellerOrder.itemsSubtotal),
+      taxTotal: String(sellerOrder.taxTotal),
+      shippingAmount: sellerOrder.shippingAmount == null ? null : String(sellerOrder.shippingAmount),
+      items: (sellerOrder.items ?? []).map((item) => ({
+        productCode: item.productCode,
+        productName: item.productName,
+        unitPrice: String(item.unitPrice),
+        quantity: item.quantity,
+        lineSubtotal: String(item.lineSubtotal),
+      })),
+    })),
+    page: safePage,
+    limit: safeLimit,
+    total,
+  };
 }
 
 export async function shipSellerOrder(sellerUserId, sellerOrderId, trackingCode) {

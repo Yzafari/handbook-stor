@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate } from '../../middlewares/auth.middleware.js';
+import { authorizeRoles } from '../../middlewares/role.middleware.js';
 import { validate } from '../../middlewares/validation.middleware.js';
 import asyncHandler from '../../utils/asyncHandler.util.js';
 import { ok } from '../../utils/response.util.js';
-import { reportViolation } from './market.reports.service.js';
+import { reportViolation, getFinancialStats } from './market.reports.service.js';
 
 const router = Router();
 
@@ -26,6 +27,15 @@ router.post(
       req.body.reason,
     );
     return ok(res, result);
+  }),
+);
+
+router.get(
+  '/admin/reports/financial',
+  authenticate,
+  authorizeRoles('ADMIN', 'SUPER_ADMIN'),
+  asyncHandler(async (_req, res) => {
+    return ok(res, await getFinancialStats());
   }),
 );
 

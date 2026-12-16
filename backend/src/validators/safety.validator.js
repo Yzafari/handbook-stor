@@ -15,3 +15,16 @@ export const baleSafetyMessageSchema = z
       .max(500, 'متن پیام نباید بیش از ۵۰۰ نویسه باشد'),
   })
   .strict();
+
+export const userSafetyMessageSchema = z
+  .object({
+    text: z
+      .string()
+      .trim()
+      .min(1, 'متن پیام ایمنی الزامی است')
+      .max(500, 'متن پیام نباید بیش از ۵۰۰ نویسه باشد'),
+    recordNo: z.string().trim().max(100, 'شماره رکورد بیش از حد طولانی است').optional(),
+    location: z.string().trim().max(255, 'محل نباید بیش از ۲۵۵ نویسه باشد').optional(),
+    videoUrl: z.string().trim().max(2000, 'نشانی ویدیو بیش از حد طولانی است').optional(),
+  })
+  .strict();

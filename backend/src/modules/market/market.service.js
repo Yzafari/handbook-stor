@@ -27,14 +27,16 @@ const storeSelect = {
   city: true,
 };
 
-function listingSelect(listingExtra = {}) {
+export function listingSelect(listingExtra = {}) {
   return {
+    id: true,
     price: true,
     currency: true,
     priceVerified: true,
     lastPriceUpdate: true,
     availability: true,
     inventoryQuantity: true,
+    minOrderQuantity: true,
     store: { select: storeSelect },
   };
 }
@@ -67,12 +69,14 @@ export function productCardSelect(listingExtra = {}) {
   };
 }
 
-function toPublicListing(listing) {
+export function toPublicListing(listing) {
   return {
+    id: listing.id,
     price: serializePrice(listing),
     lastPriceUpdate: listing.lastPriceUpdate,
     availability: listing.availability,
     inventoryQuantity: listing.inventoryQuantity,
+    minOrderQuantity: listing.minOrderQuantity,
     store: listing.store,
   };
 }

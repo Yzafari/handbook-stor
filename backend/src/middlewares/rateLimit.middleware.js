@@ -78,4 +78,12 @@ const safetyLimiter = jsonLimiter({
   message: 'تعداد پیام‌های ارسالی بیش از حد مجاز است؛ چند دقیقه بعد دوباره تلاش کنید',
 });
 
-export { globalLimiter, authLimiter, sessionLimiter, paymentLimiter, searchLimiter, ocrLimiter, safetyLimiter };
+// Seller product writes (create/update/soft-delete) are low-frequency admin-like actions.
+const sellerProductWriteLimiter = jsonLimiter({
+  name: 'market-seller-products',
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  message: 'تعداد تغییرات محصول بیش از حد مجاز است؛ چند دقیقه بعد دوباره تلاش کنید',
+});
+
+export { globalLimiter, authLimiter, sessionLimiter, paymentLimiter, searchLimiter, ocrLimiter, safetyLimiter, sellerProductWriteLimiter };

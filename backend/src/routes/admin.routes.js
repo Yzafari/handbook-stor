@@ -29,6 +29,7 @@ router.use(authenticate);
 router.use(authorizeRoles(ROLES.ADMIN, ROLES.SUPER_ADMIN));
 
 router.get('/stats', adminController.getStats);
+router.get('/dashboard-stats', adminController.getDashboardStats);
 router.get(
   '/stats/revenue',
   validate({ query: revenueQuery }),

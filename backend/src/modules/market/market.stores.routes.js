@@ -8,8 +8,10 @@ import { authenticate } from '../../middlewares/auth.middleware.js';
 import { authorizeRoles } from '../../middlewares/role.middleware.js';
 import { validate } from '../../middlewares/validation.middleware.js';
 import { z } from 'zod';
+import asyncHandler from '../../utils/asyncHandler.util.js';
 import * as controller from './market.stores.controller.js';
-import { AppError, created } from '../../utils/response.util.js';
+import * as storeFiles from './market.store-files.service.js';
+import { ok, AppError, created } from '../../utils/response.util.js';
 import { UPLOADS_DIR } from '../../config/paths.js';
 
 const router = Router();
@@ -93,6 +95,37 @@ const idParams = z.object({
   id: z.string().trim().min(1).max(128),
 });
 
+const excelUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+  fileFilter(req, file, callback) {
+    if (!file.originalname.toLowerCase().endsWith('.xlsx')) {
+      return callback(new AppError(415, 'UNSUPPORTED_FILE_TYPE', 'فقط فایل با پسوند xlsx مجاز است'));
+    }
+    callback(null, true);
+  },
+});
+
+function uploadExcel(req, res, next) {
+  excelUpload.single('file')(req, res, (error) => {
+    if (!error) return next();
+    if (error instanceof AppError) return next(error);
+    if (error instanceof multer.MulterError) {
+      return next(new AppError(error.code === 'LIMIT_FILE_SIZE' ? 413 : 400, 'UPLOAD_ERROR', 'بارگذاری فایل ناموفق بود'));
+    }
+    return next(error);
+  });
+}
+
+function sendStoreFile(res, { fileName, buffer }) {
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename="store-file.xlsx"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+  );
+  return res.send(buffer);
+}
+
 const applicationBody = z.object({
   name: z.string().trim().min(2).max(120),
   managerName: z.string().trim().min(2).max(120),
@@ -164,6 +197,57 @@ router.post(
 );
 
 router.get(
+  '/store/file',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const store = await storeFiles.getSellerStore(req.user.id);
+    const file = await storeFiles.getStoreFileBuffer(store);
+    return sendStoreFile(res, file);
+  }),
+);
+router.post(
+  '/store/file',
+  authenticate,
+  uploadExcel,
+  asyncHandler(async (req, res) => {
+    if (!req.file) {
+      throw new AppError(400, 'FILE_REQUIRED', 'فایلی بارگذاری نشده است');
+    }
+    const store = await storeFiles.getSellerStore(req.user.id);
+    const job = await storeFiles.importStoreFile({
+      store,
+      buffer: req.file.buffer,
+      fileName: req.file.originalname,
+      actor: req.user,
+      source: 'SELLER_UPLOAD',
+    });
+    return ok(res, job, 'فایل فروشگاه بررسی شد');
+  }),
+);
+router.get(
+  '/store/import-history',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const store = await storeFiles.getSellerStore(req.user.id);
+    const result = await storeFiles.listStoreImportJobs(store.id, req.query);
+    return ok(res, result.items, undefined, {
+      page: result.page,
+      limit: result.limit,
+      total: result.total,
+    });
+  }),
+);
+router.get(
+  '/store/import-history/:id',
+  authenticate,
+  validate({ params: idParams }),
+  asyncHandler(async (req, res) => {
+    const store = await storeFiles.getSellerStore(req.user.id);
+    const job = await storeFiles.getStoreImportJob(store.id, req.params.id);
+    return ok(res, job);
+  }),
+);
+router.get(
   '/store-applications/my',
   authenticate,
   controller.myApplications,
@@ -188,6 +272,61 @@ router.get(
   authorizeRoles('ADMIN', 'SUPER_ADMIN'),
   validate({ params: idParams }),
   controller.adminDetail,
+);
+router.get(
+  '/admin/stores/:id/file',
+  authenticate,
+  authorizeRoles('ADMIN', 'SUPER_ADMIN'),
+  validate({ params: idParams }),
+  asyncHandler(async (req, res) => {
+    const store = await storeFiles.getAdminStore(req.params.id);
+    const file = await storeFiles.getStoreFileBuffer(store);
+    return sendStoreFile(res, file);
+  }),
+);
+router.post(
+  '/admin/stores/:id/file',
+  authenticate,
+  authorizeRoles('ADMIN', 'SUPER_ADMIN'),
+  validate({ params: idParams }),
+  uploadExcel,
+  asyncHandler(async (req, res) => {
+    if (!req.file) {
+      throw new AppError(400, 'FILE_REQUIRED', 'فایلی بارگذاری نشده است');
+    }
+    const store = await storeFiles.getAdminStore(req.params.id);
+    const job = await storeFiles.importStoreFile({
+      store,
+      buffer: req.file.buffer,
+      fileName: req.file.originalname,
+      actor: req.user,
+      source: 'ADMIN_UPLOAD',
+    });
+    return ok(res, job, 'فایل فروشگاه بررسی شد');
+  }),
+);
+router.get(
+  '/admin/import-history',
+  authenticate,
+  authorizeRoles('ADMIN', 'SUPER_ADMIN'),
+  asyncHandler(async (req, res) => {
+    const result = await storeFiles.listAllImportJobs(req.query);
+    return ok(res, result.items, undefined, {
+      page: result.page,
+      limit: result.limit,
+      total: result.total,
+    });
+  }),
+);
+router.get(
+  '/admin/import-history/:id',
+  authenticate,
+  authorizeRoles('ADMIN', 'SUPER_ADMIN'),
+  validate({ params: idParams }),
+  asyncHandler(async (req, res) => {
+    const job = await storeFiles.getStoreImportJob(null, req.params.id);
+    return ok(res, job);
+  }),
 );
 router.put(
   '/admin/stores/:id/price-mode',

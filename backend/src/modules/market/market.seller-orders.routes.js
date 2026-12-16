@@ -3,9 +3,8 @@ import { z } from 'zod';
 import asyncHandler from '../../utils/asyncHandler.util.js';
 import { ok } from '../../utils/response.util.js';
 import { authenticate } from '../../middlewares/auth.middleware.js';
-import { authorizeRoles } from '../../middlewares/role.middleware.js';
 import { validate } from '../../middlewares/validation.middleware.js';
-import { shipSellerOrder, confirmDeliveryByBuyer } from './market.seller-orders.service.js';
+import { listSellerOrders, shipSellerOrder, confirmDeliveryByBuyer } from './market.seller-orders.service.js';
 
 const router = Router();
 
@@ -17,10 +16,29 @@ const shipSellerOrderBodySchema = z.object({
   trackingCode: z.string().min(1).max(100),
 });
 
+const listSellerOrdersQuerySchema = z.object({
+  status: z.enum(['PENDING', 'CONFIRMED', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED', 'DISPUTED']).optional(),
+  page: z.coerce.number().int().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(50).optional(),
+});
+
+router.get(
+  '/seller/orders',
+  authenticate,
+  validate({ query: listSellerOrdersQuerySchema }),
+  asyncHandler(async (req, res) => {
+    const result = await listSellerOrders(req.user.id, req.query);
+    return ok(res, result.items, undefined, {
+      page: result.page,
+      limit: result.limit,
+      total: result.total,
+    });
+  }),
+);
+
 router.put(
   '/seller/orders/:id/ship',
   authenticate,
-  authorizeRoles('SELLER', 'ADMIN', 'SUPER_ADMIN'),
   validate({ params: sellerOrderParamsSchema, body: shipSellerOrderBodySchema }),
   asyncHandler(async (req, res) => {
     const order = await shipSellerOrder(req.user.id, req.params.id, req.body.trackingCode);
