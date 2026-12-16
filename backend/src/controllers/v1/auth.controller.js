@@ -1,22 +1,58 @@
 import asyncHandler from '../../utils/asyncHandler.util.js';
 import { ok, created } from '../../utils/response.util.js';
-import { register, login, refresh, logout, changePassword, phoneLoginOrRegister } from '../../services/auth.service.js';
+import { loginWithPhone } from '../../services/auth.service.js';
+import {
+  register,
+
+  login,
+  refresh,
+  logout,
+  changePassword,
+  phoneLoginOrRegister,
+  registerWithPhone,
+} from '../../services/auth.service.js';
 import { getActiveSubscriptionByPhoneNumber, toPublicSubscription } from '../../services/subscription.service.js';
 
 function readRefreshToken(req) { return req.body?.refreshToken ?? null; }
 
 export const registerMobile = asyncHandler(async (req, res) => {
-  await register(req.body);
-  // Sign the new account in immediately: the mobile client would otherwise
-  // have to make a second request, and a failure between the two calls left a
+  // Mobile sign-in is phone-based: /api/v1/auth/register creates a phone
+  // account. It must not go through register(), which requires an email and
+  // would fail for an account that has none.
+  const { email, phone, password, ...profile } = req.body;
+
+  if (!phone) {
+    // Fallback for clients that still send an email.
+    const user = await register(req.body);
+    // Sign the new account in immediately, as the client expects a session.
+    const result = await login({ email, password }, req);
+    return created(
+      res,
+      {
+        accessToken: result.accessToken,
+        refreshToken: result.refreshToken,
+        tokenType: 'Bearer',
+        user: result.user,
+      },
+      'ثبت‌نام با موفقیت انجام شد',
+    );
+  }
+
+  await registerWithPhone({ phoneNumber: phone, password, ...profile });
+  // Sign the new account in immediately: the client would otherwise have to
+  // make a second request, and a failure between the two calls left a
   // freshly registered user without a usable session.
-  const result = await login({ email: req.body.email, password: req.body.password }, req);
-  return created(res, {
-    accessToken: result.accessToken,
-    refreshToken: result.refreshToken,
-    tokenType: 'Bearer',
-    user: result.user,
-  }, 'ثبت‌نام با موفقیت انجام شد');
+  const result = await loginWithPhone({ phoneNumber: phone, password }, req);
+  return created(
+    res,
+    {
+      accessToken: result.accessToken,
+      refreshToken: result.refreshToken,
+      tokenType: 'Bearer',
+      user: result.user,
+    },
+    'ثبت‌نام با موفقیت انجام شد',
+  );
 });
 
 /**
