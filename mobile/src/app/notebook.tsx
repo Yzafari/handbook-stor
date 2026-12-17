@@ -9,7 +9,12 @@ import { useAppSettings } from '../core/settings/AppSettingsContext';
 
 type Entry = Awaited<ReturnType<typeof listNotebookEntries>>[number];
 
-export default function NotebookScreen() {
+type NotebookScreenProps = {
+  embedded?: boolean;
+  onBack?: () => void;
+};
+
+export default function NotebookScreen({ embedded = false, onBack }: NotebookScreenProps = {}) {
   const router = useRouter();
   const { user } = useAuth();
   const { t, isDark, direction } = useAppSettings();
@@ -45,7 +50,7 @@ export default function NotebookScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, isDark && styles.safeDark]}>
-      <View style={[styles.header, direction === 'ltr' && styles.rowLtr]}><Pressable onPress={() => router.back()}><Text style={styles.back}>{t('back')}</Text></Pressable><Text style={[styles.heading, isDark && styles.textDark]}>{t('notebook')}</Text></View>
+      <View style={[styles.header, direction === 'ltr' && styles.rowLtr]}><Pressable onPress={() => (embedded && onBack ? onBack() : router.back())}><Text style={styles.back}>{t('back')}</Text></Pressable><Text style={[styles.heading, isDark && styles.textDark]}>{t('notebook')}</Text></View>
       {!user ? <View style={styles.empty}><Text style={[styles.title, isDark && styles.textDark]}>{t('loginToSave')}</Text><Pressable style={styles.primary} onPress={() => router.push('/login')}><Text style={styles.primaryText}>{t('login')}</Text></Pressable></View> : <ScrollView keyboardShouldPersistTaps="handled">
         <View style={[styles.editor, isDark && styles.cardDark]}><Text style={[styles.editorTitle, isDark && styles.textDark]}>{editingId ? t('editNote') : t('newNote')}</Text>
           <TextInput value={title} onChangeText={setTitle} placeholder={t('noteTitle')} textAlign={direction === 'rtl' ? 'right' : 'left'} style={[styles.titleInput, isDark && styles.inputDark]} />

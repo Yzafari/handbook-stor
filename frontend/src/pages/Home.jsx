@@ -1,7 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  Bell, BookOpen, Calculator, Camera, ChevronLeft, ChevronRight, ClipboardList,
-  CreditCard, Gamepad2, MessageCircle, Receipt, Search, ShieldCheck, Store,
+  Bell, Calculator, Camera, ChevronLeft, ChevronRight, ClipboardList,
+  CreditCard, Gamepad2, Link2, MessageCircle, Receipt, Search, ShieldCheck, Store,
   Users, Zap,
 } from 'lucide-react';
 
@@ -13,7 +13,7 @@ const MODULES = [
   { id: 'engineering', label: 'محاسبات و ابزارهای فنی', to: '/tools', icon: Calculator, tint: '#FFC21A', grad: 'from-[#16345C] to-[#2A5A9A]' },
   { id: 'safety', label: 'پیام‌ها و اصول ایمنی', to: '/safety', icon: ShieldCheck, tint: '#18D68C', grad: 'from-[#0B5C4A] to-[#14A877]' },
   { id: 'project', label: 'پروژه‌های من', to: '/projects', icon: ClipboardList, tint: '#B79CFF', grad: 'from-[#3B2A7A] to-[#6A4FD0]' },
-  { id: 'notebook', label: 'دفترچه فنی', to: '/notebook', icon: BookOpen, tint: '#3B9EFF', grad: 'from-[#0B3D91] to-[#1D6FE0]' },
+  { id: 'useful-links', label: 'لینک‌های مفید و خدمات الکترونیکی', to: '/useful-links', icon: Link2, tint: '#3B9EFF', grad: 'from-[#0B3D91] to-[#1D6FE0]' },
 ];
 
 export default function Home() {

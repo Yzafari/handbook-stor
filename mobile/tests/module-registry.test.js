@@ -27,7 +27,7 @@ test('every production home module is active and has its own screen route', asyn
   assert.equal(new Set(MODULE_REGISTRY.map(module => module.id)).size, MODULE_REGISTRY.length);
   assert.deepEqual(
     MODULE_REGISTRY.filter(module => module.status === 'active').map(module => module.id),
-    ['bill-payment', 'bill-calculator', 'engineering', 'safety', 'project', 'notebook'],
+    ['bill-payment', 'bill-calculator', 'engineering', 'safety', 'project', 'useful-links'],
   );
 
   // An active module must not point at a route that does not exist: that is how

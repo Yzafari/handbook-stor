@@ -10,7 +10,8 @@ import {
   View,
 } from 'react-native';
 
-import { BriefcaseBusiness, Plus } from 'lucide-react-native';
+import { BriefcaseBusiness, BookOpen, Plus } from 'lucide-react-native';
+import NotebookScreen from './notebook';
 import { AppScreen } from '../features/common/AppScreen';
 import { useAuth } from '../core/auth/AuthContext';
 import { useRouter } from 'expo-router';
@@ -75,6 +76,7 @@ export default function ProjectsScreen() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState('');
+  const [tab, setTab] = useState<'projects' | 'notebook'>('projects');
 
   const persistCache = useCallback(
     async (next: Project[]) => {
@@ -172,6 +174,17 @@ export default function ProjectsScreen() {
           : 'برای مشاهده و ثبت پروژه‌های حساب کاربری وارد شوید.'
       }
     >
+      <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+        <Pressable onPress={() => setTab('projects')} style={[styles.tabBtn, { backgroundColor: tab === 'projects' ? ui.accent : ui.surface, borderColor: ui.border }]}>
+          <Text style={{ color: tab === 'projects' ? '#FFFFFF' : ui.text, fontWeight: '800', fontSize: 12 }}>پروژه‌های من</Text>
+        </Pressable>
+        <Pressable onPress={() => setTab('notebook')} style={[styles.tabBtn, { backgroundColor: tab === 'notebook' ? ui.accent : ui.surface, borderColor: ui.border }]}>
+          <BookOpen size={14} color={tab === 'notebook' ? '#FFFFFF' : ui.text} />
+          <Text style={{ color: tab === 'notebook' ? '#FFFFFF' : ui.text, fontWeight: '800', fontSize: 12, marginStart: 4 }}>دفترچه فنی</Text>
+        </Pressable>
+      </View>
+      {tab === 'projects' ? (
+        <>
       <Pressable
         onPress={() => setShowForm((value) => !value)}
         style={[
@@ -425,11 +438,16 @@ export default function ProjectsScreen() {
           </View>
         </Pressable>
       ))}
+        </>
+      ) : (
+        <NotebookScreen embedded onBack={() => setTab('projects')} />
+      )}
     </AppScreen>
   );
 }
 
 const styles = StyleSheet.create({
+  tabBtn: { flexDirection: 'row', alignItems: 'center', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1 },
   addButton: {
     alignSelf: 'flex-start',
     alignItems: 'center',

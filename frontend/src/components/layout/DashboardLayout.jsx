@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell,
-  BookOpen,
   Briefcase,
   Building2,
   Package,
@@ -12,6 +11,7 @@ import {
   FileText,
   Folder,
   LayoutDashboard,
+  Link2,
   LogOut,
   Menu,
   Receipt,
@@ -58,8 +58,8 @@ const NAV_GROUPS = [
     items: [
       { to: '/standards', label: 'استانداردها و اسناد', icon: FileText },
       { to: '/tools', label: 'ابزارهای فنی', icon: Wrench },
-      { to: '/notebook', label: 'دفترچه فنی', icon: BookOpen },
       { to: '/projects', label: 'پروژه‌های من', icon: Folder },
+      { to: '/useful-links', label: 'لینک‌های مفید', icon: Link2 },
       { to: '/safety', label: 'پیام‌ها و اصول ایمنی', icon: ShieldCheck },
       { to: '/bill-payment', label: 'پرداخت قبض', icon: ReceiptText },
       { to: '/opportunities', label: 'فرصت‌های شغلی / مزایده', icon: Briefcase },

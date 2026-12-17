@@ -259,3 +259,38 @@ export const deletePlan = asyncHandler(async (req, res) => {
 
   return ok(res, null);
 });
+
+// Service items (useful links & APIs) management.
+export const listServiceItems = asyncHandler(async (req, res) => {
+  const items = await (await import('../services/services.service.js')).listAllServices(req.query);
+  return ok(res, items);
+});
+
+export const getServiceItem = asyncHandler(async (req, res) => {
+  const item = await (await import('../services/services.service.js')).getServiceById(req.params.id);
+  return ok(res, item);
+});
+
+export const createServiceItem = asyncHandler(async (req, res) => {
+  const svc = await import('../services/services.service.js');
+  const item = await svc.createService({ data: req.body, actor: req.user });
+  return created(res, { item });
+});
+
+export const updateServiceItem = asyncHandler(async (req, res) => {
+  const svc = await import('../services/services.service.js');
+  const item = await svc.updateService({ id: req.params.id, data: req.body, actor: req.user });
+  return ok(res, { item });
+});
+
+export const toggleServiceItem = asyncHandler(async (req, res) => {
+  const svc = await import('../services/services.service.js');
+  const item = await svc.toggleService({ id: req.params.id, isActive: req.body.isActive, actor: req.user, reason: req.body.reason });
+  return ok(res, { item });
+});
+
+export const deleteServiceItem = asyncHandler(async (req, res) => {
+  const svc = await import('../services/services.service.js');
+  await svc.deleteService({ id: req.params.id, actor: req.user });
+  return ok(res, null);
+});

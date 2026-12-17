@@ -1081,3 +1081,48 @@ model SecurityEvent {
   @@index([userId, createdAt])
   @@index([type, createdAt])
 }
+
+enum ServiceItemKind {
+  LINK
+  API
+}
+
+model ServiceItem {
+  id          String          @id @default(cuid())
+  kind        ServiceItemKind @default(LINK)
+  title       String
+  description String?
+  url         String?
+  endpoint    String?
+  category    String
+  icon        String?
+  sortOrder   Int             @default(0)
+  isActive    Boolean         @default(true)
+  docsUrl     String?
+  lastTestedAt DateTime?
+  lastError   String?
+  usageCount  Int             @default(0)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  audits ServiceItemAudit[]
+
+  @@index([category, isActive, sortOrder])
+  @@index([kind, isActive])
+}
+
+model ServiceItemAudit {
+  id             String   @id @default(cuid())
+  serviceItemId  String
+  actorId        String?
+  action         String
+  previousValue  Json?
+  newValue       Json?
+  reason         String?
+  createdAt      DateTime @default(now())
+
+  serviceItem ServiceItem @relation(fields: [serviceItemId], references: [id], onDelete: Cascade)
+
+  @@index([serviceItemId, createdAt])
+  @@index([createdAt])
+}

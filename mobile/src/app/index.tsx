@@ -4,8 +4,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  Bell, BookOpen, Calculator, Camera, ChevronLeft, ChevronRight, ClipboardList, CreditCard,
-  Gamepad2, MessageCircle, Receipt, Search, ShieldCheck, Store, Users, Zap,
+  Bell, Calculator, Camera, ChevronLeft, ChevronRight, ClipboardList, CreditCard,
+  Gamepad2, Link2, MessageCircle, Receipt, Search, ShieldCheck, Store, Users, Zap,
   type LucideIcon,
 } from 'lucide-react-native';
 import { getHomeModules, type AppModule } from '../core/modules/registry';
@@ -28,7 +28,7 @@ const META: Record<string, Meta> = {
   engineering: { icon: Calculator, tint: '#FFC21A', grad: ['#16345C', '#2A5A9A'], photo: 'engineering' },
   safety: { icon: ShieldCheck, tint: '#18D68C', grad: ['#0B5C4A', '#14A877'], photo: 'safety' },
   project: { icon: ClipboardList, tint: '#B79CFF', grad: ['#3B2A7A', '#6A4FD0'], photo: 'project' },
-  notebook: { icon: BookOpen, tint: '#3B9EFF', grad: ['#0B3D91', '#1D6FE0'], photo: 'notebook' },
+  'useful-links': { icon: Link2, tint: '#3B9EFF', grad: ['#0B3D91', '#1D6FE0'], photo: null },
 };
 const FALLBACK: Meta = { icon: Zap, tint: '#FFC21A', grad: ['#16345C', '#2A5A9A'], photo: null };
 
@@ -49,7 +49,7 @@ export default function HomeScreen() {
   const ui = getUi(isDark);
   const s = useMemo(() => createStyles(ui, rowDirection, textAlign, isRTL), [ui, rowDirection, textAlign, isRTL]);
 
-  const moduleKeys: Record<string, Parameters<typeof t>[0]> = { 'bill-payment': 'ghabz', 'bill-calculator': 'taghiz', engineering: 'engineering', safety: 'safety', project: 'project', notebook: 'notebookModule' };
+  const moduleKeys: Record<string, Parameters<typeof t>[0]> = { 'bill-payment': 'ghabz', 'bill-calculator': 'taghiz', engineering: 'engineering', safety: 'safety', project: 'project' };
   const moduleLabel = (item: Readonly<AppModule>): string => {
     const key = moduleKeys[item.id];
     if (!key) return item.label;

@@ -72,7 +72,7 @@ export const MODULE_REGISTRY: readonly Readonly<AppModule>[] = createModuleRegis
   { id: 'engineering', label: 'محاسبات و ابزارهای فنی', icon: '⚡', status: 'active', route: '/technical-tools' },
   { id: 'safety', label: 'پیام‌ها و اصول ایمنی', icon: '🦺', status: 'active', route: '/safety' },
   { id: 'project', label: 'پروژه های من', icon: '📝', status: 'active', route: '/projects' },
-  { id: 'notebook', label: 'دفترچه فنی', icon: '📒', status: 'active', route: '/notebook' },
+  { id: 'useful-links', label: 'لینک‌های مفید', icon: '🔗', status: 'active', route: '/useful-links' },
 ]);
 
 export function getHomeModules(): readonly Readonly<AppModule>[] {

@@ -232,4 +232,12 @@ router.delete(
   adminController.deletePlan,
 );
 
+// Service items (useful links & APIs) management - SUPER_ADMIN for writes.
+router.get('/services', adminController.listServiceItems);
+router.get('/services/:id', validate({ params: idParamSchema }), adminController.getServiceItem);
+router.post('/services', authorizeRoles(ROLES.SUPER_ADMIN), adminController.createServiceItem);
+router.patch('/services/:id', authorizeRoles(ROLES.SUPER_ADMIN), validate({ params: idParamSchema }), adminController.updateServiceItem);
+router.post('/services/:id/toggle', authorizeRoles(ROLES.SUPER_ADMIN), validate({ params: idParamSchema }), adminController.toggleServiceItem);
+router.delete('/services/:id', authorizeRoles(ROLES.SUPER_ADMIN), validate({ params: idParamSchema }), adminController.deleteServiceItem);
+
 export default router;

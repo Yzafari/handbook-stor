@@ -31,6 +31,7 @@ import ToolHistory from '../pages/ToolHistory.jsx';
 import Projects from '../pages/Projects.jsx';
 import ProjectDetail from '../pages/ProjectDetail.jsx';
 import Notebook from '../pages/Notebook.jsx';
+import UsefulLinks from '../pages/UsefulLinks.jsx';
 import Safety from '../pages/Safety.jsx';
 import BillPayment from '../pages/BillPayment.jsx';
 import Market from '../pages/Market.jsx';
@@ -54,6 +55,7 @@ import MarketReports from '../pages/admin/MarketReports.jsx';
 import MarketStores from '../pages/admin/MarketStores.jsx';
 import MarketOrders from '../pages/admin/MarketOrders.jsx';
 import MarketSettings from '../pages/admin/MarketSettings.jsx';
+import Services from '../pages/admin/Services.jsx';
 import SafetyMessages from '../pages/admin/SafetyMessages.jsx';
 import Tickets from '../pages/admin/Tickets.jsx';
 
@@ -92,7 +94,8 @@ export function AppRoutes() {
           <Route path="/tools/:id" element={<ToolDetail />} />
           <Route path="/projects" element={<Projects />} />
           <Route path="/projects/:id" element={<ProjectDetail />} />
-          <Route path="/notebook" element={<Notebook />} />
+          <Route path="/notebook" element={<Navigate to="/projects" replace />} />
+          <Route path="/useful-links" element={<UsefulLinks />} />
           <Route path="/opportunities" element={<Opportunities />} />
           <Route path="/departments" element={<Departments />} />
           <Route path="/safety" element={<Safety />} />
@@ -125,6 +128,7 @@ export function AppRoutes() {
           <Route path="/admin/settings" element={<MarketSettings />} />
           <Route path="/admin/safety-messages" element={<SafetyMessages />} />
           <Route path="/admin/tickets" element={<Tickets />} />
+          <Route path="/admin/services" element={<Services />} />
         </Route>
       </Route>
 

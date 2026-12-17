@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   ShoppingCart,
   Store,
+  Link2,
   Ticket,
   Users,
   X
@@ -99,6 +100,12 @@ const ADMIN_NAVIGATION = [
     to: '/admin/tickets',
     label: 'تیکت‌های پشتیبانی',
     icon: Ticket
+  },
+  {
+    to: '/admin/services',
+    label: 'مدیریت لینک‌ها و سرویس‌ها',
+    icon: Link2,
+    superAdminOnly: true
   }
 ];
 

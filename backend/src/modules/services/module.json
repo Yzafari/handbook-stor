@@ -1,0 +1,8 @@
+{
+  "enabled": true,
+  "name": "services",
+  "version": "1.0.0",
+  "basePath": "/services",
+  "dependencies": [],
+  "requires": ["auth", "postgresql"]
+}
