@@ -51,3 +51,23 @@ export async function updateAdminUser(id, userData) {
   const response = await api.patch(`/admin/users/${encodeURIComponent(id)}`, userData);
   return response.data?.data ?? response.data;
 }
+
+export async function checkSubscriptionCode(code) {
+  const response = await api.get('/admin/subscriptions/check-code', { params: { code } });
+  return response.data?.data ?? response.data;
+}
+
+export async function updateSubscriptionCode(id, subscriptionCode) {
+  const response = await api.patch(`/admin/subscriptions/${encodeURIComponent(id)}/code`, { subscriptionCode });
+  return response.data?.data?.subscription ?? response.data?.data ?? response.data;
+}
+
+export async function grantGiftSubscription(payload) {
+  const response = await api.post('/admin/subscriptions/gift', payload);
+  return response.data?.data?.subscription ?? response.data?.data ?? response.data;
+}
+
+export async function fetchAdminPlans() {
+  const response = await api.get('/admin/plans');
+  return response.data?.data ?? response.data ?? [];
+}

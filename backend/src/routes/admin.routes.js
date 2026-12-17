@@ -19,6 +19,9 @@ import {
   idParamSchema,
   createPlanSchema,
   updatePlanSchema,
+  checkSubscriptionCodeQuery,
+  updateSubscriptionCodeBody,
+  giftSubscriptionBody,
 } from '../validators/admin.validator.js';
 
 import * as adminController from '../controllers/admin.controller.js';
@@ -127,6 +130,26 @@ router.get(
   '/users/:id/activity',
   validate({ params: idParamSchema, query: userActivityQuery }),
   adminController.listUserActivity,
+);
+
+// Subscription management: SUPER_ADMIN only.
+router.get(
+  '/subscriptions/check-code',
+  authorizeRoles(ROLES.SUPER_ADMIN),
+  validate({ query: checkSubscriptionCodeQuery }),
+  adminController.checkSubscriptionCode,
+);
+router.patch(
+  '/subscriptions/:id/code',
+  authorizeRoles(ROLES.SUPER_ADMIN),
+  validate({ params: idParamSchema, body: updateSubscriptionCodeBody }),
+  adminController.updateSubscriptionCode,
+);
+router.post(
+  '/subscriptions/gift',
+  authorizeRoles(ROLES.SUPER_ADMIN),
+  validate({ body: giftSubscriptionBody }),
+  adminController.grantGiftSubscription,
 );
 
 router.get('/plans', adminController.listAllPlans);

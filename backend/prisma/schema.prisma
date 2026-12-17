@@ -119,20 +119,42 @@ model Plan {
 }
 
 model Subscription {
-  id        String             @id @default(cuid())
-  userId    String
-  planId    String
-  status    SubscriptionStatus @default(ACTIVE)
-  startDate DateTime           @default(now())
-  endDate   DateTime
-  createdAt DateTime           @default(now())
-  updatedAt DateTime           @updatedAt
+  id               String             @id @default(cuid())
+  subscriptionCode String?            @unique
+  userId           String
+  planId           String
+  status           SubscriptionStatus @default(ACTIVE)
+  startDate        DateTime           @default(now())
+  endDate          DateTime
+  expiresAt        DateTime?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
 
-  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  plan     Plan      @relation(fields: [planId], references: [id])
-  payments Payment[]
+  user       User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan       Plan                     @relation(fields: [planId], references: [id])
+  payments   Payment[]
+  codeHistory SubscriptionCodeHistory[]
 
   @@index([userId, status, endDate])
+}
+
+// Daily sequence for subscription codes (8-digit Jalali date + sequence).
+model SubscriptionCodeCounter {
+  dayKey     String   @id
+  lastNumber Int      @default(0)
+  updatedAt  DateTime @updatedAt
+}
+
+// Permanent registry of every issued code. Rows stay after the code is changed
+// or the subscription is deleted, so a released code is never reissued.
+model SubscriptionCodeHistory {
+  code           String    @id
+  subscriptionId String?
+  issuedAt       DateTime  @default(now())
+
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  @@index([subscriptionId])
 }
 
 model Payment {

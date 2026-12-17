@@ -266,6 +266,26 @@ export const createUserSchema = z.object({
   role: roleEnum.optional(),
 });
 
+const subscriptionCodeSchema = z
+  .string({ invalid_type_error: 'subscriptionCode must be a string' })
+  .trim()
+  .regex(/^\d{9,20}$/, 'subscriptionCode must be 9 to 20 digits');
+
+export const checkSubscriptionCodeQuery = z.object({
+  code: subscriptionCodeSchema,
+  excludeId: z.preprocess(emptyToUndefined, z.string().trim().min(1).max(128).optional()),
+});
+
+export const updateSubscriptionCodeBody = z.object({
+  subscriptionCode: subscriptionCodeSchema,
+});
+
+export const giftSubscriptionBody = z.object({
+  userId: z.string().trim().min(1).max(128),
+  planId: z.preprocess(emptyToUndefined, z.string().trim().min(1).max(128).optional()),
+  durationDays: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(3650).optional()),
+});
+
 export const idParamSchema = z.object({
   id: z.preprocess(emptyToUndefined, z.string().trim().min(1).max(128)),
 });
@@ -294,4 +314,7 @@ export default {
   updatePlanSchema,
   createUserSchema,
   idParamSchema,
+  checkSubscriptionCodeQuery,
+  updateSubscriptionCodeBody,
+  giftSubscriptionBody,
 };

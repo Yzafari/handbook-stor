@@ -4,6 +4,7 @@ import { logEvent } from './audit.service.js';
 import { createNotification } from './notification.service.js';
 import { sendExpiryReminderEmail, sendExpiredEmail } from './email.service.js';
 import { AUDIT_ACTIONS, PAYMENT } from '../config/constants.js';
+import { getTehranJalaliDayKey } from '../utils/jalali.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_DURATION_DAYS = 30;
@@ -46,12 +47,54 @@ export function toPublicSubscription(sub) {
   const endDate = toDate(sub.endDate);
   return {
     id: sub.id,
+    subscriptionCode: sub.subscriptionCode ?? null,
     status: sub.status,
+    startDate: toDate(sub.startDate),
+    expiresAt: toDate(sub.expiresAt) ?? endDate,
     startsAt: sub.startDate,
     endsAt: endDate,
     daysRemaining: daysRemaining(endDate),
     plan: sub.plan ?? null,
   };
+}
+
+/** 8-digit Jalali date (Asia/Tehran) + daily sequence. */
+export function formatSubscriptionCode(dayKey, sequence) {
+  return `${dayKey}${sequence}`;
+}
+
+/**
+ * Atomically reserves the next daily sequence number and returns the code.
+ * The counter upsert locks the day row, so concurrent calls cannot get the same
+ * code. Every issued code is written to SubscriptionCodeHistory; if a
+ * candidate is already in the history, the next sequence number is taken.
+ */
+export async function generateSubscriptionCode(client = prisma, now = new Date()) {
+  const dayKey = getTehranJalaliDayKey(now);
+  const MAX_ATTEMPTS = 10000;
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
+    const rows = await client.$queryRaw`
+      INSERT INTO "SubscriptionCodeCounter" ("dayKey", "lastNumber", "updatedAt")
+      VALUES (${dayKey}, 1, NOW())
+      ON CONFLICT ("dayKey") DO UPDATE
+        SET "lastNumber" = "SubscriptionCodeCounter"."lastNumber" + 1,
+            "updatedAt" = NOW()
+      RETURNING "lastNumber"
+    `;
+    const sequence = Number(rows?.[0]?.lastNumber);
+    if (!Number.isInteger(sequence) || sequence < 1) {
+      throw new AppError(500, 'SUBSCRIPTION_CODE_FAILED', 'تولید شناسه اشتراک ناموفق بود');
+    }
+    const code = formatSubscriptionCode(dayKey, sequence);
+    const reserved = await client.$queryRaw`
+      INSERT INTO "SubscriptionCodeHistory" ("code", "issuedAt")
+      VALUES (${code}, NOW())
+      ON CONFLICT ("code") DO NOTHING
+      RETURNING "code"
+    `;
+    if (reserved?.length) return code;
+  }
+  throw new AppError(500, 'SUBSCRIPTION_CODE_FAILED', 'تولید شناسه اشتراک ناموفق بود');
 }
 
 export async function cancelSubscription(userId) {
@@ -93,21 +136,32 @@ export async function activateSubscription(tx, { userId, planId, durationDays })
 
   if (currentSub) {
     const base = currentSub.endDate && currentSub.endDate > now ? currentSub.endDate : now;
+    const nextEnd = new Date(base.getTime() + days * DAY_MS);
     return client.subscription.update({
       where: { id: currentSub.id },
-      data: { planId, endDate: new Date(base.getTime() + days * DAY_MS) },
+      data: { planId, endDate: nextEnd, expiresAt: nextEnd },
     });
   }
 
-  return client.subscription.create({
+  const endDate = new Date(now.getTime() + days * DAY_MS);
+  const subscriptionCode = await generateSubscriptionCode(client, now);
+
+  const created = await client.subscription.create({
     data: {
+      subscriptionCode,
       userId,
       planId,
       status: 'ACTIVE',
       startDate: now,
-      endDate: new Date(now.getTime() + days * DAY_MS),
+      endDate,
+      expiresAt: endDate,
     },
   });
+  await client.subscriptionCodeHistory.updateMany({
+    where: { code: subscriptionCode },
+    data: { subscriptionId: created.id },
+  });
+  return created;
 }
 
 export async function expireDueSubscriptions() {

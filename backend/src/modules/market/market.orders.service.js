@@ -6,7 +6,8 @@ import { notifyAdmins } from './market.stores.service.js';
 import { writeAudit } from './market.audit.js';
 import { isListingOrderable, checkQuantity, LISTING_SELECT } from './market.cart.service.js';
 import { computeOrderTotals, normalizeIranPhone, commissionRateBpFromPercent } from './market.money.js';
-import { getPurchaseAccess, DEFAULT_TRIAL_DAYS } from './market.access.js';
+import { getPurchaseAccess } from './market.access.js';
+import { getTrialDays } from './market.settings.service.js';
 import { MARKET_TERMS } from './market.terms.js';
 
 function toDecimalString(value) {
@@ -14,18 +15,19 @@ function toDecimalString(value) {
 }
 
 export async function getMyPurchaseAccess(user) {
-  const [activeSubscription, dbUser] = await Promise.all([
+  const [activeSubscription, dbUser, trialDays] = await Promise.all([
     getActiveSubscription(user.id),
     prisma.user.findUnique({
       where: { id: user.id },
       select: { createdAt: true },
     }),
+    getTrialDays(),
   ]);
 
   return getPurchaseAccess({
     activeSubscription,
     createdAt: dbUser?.createdAt ?? null,
-    trialDays: DEFAULT_TRIAL_DAYS,
+    trialDays,
   });
 }
 

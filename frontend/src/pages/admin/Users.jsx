@@ -11,7 +11,16 @@ import {
   UserX,
   X
 } from 'lucide-react';
-import { fetchAdminUser, fetchAdminUsers, issuePasswordResetLink, updateAdminUser } from '../../services/admin.service.js';
+import {
+  checkSubscriptionCode,
+  fetchAdminPlans,
+  fetchAdminUser,
+  fetchAdminUsers,
+  grantGiftSubscription,
+  issuePasswordResetLink,
+  updateAdminUser,
+  updateSubscriptionCode
+} from '../../services/admin.service.js';
 import { getErrorMessage } from '../../utils/api.js';
 import { formatJalaliDate, formatToman, formatRelativeDays, toPersianDigits } from '../../utils/format.js';
 import { useAuth } from '../../hooks/useAuth.js';
@@ -106,12 +115,90 @@ function DetailRow({ label, children }) {
   );
 }
 
-function UserDetailsDrawer({ open, loading, details, onClose }) {
-  if (!open) return null;
+function UserDetailsDrawer({ open, loading, details, isSuperAdmin, onClose, onReload }) {
+  const toast = useToast();
+  const [codeInput, setCodeInput] = useState('');
+  const [codeBusy, setCodeBusy] = useState(false);
+  const [codeMessage, setCodeMessage] = useState(null);
+  const [plans, setPlans] = useState([]);
+  const [giftPlanId, setGiftPlanId] = useState('');
+  const [giftDays, setGiftDays] = useState('30');
+  const [giftBusy, setGiftBusy] = useState(false);
 
   const user = details?.user ?? details;
   const subscription = details?.subscription;
   const payments = details?.recentPayments ?? [];
+
+  useEffect(() => {
+    if (!open) return;
+    setCodeInput(subscription?.subscriptionCode ?? '');
+    setCodeMessage(null);
+  }, [open, subscription?.id, subscription?.subscriptionCode]);
+
+  useEffect(() => {
+    if (!open || !isSuperAdmin) return;
+    let active = true;
+    fetchAdminPlans()
+      .then((items) => {
+        if (!active) return;
+        const list = Array.isArray(items) ? items : [];
+        setPlans(list);
+        setGiftPlanId((current) => current || list.find((plan) => plan.isActive !== false)?.id || list[0]?.id || '');
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [open, isSuperAdmin]);
+
+  if (!open) return null;
+
+  const handleCheckCode = async () => {
+    setCodeMessage(null);
+    setCodeBusy(true);
+    try {
+      const result = await checkSubscriptionCode(codeInput.trim());
+      setCodeMessage(result?.available
+        ? { ok: true, text: 'این شناسه آزاد است.' }
+        : { ok: false, text: 'این شناسه قبلاً ثبت شده است.' });
+    } catch (error) {
+      setCodeMessage({ ok: false, text: getErrorMessage(error, 'بررسی شناسه ناموفق بود.') });
+    } finally {
+      setCodeBusy(false);
+    }
+  };
+
+  const handleSaveCode = async () => {
+    if (!subscription?.id) return;
+    setCodeMessage(null);
+    setCodeBusy(true);
+    try {
+      await updateSubscriptionCode(subscription.id, codeInput.trim());
+      toast.success('شناسه اشتراک تغییر کرد.');
+      await onReload?.();
+    } catch (error) {
+      setCodeMessage({ ok: false, text: getErrorMessage(error, 'تغییر شناسه ناموفق بود.') });
+    } finally {
+      setCodeBusy(false);
+    }
+  };
+
+  const handleGift = async () => {
+    const id = user?.id;
+    if (!id) return;
+    setGiftBusy(true);
+    try {
+      await grantGiftSubscription({
+        userId: id,
+        ...(giftPlanId ? { planId: giftPlanId } : {}),
+        durationDays: Number(giftDays)
+      });
+      toast.success('اشتراک هدیه فعال شد.');
+      await onReload?.();
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'فعال‌سازی اشتراک هدیه ناموفق بود.'));
+    } finally {
+      setGiftBusy(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-slate-950/40" onMouseDown={(event) => {
@@ -193,6 +280,9 @@ function UserDetailsDrawer({ open, loading, details, onClose }) {
                       {subscription.status === 'ACTIVE' ? 'فعال' : subscription.status || 'نامشخص'}
                     </span>
                   </div>
+                  <DetailRow label="شناسه اشتراک">
+                    <span dir="ltr">{subscription.subscriptionCode || '—'}</span>
+                  </DetailRow>
                   <DetailRow label="شروع">{formatJalaliDate(subscription.startsAt)}</DetailRow>
                   <DetailRow label="پایان">{formatJalaliDate(subscription.endsAt)}</DetailRow>
                   <DetailRow label="روزهای باقی‌مانده">{formatRelativeDays(subscription.daysRemaining)}</DetailRow>
@@ -201,6 +291,63 @@ function UserDetailsDrawer({ open, loading, details, onClose }) {
                 <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
                   این کاربر اشتراک فعالی ندارد.
                 </p>
+              )}
+
+              {isSuperAdmin && subscription && (
+                <div className="mt-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+                  <label htmlFor="subscription-code" className="mb-2 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    تغییر شناسه اشتراک (بدون تغییر تاریخ انقضا)
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      id="subscription-code"
+                      dir="ltr"
+                      value={codeInput}
+                      onChange={(event) => setCodeInput(event.target.value)}
+                      placeholder="مثلاً 140509231"
+                      className="min-w-40 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                    />
+                    <Button variant="secondary" disabled={codeBusy || !codeInput.trim()} onClick={handleCheckCode}>
+                      بررسی یکتایی
+                    </Button>
+                    <Button variant="primary" disabled={codeBusy || !codeInput.trim()} onClick={handleSaveCode}>
+                      ذخیره شناسه
+                    </Button>
+                  </div>
+                  {codeMessage && (
+                    <p className={`mt-2 text-xs ${codeMessage.ok ? 'text-emerald-600' : 'text-red-600'}`}>{codeMessage.text}</p>
+                  )}
+                </div>
+              )}
+
+              {isSuperAdmin && user && (
+                <div className="mt-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+                  <p className="mb-2 text-xs font-semibold text-slate-600 dark:text-slate-300">فعال‌سازی اشتراک هدیه بدون پرداخت</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={giftPlanId}
+                      onChange={(event) => setGiftPlanId(event.target.value)}
+                      aria-label="پلن هدیه"
+                      className="rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs dark:border-slate-700 dark:bg-slate-950"
+                    >
+                      {plans.map((plan) => (
+                        <option key={plan.id} value={plan.id}>{plan.name}</option>
+                      ))}
+                    </select>
+                    <input
+                      type="number"
+                      min={1}
+                      max={3650}
+                      value={giftDays}
+                      onChange={(event) => setGiftDays(event.target.value)}
+                      aria-label="مدت هدیه (روز)"
+                      className="w-24 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs dark:border-slate-700 dark:bg-slate-950"
+                    />
+                    <Button variant="primary" disabled={giftBusy || !Number.isInteger(Number(giftDays)) || Number(giftDays) < 1} onClick={handleGift}>
+                      {giftBusy ? 'در حال ثبت...' : 'فعال‌سازی هدیه'}
+                    </Button>
+                  </div>
+                </div>
               )}
             </section>
 
@@ -645,6 +792,12 @@ export default function Users() {
         open={Boolean(selectedUser)}
         loading={detailsLoading}
         details={details}
+        isSuperAdmin={isSuperAdmin}
+        onReload={async () => {
+          if (!selectedUser?.id) return;
+          const refreshed = await fetchAdminUser(selectedUser.id);
+          if (isMountedRef.current) setDetails(refreshed?.user ? refreshed : refreshed?.data ?? refreshed);
+        }}
         onClose={() => {
           setSelectedUser(null);
           setDetails(null);

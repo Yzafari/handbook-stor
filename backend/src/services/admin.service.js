@@ -3,7 +3,7 @@ import { AppError } from '../utils/response.util.js';
 import { encrypt } from '../utils/hash.util.js';
 import { logEvent } from './audit.service.js';
 import { toPublicPayment } from './payment.service.js';
-import { toPublicSubscription } from './subscription.service.js';
+import { toPublicSubscription, activateSubscription } from './subscription.service.js';
 import { deleteCachedJson } from './cache/redis-cache.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -165,6 +165,140 @@ export async function updateUser({ id: userId, actor, body = {}, req } = {}) {
   await deleteCachedJson(`auth:user:${id}`);
   await safeLog({ userId: actor?.id, action: 'ADMIN_USER_UPDATED', entity: 'User', entityId: id, req, metadata: { fields: Object.keys(data) } });
   return { ...updated, fullName: updated.name };
+}
+
+const SUBSCRIPTION_CODE_PATTERN = /^\d{9,20}$/;
+
+function normalizeSubscriptionCode(value) {
+  const code = typeof value === 'string' ? value.trim() : '';
+  if (!SUBSCRIPTION_CODE_PATTERN.test(code)) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'شناسه اشتراک باید فقط رقم و بین ۹ تا ۲۰ رقم باشد');
+  }
+  return code;
+}
+
+export async function checkSubscriptionCode({ code, excludeId } = {}) {
+  const normalized = normalizeSubscriptionCode(code);
+  const excluded = excludeId ? String(excludeId) : null;
+
+  const history = await prisma.subscriptionCodeHistory.findUnique({
+    where: { code: normalized },
+    select: { subscriptionId: true },
+  });
+  if (history) {
+    // A released code (no current holder) is never available again.
+    const available = Boolean(excluded && history.subscriptionId === excluded);
+    return { code: normalized, available };
+  }
+
+  const conflict = await prisma.subscription.findFirst({
+    where: { subscriptionCode: normalized, ...(excluded ? { id: { not: excluded } } : {}) },
+    select: { id: true },
+  });
+  return { code: normalized, available: !conflict };
+}
+
+// Manual code change: only subscriptionCode is written; expiry fields stay untouched.
+// The code registry keeps the previous code forever, so it can never be reissued.
+export async function updateSubscriptionCode({ id: subscriptionId, body = {}, actor, req } = {}) {
+  if (actor?.role !== 'SUPER_ADMIN') {
+    throw new AppError(403, 'FORBIDDEN', 'تغییر شناسه اشتراک فقط برای مدیر ارشد مجاز است');
+  }
+  const id = ensureId(subscriptionId, 'شناسه اشتراک');
+  const newCode = normalizeSubscriptionCode(body.subscriptionCode ?? body.code);
+
+  const existing = await prisma.subscription.findUnique({ where: { id }, include: { plan: true } });
+  if (!existing) throw new AppError(404, 'NOT_FOUND', 'اشتراک یافت نشد');
+
+  if (existing.subscriptionCode === newCode) {
+    return toPublicSubscription(existing);
+  }
+
+  let updated;
+  try {
+    updated = await prisma.$transaction(async (tx) => {
+      const reserved = await tx.$queryRaw`
+        INSERT INTO "SubscriptionCodeHistory" ("code", "subscriptionId", "issuedAt")
+        VALUES (${newCode}, ${id}, NOW())
+        ON CONFLICT ("code") DO NOTHING
+        RETURNING "code"
+      `;
+      if (!reserved?.length) {
+        throw new AppError(409, 'DUPLICATE_SUBSCRIPTION_CODE', 'این شناسه اشتراک قبلاً ثبت شده است');
+      }
+      const result = await tx.subscription.update({
+        where: { id },
+        data: { subscriptionCode: newCode },
+        include: { plan: true },
+      });
+      if (existing.subscriptionCode) {
+        await tx.subscriptionCodeHistory.updateMany({
+          where: { code: existing.subscriptionCode },
+          data: { subscriptionId: null },
+        });
+      }
+      return result;
+    });
+  } catch (error) {
+    if (error?.code === 'P2002') {
+      throw new AppError(409, 'DUPLICATE_SUBSCRIPTION_CODE', 'این شناسه اشتراک قبلاً ثبت شده است');
+    }
+    throw error;
+  }
+
+  await safeLog({
+    userId: actor?.id,
+    action: 'ADMIN_SUBSCRIPTION_CODE_CHANGED',
+    entity: 'Subscription',
+    entityId: id,
+    req,
+    metadata: { subscriptionId: id, previousCode: existing.subscriptionCode ?? null, newCode },
+  });
+
+  return toPublicSubscription(updated);
+}
+
+// Activates a gift subscription without any payment record.
+export async function grantGiftSubscription({ body = {}, actor, req } = {}) {
+  if (actor?.role !== 'SUPER_ADMIN') {
+    throw new AppError(403, 'FORBIDDEN', 'فعال‌سازی اشتراک هدیه فقط برای مدیر ارشد مجاز است');
+  }
+  const userId = ensureId(body.userId, 'شناسه کاربر');
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
+  if (!user) throw new AppError(404, 'NOT_FOUND', 'کاربر یافت نشد');
+
+  let plan;
+  if (body.planId !== undefined && body.planId !== null && body.planId !== '') {
+    plan = await prisma.plan.findUnique({ where: { id: ensureId(body.planId, 'شناسه پلن') } });
+  } else {
+    plan = await prisma.plan.findFirst({ where: { isActive: true }, orderBy: { price: 'desc' } });
+  }
+  if (!plan) throw new AppError(404, 'NOT_FOUND', 'پلن یافت نشد');
+
+  const requestedDays = body.durationDays === undefined || body.durationDays === null || body.durationDays === ''
+    ? plan.durationDays
+    : Number(body.durationDays);
+  if (!Number.isInteger(requestedDays) || requestedDays < 1 || requestedDays > 3650) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'مدت اشتراک هدیه باید بین ۱ تا ۳۶۵۰ روز باشد');
+  }
+
+  const created = await prisma.$transaction((tx) => activateSubscription(tx, {
+    userId,
+    planId: plan.id,
+    durationDays: requestedDays,
+  }));
+
+  await safeLog({
+    userId: actor?.id,
+    action: 'ADMIN_GIFT_SUBSCRIPTION_GRANTED',
+    entity: 'Subscription',
+    entityId: created.id,
+    req,
+    metadata: { subscriptionId: created.id, userId, planId: plan.id, durationDays: requestedDays, subscriptionCode: created.subscriptionCode ?? null },
+  });
+
+  const fresh = await prisma.subscription.findUnique({ where: { id: created.id }, include: { plan: true } });
+  return toPublicSubscription(fresh ?? created);
 }
 
 export async function listPayments(filters = {}) {

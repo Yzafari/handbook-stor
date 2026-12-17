@@ -74,6 +74,29 @@ export const deleteUser = asyncHandler(async (req, res) => {
   return ok(res, { user });
 });
 
+export const checkSubscriptionCode = asyncHandler(async (req, res) => {
+  return ok(res, await adminService.checkSubscriptionCode({ code: req.query.code, excludeId: req.query.excludeId }));
+});
+
+export const updateSubscriptionCode = asyncHandler(async (req, res) => {
+  const subscription = await adminService.updateSubscriptionCode({
+    id: req.params.id,
+    body: req.body,
+    actor: req.user,
+    req,
+  });
+  return ok(res, { subscription });
+});
+
+export const grantGiftSubscription = asyncHandler(async (req, res) => {
+  const subscription = await adminService.grantGiftSubscription({
+    body: req.body,
+    actor: req.user,
+    req,
+  });
+  return ok(res, { subscription });
+});
+
 export const listPayments = asyncHandler(async (req, res) => {
   const result = await adminService.listPayments(req.query);
   return ok(res, result.items, undefined, result.meta);
