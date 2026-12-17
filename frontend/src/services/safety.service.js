@@ -22,6 +22,12 @@ export async function saveSafetyMessageRecord({ text, recordNo, location, videoU
   return response?.data?.data;
 }
 
+export async function listMySafetyMessages() {
+  const response = await api.get('/v1/safety/messages/mine');
+  const data = response?.data?.data;
+  return Array.isArray(data) ? data : [];
+}
+
 export async function listSafetyMessages(status) {
   const params = status ? { status } : undefined;
   const response = await api.get('/v1/safety-messages', { params });

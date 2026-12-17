@@ -42,7 +42,7 @@ export const registerMobile = asyncHandler(async (req, res) => {
   // Sign the new account in immediately: the client would otherwise have to
   // make a second request, and a failure between the two calls left a
   // freshly registered user without a usable session.
-  const result = await loginWithPhone({ phoneNumber: phone, password }, req);
+  const result = await loginWithPhone({ phoneNumber: phone, password, platform: 'MOBILE' }, req);
   return created(
     res,
     {
@@ -62,7 +62,7 @@ export const registerMobile = asyncHandler(async (req, res) => {
  * belongs to this phone number, so the app can show access state right away.
  */
 export const phoneAuthMobile = asyncHandler(async (req, res) => {
-  const { isNewUser, ...session } = await phoneLoginOrRegister(req.body, req);
+  const { isNewUser, ...session } = await phoneLoginOrRegister({ ...req.body, platform: 'MOBILE' }, req);
   const subscription = toPublicSubscription(
     await getActiveSubscriptionByPhoneNumber(session.user.phoneNumber),
   );
@@ -79,7 +79,7 @@ export const phoneAuthMobile = asyncHandler(async (req, res) => {
 });
 
 export const loginMobile = asyncHandler(async (req, res) => {
-  const result = await login(req.body, req);
+  const result = await login({ ...req.body, platform: 'MOBILE' }, req);
   return ok(res, {
     accessToken: result.accessToken,
     refreshToken: result.refreshToken,

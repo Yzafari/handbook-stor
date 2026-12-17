@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
+import { api } from '../../utils/api.js';
 
 /**
  * Single route guard used by AppRoutes.jsx.
@@ -13,9 +14,29 @@ export default function ProtectedRoute({ allowedRoles }) {
   const { user, isAuthenticated, isLoading } = useAuth();
   const location = useLocation();
 
+  const isAdmin = String(user?.role ?? '').toUpperCase() === 'ADMIN' || String(user?.role ?? '').toUpperCase() === 'SUPER_ADMIN';
+
+  // Authenticated non-admin users without an active subscription may only use
+  // the shop, subscription, profile and settings areas.
+  const ALLOWED_WITHOUT_SUBSCRIPTION = ['/market', '/subscription', '/profile', '/settings', '/checkout', '/pricing', '/payment'];
+  const [accessReason, setAccessReason] = useState(null);
+  useEffect(() => {
+    if (!isAuthenticated || !user || isAdmin) {
+      setAccessReason(null);
+      return;
+    }
+    let active = true;
+    api.get('/users/me/access')
+      .then((res) => {
+        if (!active) return;
+        setAccessReason(res?.data?.data?.reason ?? null);
+      })
+      .catch(() => { if (active) setAccessReason(null); });
+    return () => { active = false; };
+  }, [isAuthenticated, user?.id, isAdmin]);
+
   // نقش کاربر برای بررسیهای سطح دسترسی
   const userRole = String(user?.role ?? '').toUpperCase();
-  const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN';
 
   // تا زمانی که وضعیت احراز هویت در حال بررسی است، لودینگ نمایش داده شود
   if (isLoading) {
@@ -46,6 +67,14 @@ export default function ProtectedRoute({ allowedRoles }) {
         state={{ from: `${location.pathname}${location.search}` }}
       />
     );
+  }
+
+  // Redirect non-subscribed users away from paid modules to the subscription page.
+  if (isAuthenticated && user && !isAdmin && accessReason === 'NO_SUBSCRIPTION') {
+    const allowed = ALLOWED_WITHOUT_SUBSCRIPTION.some((p) => location.pathname === p || location.pathname.startsWith(p + '/'));
+    if (!allowed) {
+      return <Navigate to="/subscription" replace />;
+    }
   }
 
   // مسیرهای مدیریتی فقط برای ادمینها قابل دسترسی است

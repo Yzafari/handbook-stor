@@ -30,8 +30,8 @@ async function fillValidForm(overrides = {}) {
   fireEvent.change(screen.getByLabelText('نام و نام خانوادگی'), {
     target: { value: 'Ali Rezaei' },
   });
-  fireEvent.change(screen.getByLabelText('ایمیل'), {
-    target: { value: 'ali@example.com' },
+  fireEvent.change(screen.getByLabelText('شماره موبایل'), {
+    target: { value: '09121234567' },
   });
   fireEvent.change(screen.getByLabelText('رمز عبور'), {
     target: { value: overrides.password ?? 'Password1' },
@@ -66,7 +66,7 @@ describe('RegisterForm', () => {
     fireEvent.click(screen.getByRole('button', { name: 'ثبت‌نام' }));
 
     expect(await screen.findByText('نام و نام خانوادگی الزامی است')).toBeInTheDocument();
-    expect(await screen.findByText('ایمیل الزامی است')).toBeInTheDocument();
+    expect(await screen.findByText('شماره موبایل الزامی است')).toBeInTheDocument();
     expect(await screen.findByText('رمز عبور الزامی است')).toBeInTheDocument();
     expect(registerMock).not.toHaveBeenCalled();
   });
@@ -119,7 +119,7 @@ describe('RegisterForm', () => {
     });
     expect(registerMock).toHaveBeenCalledWith({
       fullName: 'Ali Rezaei',
-      email: 'ali@example.com',
+      phone: '09121234567',
       password: 'Password1',
     });
     await waitFor(() => {
@@ -135,21 +135,21 @@ describe('RegisterForm', () => {
     });
   });
 
-  it('includes optional phone when provided', async () => {
+  it('includes optional email when provided', async () => {
     registerMock.mockResolvedValue({ id: 'u1' });
     renderForm();
     await fillValidForm();
-    fireEvent.change(screen.getByLabelText('شماره موبایل (اختیاری)'), {
-      target: { value: '09121234567' },
+    fireEvent.change(screen.getByLabelText('ایمیل (اختیاری)'), {
+      target: { value: 'ali@example.com' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'ثبت‌نام' }));
 
     await waitFor(() => {
       expect(registerMock).toHaveBeenCalledWith({
         fullName: 'Ali Rezaei',
-        email: 'ali@example.com',
-        password: 'Password1',
         phone: '09121234567',
+        password: 'Password1',
+        email: 'ali@example.com',
       });
     });
   });

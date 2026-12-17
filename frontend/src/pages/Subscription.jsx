@@ -4,18 +4,15 @@ import { CreditCard, RefreshCw } from 'lucide-react';
 
 import Button from '../components/ui/Button.jsx';
 import StatusBadge from '../components/common/StatusBadge.jsx';
-import { useToast } from '../hooks/useToast.js';
 import { EmptyState, ErrorState, LoadingState } from '../components/common/PageState.jsx';
-import { cancelMySubscription, fetchMySubscription } from '../services/subscription.service.js';
+import { fetchMySubscription } from '../services/subscription.service.js';
 import { getErrorMessage } from '../utils/api.js';
 import { formatJalaliDate, toPersianDigits } from '../utils/format.js';
 
 export default function Subscription() {
-  const toast = useToast();
   const [subscription, setSubscription] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [canceling, setCanceling] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -33,20 +30,6 @@ export default function Subscription() {
   useEffect(() => {
     load();
   }, [load]);
-
-  const handleCancel = async () => {
-    if (!window.confirm('اشتراک فعلی لغو شود؟ تا پایان تاریخ اعتبار فعال می‌ماند.')) return;
-    setCanceling(true);
-    try {
-      await cancelMySubscription();
-      toast.success('درخواست لغو اشتراک ثبت شد.');
-      await load();
-    } catch (err) {
-      toast.error(getErrorMessage(err, 'لغو اشتراک ناموفق بود.'));
-    } finally {
-      setCanceling(false);
-    }
-  };
 
   if (loading) return <LoadingState label="در حال دریافت وضعیت اشتراک..." />;
   if (error) return <ErrorState message={error} onRetry={load} />;
@@ -75,7 +58,12 @@ export default function Subscription() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="text-xs text-slate-500 dark:text-slate-400">طرح فعلی</p>
-              <p className="mt-1 text-xl font-black text-slate-900 dark:text-white">{subscription.plan?.name || subscription.planName || 'طرح اشتراک'}</p>
+              <p className="mt-1 flex flex-wrap items-center gap-2 text-xl font-black text-slate-900 dark:text-white">
+                {subscription.plan?.name || subscription.planName || 'طرح اشتراک'}
+                {subscription.isGift && (
+                  <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">اشتراک هدیه</span>
+                )}
+              </p>
             </div>
             <StatusBadge status={subscription.status || 'UNKNOWN'} />
           </div>
@@ -89,7 +77,9 @@ export default function Subscription() {
             </div>
             <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
               <dt className="text-xs text-slate-500 dark:text-slate-400">تاریخ پایان</dt>
-              <dd className="mt-1 text-sm font-bold text-slate-800 dark:text-slate-100">{formatJalaliDate(subscription.endsAt)}</dd>
+              <dd className="mt-1 text-sm font-bold text-slate-800 dark:text-slate-100">
+                {formatJalaliDate(subscription.expiresAt ?? subscription.endsAt, { hour: '2-digit', minute: '2-digit' })}
+              </dd>
             </div>
             <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
               <dt className="text-xs text-slate-500 dark:text-slate-400">تاریخ شروع</dt>
@@ -107,11 +97,6 @@ export default function Subscription() {
             <Link to="/pricing" className="rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-violet-700">
               تمدید یا ارتقای طرح
             </Link>
-            {subscription.status === 'ACTIVE' && (
-              <Button type="button" variant="outline" loading={canceling} onClick={handleCancel}>
-                لغو اشتراک
-              </Button>
-            )}
             <Link to="/profile" className="rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
               پروفایل و پرداخت‌های من
             </Link>

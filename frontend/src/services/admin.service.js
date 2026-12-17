@@ -47,6 +47,11 @@ export async function issuePasswordResetLink(id) {
   return response.data?.data ?? response.data;
 }
 
+export async function resetUserSubscription(id) {
+  const response = await api.post(`/admin/users/${encodeURIComponent(id)}/reset-subscription`);
+  return response.data?.data ?? response.data;
+}
+
 export async function updateAdminUser(id, userData) {
   const response = await api.patch(`/admin/users/${encodeURIComponent(id)}`, userData);
   return response.data?.data ?? response.data;
@@ -70,4 +75,43 @@ export async function grantGiftSubscription(payload) {
 export async function fetchAdminPlans() {
   const response = await api.get('/admin/plans');
   return response.data?.data ?? response.data ?? [];
+}
+
+export async function fetchAdminSubscriptions(params = {}) {
+  return listEnvelope(await api.get('/admin/subscriptions', { params }));
+}
+
+export async function fetchAdminSubscription(id) {
+  const response = await api.get(`/admin/subscriptions/${encodeURIComponent(id)}`);
+  return response.data?.data ?? response.data;
+}
+
+export async function extendAdminSubscription(id, payload) {
+  const response = await api.post(`/admin/subscriptions/${encodeURIComponent(id)}/extend`, payload);
+  return response.data?.data?.subscription ?? response.data?.data ?? response.data;
+}
+
+export async function updateAdminSubscriptionDates(id, payload) {
+  const response = await api.patch(`/admin/subscriptions/${encodeURIComponent(id)}/dates`, payload);
+  return response.data?.data?.subscription ?? response.data?.data ?? response.data;
+}
+
+export async function suspendAdminSubscription(id, payload = {}) {
+  const response = await api.post(`/admin/subscriptions/${encodeURIComponent(id)}/suspend`, payload);
+  return response.data?.data?.subscription ?? response.data?.data ?? response.data;
+}
+
+export async function resumeAdminSubscription(id, payload = {}) {
+  const response = await api.post(`/admin/subscriptions/${encodeURIComponent(id)}/resume`, payload);
+  return response.data?.data?.subscription ?? response.data?.data ?? response.data;
+}
+
+export async function cancelAdminSubscription(id, payload = {}) {
+  const response = await api.post(`/admin/subscriptions/${encodeURIComponent(id)}/cancel`, payload);
+  return response.data?.data?.subscription ?? response.data?.data ?? response.data;
+}
+
+export async function activatePaidSubscription(paymentId) {
+  const response = await api.post('/admin/subscriptions/activate-payment', { paymentId });
+  return response.data?.data?.subscription ?? response.data?.data ?? response.data;
 }

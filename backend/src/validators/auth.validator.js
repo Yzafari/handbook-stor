@@ -2,12 +2,13 @@ import { z } from 'zod';
 import { PROVINCE_VALUES } from '../config/provinces.js';
 
 const email = z
-  .string({ required_error: 'ایمیل الزامی است', invalid_type_error: 'ایمیل نامعتبر است' })
+  .string({ invalid_type_error: 'ایمیل نامعتبر است' })
   .trim()
   .toLowerCase()
-  .min(1, 'ایمیل الزامی است')
   .max(254, 'ایمیل بیش از حد طولانی است')
-  .email('فرمت ایمیل معتبر نیست');
+  .email('فرمت ایمیل معتبر نیست')
+  .optional()
+  .or(z.literal('').transform(() => undefined));
 
 const strongPassword = z
   .string({ required_error: 'رمز عبور الزامی است', invalid_type_error: 'رمز عبور نامعتبر است' })
@@ -37,6 +38,9 @@ export const registerSchema = {
     fullName,
     phone,
     province: z.enum(PROVINCE_VALUES).optional(),
+  }).refine((d) => Boolean(d.email || d.phone), {
+    message: 'شماره موبایل یا ایمیل الزامی است',
+    path: ['phone'],
   }),
 };
 
@@ -103,6 +107,7 @@ export const phoneAuthSchema = {
       fullName: z.string().trim().min(2, 'نام باید حداقل ۲ کاراکتر باشد').max(100).optional(),
       province: z.enum(PROVINCE_VALUES).optional(),
       jobRole: z.string().trim().max(50).optional(),
+      email: z.string().trim().toLowerCase().max(254).email('فرمت ایمیل معتبر نیست').optional().or(z.literal('').transform(() => undefined)),
       // auto: sign in or create the account; login: only existing accounts;
       // register: only new accounts.
       mode: z.enum(['auto', 'login', 'register']).optional(),

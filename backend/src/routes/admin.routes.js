@@ -22,6 +22,11 @@ import {
   checkSubscriptionCodeQuery,
   updateSubscriptionCodeBody,
   giftSubscriptionBody,
+  listSubscriptionsQuery,
+  extendSubscriptionBody,
+  updateSubscriptionDatesBody,
+  activatePaidSubscriptionBody,
+  subscriptionReasonBody,
 } from '../validators/admin.validator.js';
 
 import * as adminController from '../controllers/admin.controller.js';
@@ -76,6 +81,12 @@ router.post(
   authorizeRoles(ROLES.SUPER_ADMIN),
   validate({ params: idParamSchema }),
   adminController.unblockUser,
+);
+router.post(
+  '/users/:id/reset-subscription',
+  authorizeRoles(ROLES.SUPER_ADMIN),
+  validate({ params: idParamSchema }),
+  adminController.resetUserSubscription,
 );
 router.delete(
   '/users/:id',
@@ -150,6 +161,54 @@ router.post(
   authorizeRoles(ROLES.SUPER_ADMIN),
   validate({ body: giftSubscriptionBody }),
   adminController.grantGiftSubscription,
+);
+router.post(
+  '/subscriptions/activate-payment',
+  authorizeRoles(ROLES.SUPER_ADMIN),
+  validate({ body: activatePaidSubscriptionBody }),
+  adminController.activatePaidSubscription,
+);
+router.get(
+  '/subscriptions',
+  authorizeRoles(ROLES.SUPER_ADMIN),
+  validate({ query: listSubscriptionsQuery }),
+  adminController.listSubscriptions,
+);
+router.get(
+  '/subscriptions/:id',
+  authorizeRoles(ROLES.SUPER_ADMIN),
+  validate({ params: idParamSchema }),
+  adminController.getSubscriptionDetail,
+);
+router.post(
+  '/subscriptions/:id/extend',
+  authorizeRoles(ROLES.SUPER_ADMIN),
+  validate({ params: idParamSchema, body: extendSubscriptionBody }),
+  adminController.extendSubscription,
+);
+router.patch(
+  '/subscriptions/:id/dates',
+  authorizeRoles(ROLES.SUPER_ADMIN),
+  validate({ params: idParamSchema, body: updateSubscriptionDatesBody }),
+  adminController.updateSubscriptionDates,
+);
+router.post(
+  '/subscriptions/:id/suspend',
+  authorizeRoles(ROLES.SUPER_ADMIN),
+  validate({ params: idParamSchema, body: subscriptionReasonBody }),
+  adminController.suspendSubscription,
+);
+router.post(
+  '/subscriptions/:id/resume',
+  authorizeRoles(ROLES.SUPER_ADMIN),
+  validate({ params: idParamSchema, body: subscriptionReasonBody }),
+  adminController.resumeSubscription,
+);
+router.post(
+  '/subscriptions/:id/cancel',
+  authorizeRoles(ROLES.SUPER_ADMIN),
+  validate({ params: idParamSchema, body: subscriptionReasonBody }),
+  adminController.cancelSubscription,
 );
 
 router.get('/plans', adminController.listAllPlans);

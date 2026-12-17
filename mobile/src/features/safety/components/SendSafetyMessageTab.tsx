@@ -14,7 +14,13 @@ import {
 } from '../safetyText';
 import type { SafetyMessage } from '../safetyTypes';
 import { useSafetyTheme } from '../useSafetyTheme';
-import { sendSafetyMessageToBale, type SafetyVideoAttachment } from '../baleMessageApi';
+import {
+  listMySafetyMessages,
+  saveSafetyMessageRecord,
+  sendSafetyMessageToBale,
+  type MySafetyMessage,
+  type SafetyVideoAttachment,
+} from '../baleMessageApi';
 import { SafetyAccordion } from './SafetyAccordion';
 import { SafetyToast } from './SafetyToast';
 
@@ -30,7 +36,7 @@ export function SendSafetyMessageTab() {
   const service = useSafetyService();
   const { ui, textAlign, rowDirection } = useSafetyTheme();
 
-  const [messages, setMessages] = useState<SafetyMessage[]>([]);
+  const [messages, setMessages] = useState<MySafetyMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
 
@@ -45,10 +51,16 @@ export function SendSafetyMessageTab() {
   const load = useCallback(() => {
     setLoading(true);
     setLoadError('');
-    service
-      .listMessages()
+    listMySafetyMessages()
       .then(setMessages)
-      .catch(() => setLoadError('دریافت پیام‌های همکاران انجام نشد.'))
+      .catch(async () => {
+        try {
+          const local = await service.listMessages();
+          setMessages(local.map((item) => ({ ...item, id: item.id })));
+        } catch {
+          setLoadError('دریافت پیام‌های همکاران انجام نشد.');
+        }
+      })
       .finally(() => setLoading(false));
   }, [service]);
 
@@ -92,10 +104,20 @@ export function SendSafetyMessageTab() {
         text: result.value.text,
         video,
       });
-      // نسخهٔ محلی فقط برای نمایش «پیام‌های اخیر» خود کاربر است.
+      // ثبت روی سرور مشترک تا وب و موبایل هر دو همان فهرست را ببینند؛
+      // نسخهٔ محلی فقط پشتیبان آفلاین است.
+      const saved = await saveSafetyMessageRecord({
+        text: result.value.text,
+        location: result.value.location,
+      }).catch(() => null);
+      if (saved) {
+        setMessages((current) => [saved, ...current]);
+      }
       await service
         .sendMessage(result.value)
-        .then((message) => setMessages((current) => [message, ...current]))
+        .then((message) => {
+          if (!saved) setMessages((current) => [message, ...current]);
+        })
         .catch(() => {});
 
       setName('');

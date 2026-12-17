@@ -4,12 +4,13 @@ const requiredString = (message) =>
   z.string({ error: message }).trim().min(1, message);
 
 const emailSchema = z
-  .string({ error: 'ایمیل الزامی است' })
+  .string()
   .trim()
-  .min(1, 'ایمیل الزامی است')
   .email('ایمیل معتبر نیست')
   .max(254, 'ایمیل بیش از حد طولانی است.')
-  .transform((value) => value.toLowerCase());
+  .transform((value) => value.toLowerCase())
+  .optional()
+  .or(z.literal('').transform(() => undefined));
 
 const passwordSchema = z
   .string({ error: 'رمز عبور الزامی است' })
@@ -60,7 +61,7 @@ export const registerSchema = z
     fullName: requiredString('نام و نام خانوادگی الزامی است')
       .min(2, 'نام باید حداقل ۲ کاراکتر باشد.')
       .max(100, 'نام بیش از حد طولانی است.'),
-    phone: phoneSchema,
+    phone: z.string({ error: 'شماره موبایل الزامی است' }).trim().min(1, 'شماره موبایل الزامی است').max(20, 'شماره تلفن بیش از حد طولانی است.'),
     // The confirmation field is part of the form and must be validated here,
     // otherwise a mismatched confirmation is silently accepted.
     confirmPassword: z

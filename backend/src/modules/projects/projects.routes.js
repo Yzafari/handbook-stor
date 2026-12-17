@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate } from '../../middlewares/auth.middleware.js';
+import { requireFeature } from '../../middlewares/feature-access.middleware.js';
+import { FEATURES } from '../../config/plan-features.js';
 import { validate } from '../../middlewares/validation.middleware.js';
 import * as controller from './projects.controller.js';
 import { requireProjectPermission } from './access.js';
@@ -108,6 +110,7 @@ const addMemberSchema = z.object({
 });
 
 router.use(authenticate);
+router.use(requireFeature(FEATURES.PROJECTS));
 
 router.post(
   '/',

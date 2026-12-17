@@ -52,7 +52,9 @@ export const phoneRegisterWeb = asyncHandler(async (req, res) => {
       fullName: req.body.fullName,
       province: req.body.province,
       jobRole: req.body.jobRole,
+      email: req.body.email,
       mode: 'register',
+      platform: 'WEB',
     },
     req,
   );
@@ -70,7 +72,9 @@ export const phoneAuthWeb = asyncHandler(async (req, res) => {
       fullName: req.body.fullName,
       province: req.body.province,
       jobRole: req.body.jobRole,
+      email: req.body.email,
       mode: req.body?.mode ?? 'auto',
+      platform: 'WEB',
     },
     req,
   );
@@ -81,7 +85,7 @@ export const phoneAuthWeb = asyncHandler(async (req, res) => {
 // Login only: the number must already exist.
 export const phoneLoginWeb = asyncHandler(async (req, res) => {
   const session = await loginWithPhone(
-    { phoneNumber: req.body.phoneNumber, password: req.body.password },
+    { phoneNumber: req.body.phoneNumber, password: req.body.password, platform: 'WEB' },
     req,
   );
 

@@ -21,7 +21,7 @@ export const listUsers = asyncHandler(async (req, res) => {
 });
 
 export const getUserDetail = asyncHandler(async (req, res) => {
-  return ok(res, await adminService.getUserDetail(req.params.id));
+  return ok(res, await adminService.getUserDetail(req.params.id, req.user));
 });
 
 export const updateUser = asyncHandler(async (req, res) => {
@@ -74,6 +74,15 @@ export const deleteUser = asyncHandler(async (req, res) => {
   return ok(res, { user });
 });
 
+export const resetUserSubscription = asyncHandler(async (req, res) => {
+  const result = await adminService.resetUserSubscription({
+    id: req.params.id,
+    actor: req.user,
+    req,
+  });
+  return ok(res, result);
+});
+
 export const checkSubscriptionCode = asyncHandler(async (req, res) => {
   return ok(res, await adminService.checkSubscriptionCode({ code: req.query.code, excludeId: req.query.excludeId }));
 });
@@ -90,6 +99,74 @@ export const updateSubscriptionCode = asyncHandler(async (req, res) => {
 
 export const grantGiftSubscription = asyncHandler(async (req, res) => {
   const subscription = await adminService.grantGiftSubscription({
+    body: req.body,
+    actor: req.user,
+    req,
+  });
+  return ok(res, { subscription });
+});
+
+export const listSubscriptions = asyncHandler(async (req, res) => {
+  const result = await adminService.listSubscriptions(req.query);
+  return ok(res, result.items, undefined, result.meta);
+});
+
+export const getSubscriptionDetail = asyncHandler(async (req, res) => {
+  return ok(res, await adminService.getSubscriptionDetail(req.params.id));
+});
+
+export const extendSubscription = asyncHandler(async (req, res) => {
+  const subscription = await adminService.extendSubscription({
+    id: req.params.id,
+    body: req.body,
+    actor: req.user,
+    req,
+  });
+  return ok(res, { subscription });
+});
+
+export const updateSubscriptionDates = asyncHandler(async (req, res) => {
+  const subscription = await adminService.updateSubscriptionDates({
+    id: req.params.id,
+    body: req.body,
+    actor: req.user,
+    req,
+  });
+  return ok(res, { subscription });
+});
+
+export const suspendSubscription = asyncHandler(async (req, res) => {
+  const subscription = await adminService.suspendSubscription({
+    id: req.params.id,
+    body: req.body,
+    actor: req.user,
+    req,
+  });
+  return ok(res, { subscription });
+});
+
+export const resumeSubscription = asyncHandler(async (req, res) => {
+  const subscription = await adminService.resumeSubscription({
+    id: req.params.id,
+    body: req.body,
+    actor: req.user,
+    req,
+  });
+  return ok(res, { subscription });
+});
+
+export const cancelSubscription = asyncHandler(async (req, res) => {
+  const subscription = await adminService.cancelSubscriptionAdmin({
+    id: req.params.id,
+    body: req.body,
+    actor: req.user,
+    req,
+  });
+  return ok(res, { subscription });
+});
+
+export const activatePaidSubscription = asyncHandler(async (req, res) => {
+  const subscription = await adminService.activatePaidSubscription({
     body: req.body,
     actor: req.user,
     req,

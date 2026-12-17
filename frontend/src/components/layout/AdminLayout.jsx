@@ -4,6 +4,7 @@ import {
   Activity,
   ArrowLeft,
   BarChart3,
+  CalendarClock,
   CreditCard,
   FileSearch,
   Database,
@@ -37,6 +38,12 @@ const ADMIN_NAVIGATION = [
     to: '/admin/users',
     label: 'کاربران',
     icon: Users
+  },
+  {
+    to: '/admin/subscriptions',
+    label: 'اشتراک‌ها',
+    icon: CalendarClock,
+    superAdminOnly: true
   },
   {
     to: '/admin/payments',
@@ -95,10 +102,10 @@ const ADMIN_NAVIGATION = [
   }
 ];
 
-function NavigationLinks({ onNavigate }) {
+function NavigationLinks({ onNavigate, isSuperAdmin = false }) {
   return (
     <nav aria-label="منوی مدیریت" className="space-y-1 px-3 py-4">
-      {ADMIN_NAVIGATION.map((item) => {
+      {ADMIN_NAVIGATION.filter((item) => !item.superAdminOnly || isSuperAdmin).map((item) => {
         const Icon = item.icon;
 
         return (
@@ -124,7 +131,7 @@ function NavigationLinks({ onNavigate }) {
   );
 }
 
-function SidebarContent({ user, onNavigate, onLogout, logoutLoading }) {
+function SidebarContent({ user, onNavigate, onLogout, logoutLoading, isSuperAdmin = false }) {
   return (
     <div className="flex h-full flex-col">
       <div className="border-b border-slate-100 px-5 py-5 dark:border-slate-800">
@@ -139,7 +146,7 @@ function SidebarContent({ user, onNavigate, onLogout, logoutLoading }) {
         </div>
       </div>
 
-      <NavigationLinks onNavigate={onNavigate} />
+      <NavigationLinks onNavigate={onNavigate} isSuperAdmin={isSuperAdmin} />
 
       <div className="mt-auto border-t border-slate-100 p-4 dark:border-slate-800">
         <Link
@@ -178,6 +185,7 @@ function SidebarContent({ user, onNavigate, onLogout, logoutLoading }) {
 
 export default function AdminLayout() {
   const { user, logout } = useAuth();
+  const isSuperAdmin = String(user?.role ?? '').toUpperCase() === 'SUPER_ADMIN';
   const toast = useToast();
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -207,6 +215,7 @@ export default function AdminLayout() {
           user={user}
           onLogout={handleLogout}
           logoutLoading={logoutLoading}
+          isSuperAdmin={isSuperAdmin}
         />
       </aside>
 
@@ -234,6 +243,7 @@ export default function AdminLayout() {
               onNavigate={closeMobileMenu}
               onLogout={handleLogout}
               logoutLoading={logoutLoading}
+              isSuperAdmin={isSuperAdmin}
             />
           </aside>
         </div>

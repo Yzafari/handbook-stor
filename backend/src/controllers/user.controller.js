@@ -2,6 +2,7 @@ import asyncHandler from '../utils/asyncHandler.util.js';
 import { ok } from '../utils/response.util.js';
 import * as userService from '../services/user.service.js';
 import * as safetyService from '../services/safety.service.js';
+import { getMyFeatureAccess } from '../services/feature-access.service.js';
 
 function parsePagination(query = {}) {
   const page = Math.max(1, parseInt(query.page, 10) || 1);
@@ -22,6 +23,10 @@ export const updateMe = asyncHandler(async (req, res) => {
 export const uploadAvatar = asyncHandler(async (req, res) => {
   const result = await userService.saveAvatar(req.user.id, req.file);
   return ok(res, result, 'آواتار با موفقیت به‌روزرسانی شد');
+});
+
+export const getAccess = asyncHandler(async (req, res) => {
+  return ok(res, await getMyFeatureAccess(req.user.id));
 });
 
 export const getDashboard = asyncHandler(async (req, res) => {

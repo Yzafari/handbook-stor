@@ -22,7 +22,17 @@ async function main() {
   await prisma.plan.upsert({
     where: { id: 'default-plan-1' },
     update: {},
-    create: { id: 'default-plan-1', name: 'پلن یک ماهه', description: 'دسترسی یک ماهه', price: 100000, durationDays: 30, isActive: true },
+    create: { id: 'default-plan-1', name: 'اشتراک ماهانه', description: 'دسترسی یک ماهه', price: 100000, durationDays: 30, isActive: true },
+  });
+  await prisma.plan.upsert({
+    where: { id: 'default-plan-2' },
+    update: {},
+    create: { id: 'default-plan-2', name: 'اشتراک شش‌ماهه', description: 'دسترسی شش ماهه', price: 500000, durationDays: 180, isActive: true },
+  });
+  await prisma.plan.upsert({
+    where: { id: 'default-plan-3' },
+    update: {},
+    create: { id: 'default-plan-3', name: 'اشتراک سالانه', description: 'دسترسی یک ساله', price: 900000, durationDays: 365, isActive: true },
   });
 }
 

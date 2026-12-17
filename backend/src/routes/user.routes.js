@@ -60,6 +60,7 @@ router.get('/me', userController.getMe);
 router.patch('/me', validate({ body: updateProfileSchema }), userController.updateMe);
 router.post('/me/avatar', uploadAvatar, userController.uploadAvatar);
 router.get('/me/dashboard', userController.getDashboard);
+router.get('/me/access', userController.getAccess);
 router.get('/me/payments', validate({ query: paginationQuerySchema }), userController.getPayments);
 router.get('/me/notifications', validate({ query: paginationQuerySchema }), userController.getNotifications);
 router.patch('/me/notifications/:id/read', userController.readNotification);

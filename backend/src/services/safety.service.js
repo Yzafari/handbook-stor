@@ -64,6 +64,21 @@ export async function createSafetyMessage(userId, payload = {}) {
 }
 
 /**
+ * List the signed-in user's own safety messages, newest first.
+ * Shared by web and mobile so both show the same recent list.
+ */
+export async function listUserSafetyMessages(userId, limit = 50) {
+  if (!userId) throw new AppError(401, 'UNAUTHORIZED', 'کاربر احراز هویت نشده است');
+  const take = Math.min(Math.max(Number(limit) || 50, 1), 100);
+  return prisma.safetyMessage.findMany({
+    where: { userId },
+    orderBy: { createdAt: 'desc' },
+    take,
+    select: safetyMessageSelect(),
+  });
+}
+
+/**
  * List safety messages, optionally filtered by ?status=.
  */
 const SAFETY_MESSAGE_STATUSES = ['PENDING', 'APPROVED', 'REJECTED'];

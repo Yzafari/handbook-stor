@@ -3,15 +3,23 @@ import { AppError } from '../utils/response.util.js';
 import { logEvent } from './audit.service.js';
 import { createNotification } from './notification.service.js';
 import { sendExpiryReminderEmail, sendExpiredEmail } from './email.service.js';
-import { AUDIT_ACTIONS, PAYMENT } from '../config/constants.js';
-import { getTehranJalaliDayKey } from '../utils/jalali.js';
+import { AUDIT_ACTIONS } from '../config/constants.js';
+import {
+  getTehranJalaliDayKey,
+  getTehranCalendarDayDiff,
+  formatTehranJalaliDateTime,
+} from '../utils/jalali.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_DURATION_DAYS = 30;
-const REMINDER_DEDUPE_DAYS = 7;
+export const EXPIRY_WARNING_DAYS = [7, 3, 1, 0];
 
 function toDate(value) {
   return value ? new Date(value) : null;
+}
+
+function expiryOf(sub) {
+  return toDate(sub?.expiresAt) ?? toDate(sub?.endDate);
 }
 
 function daysRemaining(endDate, now = new Date()) {
@@ -19,9 +27,24 @@ function daysRemaining(endDate, now = new Date()) {
   return Math.max(0, Math.ceil((endDate.getTime() - now.getTime()) / DAY_MS));
 }
 
+const persianDigits = (value) => String(value).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]);
+
+// A subscription only gives access while it is ACTIVE and not past its expiry.
+// `expiresAt` is the source of truth; `endDate` remains the fallback for old rows.
+function activeSubscriptionWhere(userId, now = new Date()) {
+  return {
+    userId,
+    status: 'ACTIVE',
+    OR: [
+      { expiresAt: { gt: now } },
+      { expiresAt: null, endDate: { gt: now } },
+    ],
+  };
+}
+
 export async function getActiveSubscription(userId) {
   return prisma.subscription.findFirst({
-    where: { userId, status: { in: ['ACTIVE', 'CANCELED'] }, endDate: { gt: new Date() } },
+    where: activeSubscriptionWhere(userId),
     include: { plan: true },
     orderBy: { endDate: 'desc' },
   });
@@ -45,15 +68,18 @@ export async function getActiveSubscriptionByPhoneNumber(phoneNumber) {
 export function toPublicSubscription(sub) {
   if (!sub) return null;
   const endDate = toDate(sub.endDate);
+  const expiresAt = expiryOf(sub);
   return {
     id: sub.id,
     subscriptionCode: sub.subscriptionCode ?? null,
     status: sub.status,
+    source: sub.source ?? 'PURCHASE',
+    isGift: (sub.source ?? 'PURCHASE') === 'GIFT',
     startDate: toDate(sub.startDate),
-    expiresAt: toDate(sub.expiresAt) ?? endDate,
+    expiresAt,
     startsAt: sub.startDate,
-    endsAt: endDate,
-    daysRemaining: daysRemaining(endDate),
+    endsAt: endDate ?? expiresAt,
+    daysRemaining: daysRemaining(expiresAt),
     plan: sub.plan ?? null,
   };
 }
@@ -97,53 +123,41 @@ export async function generateSubscriptionCode(client = prisma, now = new Date()
   throw new AppError(500, 'SUBSCRIPTION_CODE_FAILED', 'تولید شناسه اشتراک ناموفق بود');
 }
 
-export async function cancelSubscription(userId) {
-  const sub = await getActiveSubscription(userId);
-  if (!sub) throw new AppError(404, 'NOT_FOUND', 'اشتراک فعالی یافت نشد');
-
-  if (sub.status === 'CANCELED') {
-    return toPublicSubscription(sub);
-  }
-
-  const updated = await prisma.subscription.update({
-    where: { id: sub.id },
-    data: { status: 'CANCELED' },
-  });
-
-  await logEvent({
-    userId,
-    action: AUDIT_ACTIONS.SUBSCRIPTION_CANCELED,
-    entity: 'Subscription',
-    entityId: sub.id,
-  });
-
-  return toPublicSubscription({ ...updated, plan: sub.plan });
-}
-
-export async function activateSubscription(tx, { userId, planId, durationDays }) {
+/**
+ * Creates a subscription or extends the current active one.
+ * Extending always starts from the current expiry when it is still in the
+ * future (purchased or gift), otherwise from `now`.
+ * `source` is 'PURCHASE' for paid flows and 'GIFT' for admin/promotional gifts.
+ */
+export async function activateSubscription(tx, { userId, planId, durationDays, source = 'PURCHASE', now = new Date() }) {
   const client = tx ?? prisma;
 
   const plan = await client.plan.findUnique({ where: { id: planId } });
   if (!plan) throw new AppError(404, 'NOT_FOUND', 'پلن یافت نشد');
 
   const days = Number(durationDays) > 0 ? Number(durationDays) : DEFAULT_DURATION_DAYS;
-  const now = new Date();
+  const normalizedSource = source === 'GIFT' ? 'GIFT' : 'PURCHASE';
 
   const currentSub = await client.subscription.findFirst({
-    where: { userId, status: 'ACTIVE', endDate: { gt: now } },
+    where: activeSubscriptionWhere(userId, now),
     orderBy: { endDate: 'desc' },
   });
 
   if (currentSub) {
-    const base = currentSub.endDate && currentSub.endDate > now ? currentSub.endDate : now;
-    const nextEnd = new Date(base.getTime() + days * DAY_MS);
+    const base = expiryOf(currentSub) && expiryOf(currentSub) > now ? expiryOf(currentSub) : now;
+    const nextExpiry = new Date(base.getTime() + days * DAY_MS);
     return client.subscription.update({
       where: { id: currentSub.id },
-      data: { planId, endDate: nextEnd, expiresAt: nextEnd },
+      data: {
+        planId,
+        endDate: nextExpiry,
+        expiresAt: nextExpiry,
+        ...(normalizedSource === 'GIFT' ? { source: 'GIFT' } : {}),
+      },
     });
   }
 
-  const endDate = new Date(now.getTime() + days * DAY_MS);
+  const expiresAt = new Date(now.getTime() + days * DAY_MS);
   const subscriptionCode = await generateSubscriptionCode(client, now);
 
   const created = await client.subscription.create({
@@ -152,9 +166,10 @@ export async function activateSubscription(tx, { userId, planId, durationDays })
       userId,
       planId,
       status: 'ACTIVE',
+      source: normalizedSource,
       startDate: now,
-      endDate,
-      expiresAt: endDate,
+      endDate: expiresAt,
+      expiresAt,
     },
   });
   await client.subscriptionCodeHistory.updateMany({
@@ -164,27 +179,36 @@ export async function activateSubscription(tx, { userId, planId, durationDays })
   return created;
 }
 
-export async function expireDueSubscriptions() {
-  const now = new Date();
-
+/** Marks overdue ACTIVE subscriptions as EXPIRED and records an in-app notice. */
+export async function expireDueSubscriptions(now = new Date()) {
   const dueSubs = await prisma.subscription.findMany({
-    where: { status: 'ACTIVE', endDate: { lt: now } },
-    include: { user: true },
+    where: {
+      status: 'ACTIVE',
+      OR: [
+        { expiresAt: { lt: now } },
+        { expiresAt: null, endDate: { lt: now } },
+      ],
+    },
+    include: { user: true, plan: true },
   });
 
   let processed = 0;
 
   for (const sub of dueSubs) {
-    await prisma.subscription.update({
-      where: { id: sub.id },
+    const expiresAt = expiryOf(sub);
+    const updated = await prisma.subscription.updateMany({
+      where: { id: sub.id, status: 'ACTIVE' },
       data: { status: 'EXPIRED' },
     });
+    if (updated.count === 0) continue;
 
     await createNotification({
       userId: sub.userId,
       type: 'SUBSCRIPTION_EXPIRED',
       title: 'اشتراک منقضی شد',
-      body: 'اشتراک شما به پایان رسید. برای ادامه استفاده، لطفا پلن جدیدی خریداری کنید.',
+      body: `اشتراک ${sub.plan?.name ?? ''} شما در تاریخ ${formatTehranJalaliDateTime(expiresAt)} به پایان رسید. برای ادامه استفاده، لطفا پلن جدیدی خریداری کنید.`,
+      subscriptionId: sub.id,
+      dedupeKey: `subscription-expired:${sub.id}:${expiresAt ? expiresAt.toISOString() : 'unknown'}`,
     });
 
     await logEvent({
@@ -204,17 +228,58 @@ export async function expireDueSubscriptions() {
   return processed;
 }
 
-export async function sendExpiryReminders() {
-  const now = new Date();
-  
-  // خواندن از فایل تنظیمات با یک مقدار پشتیبان برای امنیت بیشتر
-  const reminderDays = PAYMENT?.REMINDER_DAYS_BEFORE ?? 3; 
-  const threshold = new Date(now.getTime() + (reminderDays * DAY_MS));
+/**
+ * Chooses the reminder window (7, 3, 1, or 0 days) from the independent
+ * `expiresAt` field using Asia/Tehran calendar days. Returns null outside the
+ * warning range or after expiry.
+ */
+export function getExpiryReminderWindow(expiresAt, now = new Date()) {
+  const expiry = toDate(expiresAt);
+  if (!expiry) return null;
+  const diff = getTehranCalendarDayDiff(expiry, now);
+  if (!Number.isFinite(diff) || diff < 0 || diff > 7) return null;
+  if (diff === 0) return 0;
+  if (diff === 1) return 1;
+  if (diff <= 3) return 3;
+  return 7;
+}
+
+/** Stable key per subscription, expiry timestamp and warning window. */
+export function buildExpiryReminderDedupeKey(subscriptionId, expiresAt, windowDays) {
+  const expiry = toDate(expiresAt);
+  return `subscription-expiry:${subscriptionId}:${expiry ? expiry.toISOString() : 'unknown'}:${windowDays}`;
+}
+
+export function buildExpiryReminderMessage({ windowDays, planName, expiresAt }) {
+  const when = formatTehranJalaliDateTime(expiresAt);
+  const plan = planName ? `اشتراک ${planName} شما` : 'اشتراک شما';
+  if (windowDays === 0) {
+    return {
+      title: 'روز پایان اشتراک',
+      body: `${plan} امروز (${when}) به پایان می‌رسد.`,
+    };
+  }
+  return {
+    title: 'هشدار نزدیک شدن به پایان اشتراک',
+    body: `${plan} ${persianDigits(windowDays)} روز دیگر (${when}) به پایان می‌رسد.`,
+  };
+}
+
+/**
+ * Sends in-app reminders for 7, 3, 1 days before expiry and on expiry day.
+ * Base field is `expiresAt` only (never the code prefix). Each window is
+ * deduplicated by subscription + expiry timestamp + window, so renewals with a
+ * new expiry create fresh reminders while old ones never repeat.
+ * No SMS is sent.
+ */
+export async function sendExpiryReminders({ now = new Date() } = {}) {
+  const from = new Date(now.getTime() - DAY_MS);
+  const to = new Date(now.getTime() + 8 * DAY_MS);
 
   const subs = await prisma.subscription.findMany({
     where: {
       status: 'ACTIVE',
-      endDate: { gt: now, lte: threshold },
+      expiresAt: { gte: from, lte: to },
     },
     include: { user: true, plan: true },
   });
@@ -222,22 +287,25 @@ export async function sendExpiryReminders() {
   let processed = 0;
 
   for (const sub of subs) {
-    const alreadyReminded = await prisma.notification.findFirst({
-      where: {
-        userId: sub.userId,
-        type: 'SUBSCRIPTION_EXPIRING',
-        createdAt: { gte: new Date(now.getTime() - REMINDER_DEDUPE_DAYS * DAY_MS) },
-      },
-      select: { id: true },
-    });
-    if (alreadyReminded) continue;
+    const windowDays = getExpiryReminderWindow(sub.expiresAt, now);
+    if (windowDays === null) continue;
 
-    await createNotification({
+    const dedupeKey = buildExpiryReminderDedupeKey(sub.id, sub.expiresAt, windowDays);
+    const message = buildExpiryReminderMessage({
+      windowDays,
+      planName: sub.plan?.name,
+      expiresAt: sub.expiresAt,
+    });
+
+    const created = await createNotification({
       userId: sub.userId,
       type: 'SUBSCRIPTION_EXPIRING',
-      title: 'یادآوری انقضا',
-      body: `اشتراک ${sub.plan?.name ?? ''} شما تا ${reminderDays} روز دیگر به پایان می‌رسد.`,
+      title: message.title,
+      body: message.body,
+      subscriptionId: sub.id,
+      dedupeKey,
     });
+    if (!created) continue; // duplicate for this subscription + window
 
     if (sub.user?.email) {
       await sendExpiryReminderEmail(sub.user);

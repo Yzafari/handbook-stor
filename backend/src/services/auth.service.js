@@ -51,47 +51,69 @@ export function toPublicUser(dbUser) {
   };
 }
 
-/** Register a new user. */
+/** Register a new user. Email is optional when a phone number is provided. */
 export async function register(data) {
-  const existing = await prisma.user.findUnique({
-    where: { email: data.email },
-  });
+  const phone = data.phone || data.phoneNumber;
+  const email = (typeof data.email === 'string' && data.email.trim()) ? data.email.trim().toLowerCase() : null;
 
-  if (existing) {
-    throw new AppError(
-      409,
-      'CONFLICT',
-      'این ایمیل قبلا ثبت شده است'
-    );
+  // Phone-based registration (preferred): account keyed by phone number.
+  if (phone) {
+    const normalized = normalizePhoneNumber(phone);
+    const existingByPhone = await prisma.user.findUnique({ where: { phoneNumber: normalized } });
+    if (existingByPhone) {
+      throw new AppError(409, 'CONFLICT', 'این شماره موبایل قبلا ثبت شده است');
+    }
+    if (email) {
+      const existingByEmail = await prisma.user.findUnique({ where: { email } });
+      if (existingByEmail) {
+        throw new AppError(409, 'CONFLICT', 'این ایمیل قبلا ثبت شده است');
+      }
+    }
+    const passwordHash = await hashPassword(data.password || data.passwordHash);
+    const user = await prisma.user.create({
+      data: {
+        phoneNumber: normalized,
+        email,
+        password: passwordHash,
+        name: data.fullName || data.name || 'کاربر جدید',
+        jobRole: data.jobRole ?? null,
+        province: data.province ?? null,
+        phoneEncrypted: encrypt(normalized),
+        phoneHash: hashPhone(normalized),
+        role: 'USER',
+      },
+    });
+    await logEvent({ action: AUDIT_ACTIONS.REGISTER, entity: 'User', entityId: user.id });
+    return toPublicUser(user);
   }
 
-  const passwordHash = await hashPassword(
-    data.password || data.passwordHash
-  );
-
+  // Legacy email-based registration (email required when no phone).
+  if (!email) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'شماره موبایل یا ایمیل الزامی است');
+  }
+  const existing = await prisma.user.findUnique({ where: { email } });
+  if (existing) {
+    throw new AppError(409, 'CONFLICT', 'این ایمیل قبلا ثبت شده است');
+  }
+  const passwordHash = await hashPassword(data.password || data.passwordHash);
   const user = await prisma.user.create({
     data: {
-      email: data.email,
+      email,
       password: passwordHash,
       name: data.fullName || data.name || 'کاربر جدید',
       jobRole: data.jobRole ?? null,
       province: data.province ?? null,
-      phoneEncrypted: data.phone ? encrypt(data.phone) : null,
+      phoneEncrypted: null,
       role: 'USER',
     },
   });
-
-  await logEvent({
-    action: AUDIT_ACTIONS.REGISTER,
-    entity: 'User',
-    entityId: user.id,
-  });
-
+  await logEvent({ action: AUDIT_ACTIONS.REGISTER, entity: 'User', entityId: user.id });
   return toPublicUser(user);
 }
 
 /** Login. */
-export async function login({ email, password }, req = null) {
+export async function login({ email, password, platform }, req = null) {
+  const loginPlatform = normalizePlatform(platform ?? req?.body?.platform ?? req?.platform);
   const user = await prisma.user.findUnique({
     where: { email },
   });
@@ -137,7 +159,7 @@ export async function login({ email, password }, req = null) {
     throw new AppError(401, 'UNAUTHORIZED', 'ایمیل یا رمز عبور اشتباه است');
   }
 
-  const {
+    const {
     token: refreshToken,
     tokenHash,
     expiresAt,
@@ -147,27 +169,41 @@ export async function login({ email, password }, req = null) {
   // link issued before this login stops working.
   const nextTokenVersion = Number(user.tokenVersion ?? 0) + 1;
 
-  await prisma.$transaction([
-    prisma.user.update({
-      where: { id: user.id },
-      data: {
-        failedLoginCount: 0,
-        lockedUntil: null,
-        lastLoginAt: new Date(),
-        tokenVersion: { increment: 1 },
-      },
-    }),
-
-    prisma.refreshToken.create({
-      data: {
-        userId: user.id,
-        tokenHash,
-        expiresAt,
-        ip: req?.ip ?? null,
-        userAgent: req?.headers?.['user-agent'] ?? null,
-      },
-    }),
-  ]);
+  const nowTs = new Date();
+  try {
+    await prisma.$transaction(async (tx) => {
+      const existingSession = await tx.refreshToken?.findFirst?.({
+        where: { userId: user.id, platform: loginPlatform, revokedAt: null, expiresAt: { gt: nowTs } },
+      });
+      if (existingSession) {
+        throw new AppError(409, 'SESSION_CONFLICT', sessionConflictMessage(loginPlatform));
+      }
+      await tx.user.update({
+        where: { id: user.id },
+        data: {
+          failedLoginCount: 0,
+          lockedUntil: null,
+          lastLoginAt: new Date(),
+          tokenVersion: { increment: 1 },
+        },
+      });
+      await tx.refreshToken.create({
+        data: {
+          userId: user.id,
+          tokenHash,
+          platform: loginPlatform,
+          expiresAt,
+          ip: req?.ip ?? null,
+          userAgent: req?.headers?.['user-agent'] ?? null,
+        },
+      });
+    });
+  } catch (error) {
+    if (error?.code === 'P2002') {
+      throw new AppError(409, 'SESSION_CONFLICT', sessionConflictMessage(loginPlatform));
+    }
+    throw error;
+  }
 
   user.tokenVersion = nextTokenVersion;
   // Clear the 10-second auth cache, so the middleware rejects old access tokens now.
@@ -264,7 +300,9 @@ export async function refresh(oldRefreshToken, req) {
       data: {
         userId: storedToken.userId,
         tokenHash: newHash,
+        platform: storedToken.platform || 'WEB',
         expiresAt,
+        lastActivityAt: new Date(),
         ip: req?.ip ?? null,
         userAgent: req?.headers?.['user-agent'] ?? null,
       },
@@ -308,18 +346,13 @@ export async function logout(refreshToken) {
     });
     return;
   }
-  // Logout from all devices: increment tokenVersion (invalidates all access tokens)
-  // and revoke every active refresh token for this user.
-  await prisma.$transaction([
-    prisma.user.update({
-      where: { id: userId },
-      data: { tokenVersion: { increment: 1 } },
-    }),
-    prisma.refreshToken.updateMany({
-      where: { userId, revokedAt: null },
-      data: { revokedAt: new Date() },
-    }),
-  ]);
+  const platform = storedToken?.platform || 'WEB';
+  // Revoke only the refresh tokens of the same platform, so signing out of
+  // the web does not terminate the mobile session (and vice versa).
+  await prisma.refreshToken.updateMany({
+    where: { userId, platform, revokedAt: null },
+    data: { revokedAt: new Date() },
+  });
 
   await deleteCachedJson(`auth:user:${userId}`);
 }
@@ -450,6 +483,16 @@ export async function deleteAccount(userId) {
 
 const PHONE_PATTERN = /^(?:\+98|0098|0)?9\d{9}$/;
 
+export function normalizePlatform(value) {
+  return String(value ?? '').toUpperCase() === 'MOBILE' ? 'MOBILE' : 'WEB';
+}
+
+export function sessionConflictMessage(platform) {
+  return platform === 'MOBILE'
+    ? 'برای این حساب کاربری یک نشست فعال در نسخه موبایل وجود دارد. ابتدا از دستگاه قبلی خارج شوید.'
+    : 'برای این حساب کاربری یک نشست فعال در نسخه وب وجود دارد. ابتدا از نشست قبلی خارج شوید و سپس مجدداً تلاش کنید.';
+}
+
 /** Normalise a phone number to the canonical 09XXXXXXXXX form. */
 export function normalizePhoneNumber(value) {
   const raw = String(value ?? '').replace(/[\s\-()]/g, '');
@@ -466,33 +509,49 @@ export async function findUserByPhoneNumber(phoneNumber) {
 }
 
 /** Create the refresh token record and access token for a phone account. */
-async function startPhoneSession(user, req) {
+async function startPhoneSession(user, req, platform = 'WEB') {
+  const sessionPlatform = normalizePlatform(platform);
   const { token: refreshToken, tokenHash, expiresAt } = generateRefreshToken();
 
   // A new sign-in moves tokenVersion forward, so any pending password-reset
   // link issued before this login stops working.
   const nextTokenVersion = Number(user.tokenVersion ?? 0) + 1;
 
-  await prisma.$transaction([
-    prisma.user.update({
-      where: { id: user.id },
-      data: {
-        failedLoginCount: 0,
-        lockedUntil: null,
-        lastLoginAt: new Date(),
-        tokenVersion: { increment: 1 },
-      },
-    }),
-    prisma.refreshToken.create({
-      data: {
-        userId: user.id,
-        tokenHash,
-        expiresAt,
-        ip: req?.ip ?? null,
-        userAgent: req?.headers?.['user-agent'] ?? null,
-      },
-    }),
-  ]);
+    const now = new Date();
+  try {
+    await prisma.$transaction(async (tx) => {
+      const existingSession = await tx.refreshToken?.findFirst?.({
+        where: { userId: user.id, platform: sessionPlatform, revokedAt: null, expiresAt: { gt: now } },
+      });
+      if (existingSession) {
+        throw new AppError(409, 'SESSION_CONFLICT', sessionConflictMessage(sessionPlatform));
+      }
+      await tx.user.update({
+        where: { id: user.id },
+        data: {
+          failedLoginCount: 0,
+          lockedUntil: null,
+          lastLoginAt: new Date(),
+          tokenVersion: { increment: 1 },
+        },
+      });
+      await tx.refreshToken.create({
+        data: {
+          userId: user.id,
+          tokenHash,
+          platform: sessionPlatform,
+          expiresAt,
+          ip: req?.ip ?? null,
+          userAgent: req?.headers?.['user-agent'] ?? null,
+        },
+      });
+    });
+  } catch (error) {
+    if (error?.code === 'P2002') {
+      throw new AppError(409, 'SESSION_CONFLICT', sessionConflictMessage(sessionPlatform));
+    }
+    throw error;
+  }
 
   user.tokenVersion = nextTokenVersion;
   // Clear the 10-second auth cache, so the middleware rejects old access tokens now.
@@ -510,15 +569,21 @@ async function startPhoneSession(user, req) {
 }
 
 /** Create a phone account. The caller must handle the conflict case. */
-async function createPhoneAccount({ phoneNumber, password, fullName, name, province, jobRole }) {
+async function createPhoneAccount({ phoneNumber, password, fullName, name, province, jobRole, email }) {
   const normalized = normalizePhoneNumber(phoneNumber);
   const passwordHash = await hashPassword(password);
 
   let user;
+  const normalizedEmail = (typeof email === 'string' && email.trim()) ? email.trim().toLowerCase() : null;
+  if (normalizedEmail) {
+    const emailConflict = await prisma.user.findUnique({ where: { email: normalizedEmail } });
+    if (emailConflict) throw new AppError(409, 'CONFLICT', 'این ایمیل قبلا ثبت شده است');
+  }
   try {
     user = await prisma.user.create({
       data: {
         phoneNumber: normalized,
+        email: normalizedEmail,
         password: passwordHash,
         name: fullName || name || 'کاربر جدید',
         jobRole: jobRole ?? null,
@@ -530,7 +595,7 @@ async function createPhoneAccount({ phoneNumber, password, fullName, name, provi
     });
   } catch (error) {
     if (error?.code === 'P2002') {
-      throw new AppError(409, 'CONFLICT', 'این شماره موبایل قبلا ثبت شده است');
+      throw new AppError(409, 'CONFLICT', 'این شماره موبایل یا ایمیل قبلا ثبت شده است');
     }
     throw error;
   }
@@ -556,7 +621,7 @@ export async function registerWithPhone(data) {
 }
 
 /** Sign in with an existing phone number. */
-export async function loginWithPhone({ phoneNumber, password }, req = null) {
+export async function loginWithPhone({ phoneNumber, password, platform }, req = null) {
   const normalized = normalizePhoneNumber(phoneNumber);
   const user = await prisma.user.findUnique({ where: { phoneNumber: normalized } });
 
@@ -598,7 +663,7 @@ export async function loginWithPhone({ phoneNumber, password }, req = null) {
     throw new AppError(401, 'UNAUTHORIZED', errorMessage);
   }
 
-  return startPhoneSession(user, req);
+  return startPhoneSession(user, req, platform ?? req?.body?.platform ?? req?.platform);
 }
 
 /**
@@ -606,7 +671,7 @@ export async function loginWithPhone({ phoneNumber, password }, req = null) {
  * mode 'auto' signs in or creates the account; 'login' and 'register' restrict it.
  */
 export async function phoneLoginOrRegister(
-  { phoneNumber, password, fullName, name, province, jobRole, mode = 'auto' },
+  { phoneNumber, password, fullName, name, province, jobRole, email, mode = 'auto', platform },
   req = null,
 ) {
   const normalized = normalizePhoneNumber(phoneNumber);
@@ -616,7 +681,7 @@ export async function phoneLoginOrRegister(
     if (mode === 'register') {
       throw new AppError(409, 'CONFLICT', 'این شماره موبایل قبلا ثبت شده است');
     }
-    const session = await loginWithPhone({ phoneNumber: normalized, password }, req);
+    const session = await loginWithPhone({ phoneNumber: normalized, password, platform }, req);
     return { ...session, isNewUser: false };
   }
 
@@ -634,8 +699,9 @@ export async function phoneLoginOrRegister(
     name,
     province,
     jobRole,
+    email,
   });
-  const session = await startPhoneSession(created, req);
+  const session = await startPhoneSession(created, req, platform);
   return { ...session, isNewUser: true };
 }
 

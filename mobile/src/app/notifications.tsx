@@ -33,6 +33,7 @@ function formatNotificationDate(value: string, language: string): string {
 
   try {
     return new Intl.DateTimeFormat(locale, {
+      timeZone: 'Asia/Tehran',
       year: 'numeric',
       month: 'short',
       day: 'numeric',

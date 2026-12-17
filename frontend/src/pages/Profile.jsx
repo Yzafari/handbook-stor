@@ -4,6 +4,8 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import api, { getErrorMessage } from '../utils/api';
+import { fetchMySubscription } from '../services/subscription.service.js';
+import { formatJalaliDate } from '../utils/format.js';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../hooks/useToast';
 import StatusBadge from '../components/common/StatusBadge';
@@ -39,6 +41,7 @@ export default function Profile() {
 
   const [activeTab, setActiveTab] = useState('profile');
   const [user, setUser] = useState(null);
+  const [subscription, setSubscription] = useState(null);
   const [avatarFile, setAvatarFile] = useState(null);
   const [avatarPreview, setAvatarPreview] = useState(null);
   const [avatarLoading, setAvatarLoading] = useState(false);
@@ -103,6 +106,12 @@ export default function Profile() {
   useEffect(() => {
     fetchUser();
   }, [fetchUser]);
+
+  useEffect(() => {
+    fetchMySubscription()
+      .then((data) => setSubscription(data))
+      .catch(() => setSubscription(null));
+  }, []);
 
   useEffect(() => {
     fetchPayments(page);
@@ -243,6 +252,21 @@ export default function Profile() {
       {/* Tab 1: Profile */}
       {activeTab === 'profile' && (
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 space-y-6">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-lg font-bold text-gray-900">
+              {user?.fullName || user?.name || 'کاربر'}
+            </span>
+            {subscription?.isGift && (
+              <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">
+                اشتراک هدیه
+              </span>
+            )}
+            {subscription?.expiresAt && (
+              <span className="text-xs text-gray-500">
+                پایان اشتراک: {formatJalaliDate(subscription.expiresAt, { hour: '2-digit', minute: '2-digit' })}
+              </span>
+            )}
+          </div>
           <div className="flex items-center space-x-6 space-x-reverse">
             {avatarSrc && !avatarFailed ? (
               <img

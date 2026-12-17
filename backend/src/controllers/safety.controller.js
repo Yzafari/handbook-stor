@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import { ok } from '../utils/response.util.js';
 import { env } from '../config/env.js';
-import { listSafetyMessages, moderateSafetyMessage } from '../services/safety.service.js';
+import { listSafetyMessages, listUserSafetyMessages, moderateSafetyMessage } from '../services/safety.service.js';
 import { sendSafetyMessageToBale } from '../services/bale.service.js';
 
 /**
@@ -31,6 +31,18 @@ export async function sendBalePvHandler(req, res, next) {
     if (uploaded?.path) {
       await fs.unlink(uploaded.path).catch(() => {});
     }
+    return next(error);
+  }
+}
+
+/**
+ * List the signed-in user's own safety messages.
+ */
+export async function listMySafetyMessagesHandler(req, res, next) {
+  try {
+    const messages = await listUserSafetyMessages(req.user?.id, req.query?.limit);
+    return ok(res, messages);
+  } catch (error) {
     return next(error);
   }
 }

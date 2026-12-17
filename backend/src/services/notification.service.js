@@ -3,12 +3,17 @@ import logger from '../utils/logger.util.js';
 
 // Returns the created notification, or null on failure (logged, never thrown).
 // Optional second argument lets callers pass a Prisma transaction client.
-export async function createNotification({ userId, type = 'INFO', title, body }, db = prisma) {
+// A duplicate `dedupeKey` is not an error: it returns null without logging.
+export async function createNotification(
+  { userId, type = 'INFO', title, body, subscriptionId = null, dedupeKey = null },
+  db = prisma,
+) {
   try {
     return await db.notification.create({
-      data: { userId, type, title, body },
+      data: { userId, type, title, body, subscriptionId, dedupeKey },
     });
   } catch (err) {
+    if (err?.code === 'P2002' && dedupeKey) return null;
     logger.error('Create notification failed', { userId, type, error: err.message });
     return null;
   }

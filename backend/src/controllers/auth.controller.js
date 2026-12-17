@@ -42,7 +42,7 @@ export const registerHandler = asyncHandler(async (req, res) => {
 });
 
 export const loginHandler = asyncHandler(async (req, res) => {
-  const authResult = await login(req.body, req);
+  const authResult = await login({ ...req.body, platform: 'WEB' }, req);
   
   const { accessToken, refreshToken, user } = authResult;
 

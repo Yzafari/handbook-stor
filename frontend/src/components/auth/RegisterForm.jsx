@@ -81,9 +81,9 @@ export default function RegisterForm() {
     try {
       const payload = {
         fullName: values.fullName.trim(),
-        email: values.email.trim(),
+        phone: values.phone.trim(),
         password: values.password,
-        ...(values.phone?.trim() ? { phone: values.phone.trim() } : {}),
+        ...(values.email?.trim() ? { email: values.email.trim() } : {}),
       };
       
       await registerUser(payload);
@@ -123,23 +123,23 @@ export default function RegisterForm() {
       />
 
       <Input
-        id="email"
-        type="email"
-        label="ایمیل"
-        placeholder="you@example.com"
-        autoComplete="email"
-        error={errors.email?.message}
-        {...registerField('email')}
-      />
-
-      <Input
         id="phone"
         type="tel"
-        label="شماره موبایل (اختیاری)"
+        label="شماره موبایل"
         placeholder="09xxxxxxxxx"
         autoComplete="tel"
         error={errors.phone?.message}
         {...registerField('phone')}
+      />
+
+      <Input
+        id="email"
+        type="email"
+        label="ایمیل (اختیاری)"
+        placeholder="you@example.com"
+        autoComplete="email"
+        error={errors.email?.message}
+        {...registerField('email')}
       />
 
       <div>

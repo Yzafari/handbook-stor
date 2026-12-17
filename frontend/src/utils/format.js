@@ -33,6 +33,7 @@ export function formatJalaliDate(iso, options = {}) {
 
   try {
     return new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
+      timeZone: 'Asia/Tehran',
       year: 'numeric',
       month: 'long',
       day: 'numeric',

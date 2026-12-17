@@ -15,6 +15,8 @@ import {
   STATIC_TOOL_DATA,
   VoltageDropTool,
 } from '../features/technical-tools/ToolPanels.jsx';
+import { PoleMechanicalTool } from '../features/technical-tools/PoleMechanicalTool.jsx';
+import { NetworkWeightsTool } from '../features/technical-tools/NetworkWeightsTool.jsx';
 import { EmptyState } from '../components/common/PageState.jsx';
 
 const DYNAMIC_PANELS = {
@@ -24,6 +26,8 @@ const DYNAMIC_PANELS = {
   'electrical.capacitor-from-bill': CapacitorBillTool,
   'electrical.harmonics': HarmonicsTool,
   'electrical.feeder-analyzer': FeederTool,
+  'mechanical.pole-check': PoleMechanicalTool,
+  'mechanical.network-weights': NetworkWeightsTool,
   'mechanical.sag-tension': SagTensionTool,
   'civil.pit-volume': PitVolumeTool,
 };

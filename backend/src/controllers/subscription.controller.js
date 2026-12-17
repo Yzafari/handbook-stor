@@ -7,7 +7,3 @@ export const mySubscription = asyncHandler(async (req, res) => {
   return ok(res, { subscription });
 });
 
-export const cancel = asyncHandler(async (req, res) => {
-  const subscription = await subscriptionService.cancelSubscription(req.user.id, req);
-  return ok(res, { subscription });
-});

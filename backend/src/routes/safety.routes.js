@@ -4,11 +4,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   listSafetyMessagesHandler,
+  listMySafetyMessagesHandler,
   approveSafetyMessageHandler,
   rejectSafetyMessageHandler,
   sendBalePvHandler,
 } from '../controllers/safety.controller.js';
 import { authenticate, optionalAuthenticate } from '../middlewares/auth.middleware.js';
+import { requireFeature } from '../middlewares/feature-access.middleware.js';
+import { FEATURES } from '../config/plan-features.js';
 import { authorizeRoles } from '../middlewares/role.middleware.js';
 import { safetyLimiter } from '../middlewares/rateLimit.middleware.js';
 import { validate } from '../middlewares/validation.middleware.js';
@@ -71,9 +74,17 @@ function uploadVideo(req, res, next) {
 router.post(
   '/messages',
   authenticate,
+  requireFeature(FEATURES.SAFETY),
   safetyLimiter,
   validate({ body: userSafetyMessageSchema }),
   userController.createSafetyMessage,
+);
+
+router.get(
+  '/messages/mine',
+  authenticate,
+  requireFeature(FEATURES.SAFETY),
+  listMySafetyMessagesHandler,
 );
 
 router.post(

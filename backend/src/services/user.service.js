@@ -172,10 +172,13 @@ export async function getDashboard(userId) {
 
   // ۱. اشتراک فعال (اصلاح شد با SubscriptionStatus.ACTIVE)
   const subscription = await prisma.subscription.findFirst({
-    where: { 
-      userId, 
-      status: SubscriptionStatus.ACTIVE, 
-      endDate: { gt: now } 
+    where: {
+      userId,
+      status: SubscriptionStatus.ACTIVE,
+      OR: [
+        { expiresAt: { gt: now } },
+        { expiresAt: null, endDate: { gt: now } },
+      ],
     },
     include: { plan: true },
   });
@@ -199,7 +202,7 @@ export async function getDashboard(userId) {
       totalPayments,
       totalSpentToman,
       unknownAmountPayments,
-      daysRemaining: subscription ? Math.ceil((new Date(subscription.endDate) - now) / (1000 * 60 * 60 * 24)) : 0
+      daysRemaining: subscription ? Math.max(0, Math.ceil((new Date(subscription.expiresAt ?? subscription.endDate) - now) / (1000 * 60 * 60 * 24))) : 0
     },
     unreadNotifications,
   };

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { JOB_ROLE_VALUES } from '../config/job-roles.js';
 import { PROVINCE_VALUES } from '../config/provinces.js';
+import { FEATURE_VALUES } from '../config/plan-features.js';
 
 // Query strings arrive as strings, and clients often send `?status=` for an
 // unset filter. Normalize blanks to undefined so `.optional()`/`.default()`
@@ -254,6 +255,7 @@ export const createPlanSchema = z.object({
   description: z.string().optional(),
   price: z.number().int().positive('price must be a positive integer'),
   durationDays: z.number().int().positive('durationDays must be a positive integer'),
+  features: z.array(z.enum(FEATURE_VALUES)).optional(),
   isActive: z.boolean().optional(),
 });
 
@@ -284,6 +286,40 @@ export const giftSubscriptionBody = z.object({
   userId: z.string().trim().min(1).max(128),
   planId: z.preprocess(emptyToUndefined, z.string().trim().min(1).max(128).optional()),
   durationDays: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(3650).optional()),
+});
+
+const subscriptionStatusFilter = z.enum(['ACTIVE', 'EXPIRED', 'CANCELED', 'SUSPENDED', 'active', 'expired', 'canceled', 'suspended']);
+
+export const listSubscriptionsQuery = paginationQuerySchema.extend({
+  status: z.preprocess(emptyToUndefined, subscriptionStatusFilter.optional()),
+  search: z.preprocess(
+    emptyToUndefined,
+    z.string({ invalid_type_error: 'search must be a string' }).trim().max(120).optional()
+  ),
+});
+
+export const extendSubscriptionBody = z.object({
+  durationDays: z.coerce.number().int().min(1).max(3650),
+  planId: z.preprocess(emptyToUndefined, z.string().trim().min(1).max(128).optional()),
+});
+
+export const updateSubscriptionDatesBody = z
+  .object({
+    startDate: z.coerce.date().optional(),
+    expiresAt: z.coerce.date().optional(),
+    endDate: z.coerce.date().optional(),
+  })
+  .refine((data) => data.startDate !== undefined || data.expiresAt !== undefined || data.endDate !== undefined, {
+    message: 'حداقل یکی از تاریخ شروع یا پایان الزامی است',
+    path: ['expiresAt'],
+  });
+
+export const activatePaidSubscriptionBody = z.object({
+  paymentId: z.string().trim().min(1).max(128),
+});
+
+export const subscriptionReasonBody = z.object({
+  reason: z.string().trim().max(500).optional(),
 });
 
 export const idParamSchema = z.object({
@@ -317,4 +353,9 @@ export default {
   checkSubscriptionCodeQuery,
   updateSubscriptionCodeBody,
   giftSubscriptionBody,
+  listSubscriptionsQuery,
+  extendSubscriptionBody,
+  updateSubscriptionDatesBody,
+  activatePaidSubscriptionBody,
+  subscriptionReasonBody,
 };

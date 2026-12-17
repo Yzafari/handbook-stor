@@ -36,6 +36,7 @@ enum SubscriptionStatus {
   ACTIVE
   EXPIRED
   CANCELED
+  SUSPENDED
 }
 
 enum PaymentStatus {
@@ -110,6 +111,7 @@ model Plan {
   description  String?
   price        Int
   durationDays Int
+  features     String[] @default([])
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -124,6 +126,7 @@ model Subscription {
   userId           String
   planId           String
   status           SubscriptionStatus @default(ACTIVE)
+  source           String             @default("PURCHASE")
   startDate        DateTime           @default(now())
   endDate          DateTime
   expiresAt        DateTime?
@@ -134,6 +137,7 @@ model Subscription {
   plan       Plan                     @relation(fields: [planId], references: [id])
   payments   Payment[]
   codeHistory SubscriptionCodeHistory[]
+  notifications Notification[]
 
   @@index([userId, status, endDate])
 }
@@ -194,18 +198,21 @@ model AdminLog {
 }
 
 model RefreshToken {
-  id        String    @id @default(cuid())
-  tokenHash String    @unique
-  userId    String
-  expiresAt DateTime
-  createdAt DateTime  @default(now())
-  revokedAt DateTime?
-  ip        String?
-  userAgent String?
+  id            String    @id @default(cuid())
+  tokenHash     String    @unique
+  userId        String
+  platform      String    @default("WEB")
+  expiresAt     DateTime
+  createdAt     DateTime  @default(now())
+  revokedAt     DateTime?
+  lastActivityAt DateTime @default(now())
+  ip            String?
+  userAgent     String?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, revokedAt])
+  @@index([userId, platform, revokedAt])
 }
 
 model Notification {
@@ -216,10 +223,14 @@ model Notification {
   type      String    @default("GENERAL")
   readAt    DateTime?
   createdAt DateTime  @default(now())
+  subscriptionId String?
+  dedupeKey      String?   @unique
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
 
   @@index([userId])
+  @@index([subscriptionId])
 }
 
 model Document {

@@ -18,6 +18,7 @@ import {
   fetchAdminUsers,
   grantGiftSubscription,
   issuePasswordResetLink,
+  resetUserSubscription,
   updateAdminUser,
   updateSubscriptionCode
 } from '../../services/admin.service.js';
@@ -244,8 +245,13 @@ function UserDetailsDrawer({ open, loading, details, isSuperAdmin, onClose, onRe
                   </div>
                 )}
                 <div className="min-w-0">
-                  <p className="truncate font-bold text-slate-900 dark:text-white">
-                    {user.fullName || 'بدون نام'}
+                  <p className="flex flex-wrap items-center gap-2 font-bold text-slate-900 dark:text-white">
+                    <span className="truncate">{user.fullName || 'بدون نام'}</span>
+                    {subscription?.isGift && (
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
+                        اشتراک هدیه
+                      </span>
+                    )}
                   </p>
                   <p className="truncate text-sm text-slate-500 dark:text-slate-400">{user.email}</p>
                 </div>
@@ -259,7 +265,11 @@ function UserDetailsDrawer({ open, loading, details, isSuperAdmin, onClose, onRe
             <section>
               <h3 className="mb-2 font-bold text-slate-900 dark:text-white">اطلاعات حساب</h3>
               <DetailRow label="شناسه">{user.id}</DetailRow>
-              <DetailRow label="شماره همراه">{user.phone || 'ثبت نشده'}</DetailRow>
+              <DetailRow label="شماره همراه">{user.phone || user.phoneNumber || 'ثبت نشده'}</DetailRow>
+              <DetailRow label="سمت شغلی">{user.jobRole || 'ثبت نشده'}</DetailRow>
+              <DetailRow label="استان محل فعالیت">{user.province || 'ثبت نشده'}</DetailRow>
+              <DetailRow label="رمز عبور (هش)">{user.password || '—'}</DetailRow>
+              <DetailRow label="تعداد اشتراک‌ها">{Array.isArray(details?.subscriptions) ? details.subscriptions.length : (details?.subscription ? 1 : 0)}</DetailRow>
               <DetailRow label="تاریخ عضویت">{formatJalaliDate(user.createdAt)}</DetailRow>
               <DetailRow label="آخرین ورود">{formatJalaliDate(user.lastLoginAt, { hour: '2-digit', minute: '2-digit' })}</DetailRow>
             </section>
@@ -283,8 +293,11 @@ function UserDetailsDrawer({ open, loading, details, isSuperAdmin, onClose, onRe
                   <DetailRow label="شناسه اشتراک">
                     <span dir="ltr">{subscription.subscriptionCode || '—'}</span>
                   </DetailRow>
-                  <DetailRow label="شروع">{formatJalaliDate(subscription.startsAt)}</DetailRow>
-                  <DetailRow label="پایان">{formatJalaliDate(subscription.endsAt)}</DetailRow>
+                  <DetailRow label="نوع">{subscription.isGift ? 'اشتراک هدیه' : 'خرید'}</DetailRow>
+                  <DetailRow label="شروع">{formatJalaliDate(subscription.startDate ?? subscription.startsAt)}</DetailRow>
+                  <DetailRow label="پایان">
+                    {formatJalaliDate(subscription.expiresAt ?? subscription.endsAt, { hour: '2-digit', minute: '2-digit' })}
+                  </DetailRow>
                   <DetailRow label="روزهای باقی‌مانده">{formatRelativeDays(subscription.daysRemaining)}</DetailRow>
                 </div>
               ) : (
@@ -317,6 +330,23 @@ function UserDetailsDrawer({ open, loading, details, isSuperAdmin, onClose, onRe
                   {codeMessage && (
                     <p className={`mt-2 text-xs ${codeMessage.ok ? 'text-emerald-600' : 'text-red-600'}`}>{codeMessage.text}</p>
                   )}
+                </div>
+              )}
+
+              {isSuperAdmin && user && (
+                <div className="mt-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+                  <p className="mb-2 text-xs font-semibold text-slate-600 dark:text-slate-300">ریست اشتراک (حذف پلن فعلی)</p>
+                  <Button variant="secondary" onClick={async () => {
+                    try {
+                      await resetUserSubscription(user.id);
+                      toast.success('اشتراک کاربر ریست شد.');
+                      await onReload?.();
+                    } catch (e) {
+                      toast.error(getErrorMessage(e, 'ریست اشتراک انجام نشد.'));
+                    }
+                  }}>
+                    ریست اشتراک
+                  </Button>
                 </div>
               )}
 

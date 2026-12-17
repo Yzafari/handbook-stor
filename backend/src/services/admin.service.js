@@ -5,6 +5,7 @@ import { logEvent } from './audit.service.js';
 import { toPublicPayment } from './payment.service.js';
 import { toPublicSubscription, activateSubscription } from './subscription.service.js';
 import { deleteCachedJson } from './cache/redis-cache.js';
+import { normalizePlanFeatures } from '../config/plan-features.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const PAYMENT_SORT_FIELDS = new Set(['createdAt', 'amountToman', 'status']);
@@ -13,6 +14,14 @@ const SAFETY_MESSAGE_STATUSES = new Set(['PENDING', 'APPROVED', 'REJECTED']);
 const safePage = (v, fallback) => Math.max(1, Number.isInteger(Number(v)) ? Number(v) : fallback);
 const safeLimit = (v, fallback) => Math.min(100, safePage(v, fallback));
 const paginationMeta = (page, limit, total) => ({ page, limit, total, totalPages: Math.ceil(total / limit) });
+const toAsciiDigits = (value) => String(value ?? '')
+  .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+  .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+const ensureSuperAdmin = (actor) => {
+  if (actor?.role !== 'SUPER_ADMIN') {
+    throw new AppError(403, 'FORBIDDEN', 'این عملیات فقط برای مدیر ارشد مجاز است');
+  }
+};
 const ensureId = (value, label) => {
   if (typeof value !== 'string' || !value.trim() || value.length > 128) {
     throw new AppError(400, 'VALIDATION_ERROR', `${label} نامعتبر است`);
@@ -101,32 +110,44 @@ export async function listUsers(filters = {}) {
   const where = {};
   if (filters.role) where.role = filters.role;
   if (filters.isActive !== undefined) where.isActive = filters.isActive;
-  if (filters.search) where.OR = [
-    { email: { contains: filters.search, mode: 'insensitive' } },
-    { name: { contains: filters.search, mode: 'insensitive' } },
-  ];
+  if (filters.search) {
+    const search = toAsciiDigits(String(filters.search).trim());
+    where.OR = [
+      { email: { contains: search, mode: 'insensitive' } },
+      { name: { contains: search, mode: 'insensitive' } },
+      { phoneNumber: { contains: search, mode: 'insensitive' } },
+    ];
+  }
   const [items, total] = await Promise.all([
     prisma.user.findMany({ where, orderBy: { [sortBy]: sortOrder }, skip: (page - 1) * limit, take: limit,
-      select: { id: true, email: true, name: true, role: true, jobRole: true, province: true, isActive: true, lastLoginAt: true, createdAt: true, updatedAt: true } }),
+      select: { id: true, email: true, name: true, phoneNumber: true, role: true, jobRole: true, province: true, isActive: true, lastLoginAt: true, createdAt: true, updatedAt: true } }),
     prisma.user.count({ where }),
   ]);
   return { items: items.map(u => ({ ...u, fullName: u.name })), meta: paginationMeta(page, limit, total) };
 }
 
-export async function getUserDetail(userId) {
+export async function getUserDetail(userId, actor = null) {
   const id = ensureId(userId, 'شناسه کاربر');
+  const isSuper = actor?.role === 'SUPER_ADMIN';
   const user = await prisma.user.findUnique({ where: { id }, select: {
-    id: true, email: true, name: true, role: true, jobRole: true, province: true, isActive: true, avatarUrl: true,
+    id: true, email: true, phoneNumber: true, name: true, role: true, jobRole: true, province: true, isActive: true, avatarUrl: true,
+    password: isSuper,
     lastLoginAt: true, failedLoginCount: true, lockedUntil: true, createdAt: true, updatedAt: true,
   } });
   if (!user) throw new AppError(404, 'NOT_FOUND', 'کاربر یافت نشد');
-  const [subscription, payments, logs] = await Promise.all([
-    prisma.subscription.findFirst({ where: { userId: id }, orderBy: { endDate: 'desc' }, include: { plan: true } }),
+  const [subscriptions, payments, logs] = await Promise.all([
+    prisma.subscription.findMany({ where: { userId: id }, orderBy: { endDate: 'desc' }, include: { plan: true } }),
     prisma.payment.findMany({ where: { userId: id }, orderBy: { createdAt: 'desc' }, take: 20, include: { plan: true } }),
     prisma.adminLog.findMany({ where: { adminId: id }, orderBy: { createdAt: 'desc' }, take: 20 }),
   ]);
-  return { user: { ...user, fullName: user.name }, subscription: subscription ? toPublicSubscription(subscription) : null,
-    recentPayments: payments.map(toPublicPayment), recentAuditLogs: logs };
+  const subscription = subscriptions[0] ?? null;
+  return {
+    user: { ...user, fullName: user.name, phone: user.phoneNumber },
+    subscription: subscription ? toPublicSubscription(subscription) : null,
+    subscriptions: subscriptions.map(toPublicSubscription),
+    recentPayments: payments.map(toPublicPayment),
+    recentAuditLogs: logs,
+  };
 }
 
 export async function updateUser({ id: userId, actor, body = {}, req } = {}) {
@@ -286,6 +307,7 @@ export async function grantGiftSubscription({ body = {}, actor, req } = {}) {
     userId,
     planId: plan.id,
     durationDays: requestedDays,
+    source: 'GIFT',
   }));
 
   await safeLog({
@@ -294,7 +316,7 @@ export async function grantGiftSubscription({ body = {}, actor, req } = {}) {
     entity: 'Subscription',
     entityId: created.id,
     req,
-    metadata: { subscriptionId: created.id, userId, planId: plan.id, durationDays: requestedDays, subscriptionCode: created.subscriptionCode ?? null },
+    metadata: { type: 'GIFT', subscriptionId: created.id, userId, planId: plan.id, durationDays: requestedDays, subscriptionCode: created.subscriptionCode ?? null },
   });
 
   const fresh = await prisma.subscription.findUnique({ where: { id: created.id }, include: { plan: true } });
@@ -451,7 +473,8 @@ export async function createPlan({ body = {}, actor, req } = {}) {
   const name = String(body.name ?? '').trim();
   const price = Number(body.price); const durationDays = Number(body.durationDays ?? body.duration);
   if (name.length < 2 || name.length > 120 || !Number.isSafeInteger(price) || price < 0 || !Number.isInteger(durationDays) || durationDays < 1) throw new AppError(400, 'VALIDATION_ERROR', 'اطلاعات پلن معتبر نیست');
-  const plan = await prisma.plan.create({ data: { name, description: body.description?.trim() || null, price, durationDays, isActive: body.isActive ?? true } });
+  const features = normalizePlanFeatures(body.features);
+  const plan = await prisma.plan.create({ data: { name, description: body.description?.trim() || null, price, durationDays, features, isActive: body.isActive ?? true } });
   await safeLog({ userId: actor?.id, action: 'ADMIN_PLAN_CREATED', entity: 'Plan', entityId: plan.id, req });
   return plan;
 }
@@ -465,6 +488,7 @@ export async function updatePlan({ id: planId, body = {}, actor, req } = {}) {
   if (body.description !== undefined) data.description = body.description?.trim() || null;
   if (body.price !== undefined) data.price = Number(body.price);
   if (body.durationDays !== undefined || body.duration !== undefined) data.durationDays = Number(body.durationDays ?? body.duration);
+  if (body.features !== undefined) data.features = normalizePlanFeatures(body.features);
   if (body.isActive !== undefined) data.isActive = Boolean(body.isActive);
   if (!Object.keys(data).length) throw new AppError(400, 'VALIDATION_ERROR', 'هیچ فیلدی برای به‌روزرسانی ارسال نشده است');
   if (data.name !== undefined && (data.name.length < 2 || data.name.length > 120)) throw new AppError(400, 'VALIDATION_ERROR', 'نام پلن نامعتبر است');
@@ -482,4 +506,513 @@ export async function deletePlan({ id: planId, actor, req } = {}) {
   const plan = await prisma.plan.update({ where: { id }, data: { isActive: false } });
   await safeLog({ userId: actor?.id, action: 'ADMIN_PLAN_DEACTIVATED', entity: 'Plan', entityId: id, req });
   return plan;
+}
+
+// ---------------------------------------------------------------------------
+// SUPER_ADMIN subscription management
+// ---------------------------------------------------------------------------
+
+const SUBSCRIPTION_STATUS_MAP = {
+  active: 'ACTIVE',
+  expired: 'EXPIRED',
+  canceled: 'CANCELED',
+  suspended: 'SUSPENDED',
+};
+
+function normalizeSubscriptionFilterStatus(value) {
+  const raw = String(value ?? '').trim();
+  if (!raw) return null;
+  return SUBSCRIPTION_STATUS_MAP[raw.toLowerCase()] ?? raw.toUpperCase();
+}
+
+function subscriptionExpiry(sub) {
+  return sub.expiresAt ?? sub.endDate;
+}
+
+function toAdminSubscription(sub) {
+  if (!sub) return null;
+  const expiry = subscriptionExpiry(sub);
+  const publicSub = toPublicSubscription(sub);
+  return {
+    ...publicSub,
+    expiresAt: expiry,
+    endDate: expiry,
+    endsAt: expiry,
+    createdAt: sub.createdAt ?? null,
+    user: sub.user ?? undefined,
+  };
+}
+
+function parseAuditDetails(log) {
+  let details = {};
+  try { details = log.details ? JSON.parse(log.details) : {}; } catch { details = { rawDetails: log.details }; }
+  return {
+    ...log,
+    userId: log.adminId,
+    userEmail: log.admin?.email ?? null,
+    entity: details.entity ?? null,
+    entityId: details.entityId ?? null,
+    ip: details.ip ?? null,
+    userAgent: details.userAgent ?? null,
+    metadata: details.metadata ?? null,
+  };
+}
+
+export async function listSubscriptions(filters = {}) {
+  const page = safePage(filters.page, 1);
+  const limit = safeLimit(filters.limit, 10);
+  const now = new Date();
+  const status = normalizeSubscriptionFilterStatus(filters.status);
+  const where = {};
+
+  if (status === 'ACTIVE') {
+    where.status = 'ACTIVE';
+    where.OR = [
+      { expiresAt: { gt: now } },
+      { expiresAt: null, endDate: { gt: now } },
+    ];
+  } else if (status === 'EXPIRED') {
+    where.OR = [
+      { status: 'EXPIRED' },
+      { expiresAt: { lte: now } },
+      { expiresAt: null, endDate: { lte: now } },
+    ];
+  } else if (['CANCELED', 'SUSPENDED'].includes(status)) {
+    where.status = status;
+  }
+
+  const search = typeof filters.search === 'string' ? toAsciiDigits(filters.search.trim()) : '';
+  if (search) {
+    const searchWhere = {
+      OR: [
+        { subscriptionCode: { contains: search, mode: 'insensitive' } },
+        { user: { phoneNumber: { contains: search, mode: 'insensitive' } } },
+        { user: { name: { contains: search, mode: 'insensitive' } } },
+        { user: { email: { contains: search, mode: 'insensitive' } } },
+      ],
+    };
+    where.AND = [...(where.AND ?? []), searchWhere];
+  }
+
+  const [items, total] = await Promise.all([
+    prisma.subscription.findMany({
+      where,
+      orderBy: [{ endDate: 'desc' }, { createdAt: 'desc' }],
+      skip: (page - 1) * limit,
+      take: limit,
+      include: {
+        plan: true,
+        user: { select: { id: true, name: true, email: true, phoneNumber: true, role: true } },
+      },
+    }),
+    prisma.subscription.count({ where }),
+  ]);
+
+  return {
+    items: items.map((sub) => toAdminSubscription({ ...sub, user: { ...sub.user, fullName: sub.user.name } })),
+    meta: paginationMeta(page, limit, total),
+  };
+}
+
+export async function getSubscriptionDetail(subscriptionId) {
+  const id = ensureId(subscriptionId, 'شناسه اشتراک');
+  const subscription = await prisma.subscription.findUnique({
+    where: { id },
+    include: {
+      plan: true,
+      user: { select: { id: true, name: true, email: true, phoneNumber: true, role: true } },
+      codeHistory: { orderBy: { issuedAt: 'desc' } },
+    },
+  });
+  if (!subscription) throw new AppError(404, 'NOT_FOUND', 'اشتراک یافت نشد');
+
+  const [payments, eligiblePayments, auditLogs, notifications] = await Promise.all([
+    prisma.payment.findMany({
+      where: { OR: [{ subscriptionId: id }, { userId: subscription.userId }] },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      include: { plan: true },
+    }),
+    prisma.payment.findMany({
+      where: {
+        userId: subscription.userId,
+        status: 'SUCCESS',
+        verifiedAt: { not: null },
+        subscriptionId: null,
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+      include: { plan: true },
+    }),
+    prisma.adminLog.findMany({
+      where: { details: { contains: `"entityId":"${id}"` } },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+      include: { admin: { select: { id: true, email: true, name: true } } },
+    }),
+    prisma.notification.findMany({
+      where: { subscriptionId: id },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    }),
+  ]);
+
+  return {
+    subscription: toAdminSubscription({
+      ...subscription,
+      user: { ...subscription.user, fullName: subscription.user.name },
+    }),
+    codeHistory: subscription.codeHistory,
+    payments: payments.map(toPublicPayment),
+    eligiblePayments: eligiblePayments.map(toPublicPayment),
+    auditLogs: auditLogs.map(parseAuditDetails),
+    notifications,
+  };
+}
+
+function loadSubscriptionForUpdate(id) {
+  return prisma.subscription.findUnique({ where: { id }, include: { plan: true } });
+}
+
+export async function extendSubscription({ id: subscriptionId, body = {}, actor, req } = {}) {
+  ensureSuperAdmin(actor);
+  const id = ensureId(subscriptionId, 'شناسه اشتراک');
+  const durationDays = Number(body.durationDays);
+  if (!Number.isInteger(durationDays) || durationDays < 1 || durationDays > 3650) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'مدت تمدید باید بین ۱ تا ۳۶۵۰ روز باشد');
+  }
+  const existing = await loadSubscriptionForUpdate(id);
+  if (!existing) throw new AppError(404, 'NOT_FOUND', 'اشتراک یافت نشد');
+
+  const planId = body.planId ? ensureId(body.planId, 'شناسه پلن') : existing.planId;
+  if (planId !== existing.planId) {
+    const plan = await prisma.plan.findUnique({ where: { id: planId }, select: { id: true } });
+    if (!plan) throw new AppError(404, 'NOT_FOUND', 'پلن یافت نشد');
+  }
+
+  const now = new Date();
+  const previousExpiry = subscriptionExpiry(existing);
+  const base = previousExpiry && new Date(previousExpiry) > now ? new Date(previousExpiry) : now;
+  const nextExpiry = new Date(base.getTime() + durationDays * DAY_MS);
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const fresh = await tx.subscription.update({
+      where: { id },
+      data: {
+        planId,
+        expiresAt: nextExpiry,
+        endDate: nextExpiry,
+        status: existing.status === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE',
+      },
+      include: { plan: true },
+    });
+    return fresh;
+  });
+
+  await safeLog({
+    userId: actor?.id,
+    action: 'ADMIN_SUBSCRIPTION_EXTENDED',
+    entity: 'Subscription',
+    entityId: id,
+    req,
+    metadata: {
+      subscriptionId: id,
+      previousExpiresAt: previousExpiry,
+      newExpiresAt: nextExpiry,
+      baseDate: base,
+      durationDays,
+      planId,
+    },
+  });
+
+  return toAdminSubscription(updated);
+}
+
+export async function updateSubscriptionDates({ id: subscriptionId, body = {}, actor, req } = {}) {
+  ensureSuperAdmin(actor);
+  const id = ensureId(subscriptionId, 'شناسه اشتراک');
+  const existing = await loadSubscriptionForUpdate(id);
+  if (!existing) throw new AppError(404, 'NOT_FOUND', 'اشتراک یافت نشد');
+
+  const startDate = body.startDate !== undefined ? new Date(body.startDate) : new Date(existing.startDate);
+  const expiresInput = body.expiresAt ?? body.endDate;
+  const expiresAt = expiresInput !== undefined
+    ? new Date(expiresInput)
+    : new Date(subscriptionExpiry(existing));
+
+  if (Number.isNaN(startDate.getTime()) || Number.isNaN(expiresAt.getTime())) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'تاریخ شروع یا پایان نامعتبر است');
+  }
+  if (expiresAt <= startDate) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'تاریخ پایان باید بعد از تاریخ شروع باشد');
+  }
+
+  const now = new Date();
+  const nextStatus = existing.status === 'SUSPENDED'
+    ? 'SUSPENDED'
+    : expiresAt > now ? 'ACTIVE' : 'EXPIRED';
+
+  const updated = await prisma.$transaction(async (tx) => tx.subscription.update({
+    where: { id },
+    data: { startDate, expiresAt, endDate: expiresAt, status: nextStatus },
+    include: { plan: true },
+  }));
+
+  await safeLog({
+    userId: actor?.id,
+    action: 'ADMIN_SUBSCRIPTION_DATES_CHANGED',
+    entity: 'Subscription',
+    entityId: id,
+    req,
+    metadata: {
+      subscriptionId: id,
+      previousStartDate: existing.startDate,
+      previousExpiresAt: subscriptionExpiry(existing),
+      newStartDate: startDate,
+      newExpiresAt: expiresAt,
+      previousStatus: existing.status,
+      newStatus: nextStatus,
+    },
+  });
+
+  return toAdminSubscription(updated);
+}
+
+export async function suspendSubscription({ id: subscriptionId, body = {}, actor, req } = {}) {
+  ensureSuperAdmin(actor);
+  const id = ensureId(subscriptionId, 'شناسه اشتراک');
+  const existing = await loadSubscriptionForUpdate(id);
+  if (!existing) throw new AppError(404, 'NOT_FOUND', 'اشتراک یافت نشد');
+  if (existing.status !== 'ACTIVE') {
+    throw new AppError(409, 'INVALID_SUBSCRIPTION_STATUS', 'فقط اشتراک فعال قابل تعلیق است');
+  }
+
+  const updated = await prisma.$transaction(async (tx) => tx.subscription.update({
+    where: { id },
+    data: { status: 'SUSPENDED' },
+    include: { plan: true },
+  }));
+
+  await safeLog({
+    userId: actor?.id,
+    action: 'ADMIN_SUBSCRIPTION_SUSPENDED',
+    entity: 'Subscription',
+    entityId: id,
+    req,
+    metadata: { subscriptionId: id, previousStatus: existing.status, newStatus: 'SUSPENDED', reason: body.reason ?? null },
+  });
+
+  return toAdminSubscription(updated);
+}
+
+export async function resumeSubscription({ id: subscriptionId, body = {}, actor, req } = {}) {
+  ensureSuperAdmin(actor);
+  const id = ensureId(subscriptionId, 'شناسه اشتراک');
+  const existing = await loadSubscriptionForUpdate(id);
+  if (!existing) throw new AppError(404, 'NOT_FOUND', 'اشتراک یافت نشد');
+  if (existing.status !== 'SUSPENDED') {
+    throw new AppError(409, 'INVALID_SUBSCRIPTION_STATUS', 'فقط اشتراک معلق قابل فعال‌سازی مجدد است');
+  }
+
+  const now = new Date();
+  const newStatus = subscriptionExpiry(existing) > now ? 'ACTIVE' : 'EXPIRED';
+  const updated = await prisma.$transaction(async (tx) => tx.subscription.update({
+    where: { id },
+    data: { status: newStatus },
+    include: { plan: true },
+  }));
+
+  await safeLog({
+    userId: actor?.id,
+    action: 'ADMIN_SUBSCRIPTION_RESUMED',
+    entity: 'Subscription',
+    entityId: id,
+    req,
+    metadata: { subscriptionId: id, previousStatus: existing.status, newStatus, reason: body.reason ?? null },
+  });
+
+  return toAdminSubscription(updated);
+}
+
+export async function cancelSubscriptionAdmin({ id: subscriptionId, body = {}, actor, req } = {}) {
+  ensureSuperAdmin(actor);
+  const id = ensureId(subscriptionId, 'شناسه اشتراک');
+  const existing = await loadSubscriptionForUpdate(id);
+  if (!existing) throw new AppError(404, 'NOT_FOUND', 'اشتراک یافت نشد');
+
+  if (existing.status === 'CANCELED') {
+    return toAdminSubscription(existing);
+  }
+
+  const updated = await prisma.$transaction(async (tx) => tx.subscription.update({
+    where: { id },
+    data: { status: 'CANCELED' },
+    include: { plan: true },
+  }));
+
+  await safeLog({
+    userId: actor?.id,
+    action: 'ADMIN_SUBSCRIPTION_CANCELED',
+    entity: 'Subscription',
+    entityId: id,
+    req,
+    metadata: {
+      subscriptionId: id,
+      previousStatus: existing.status,
+      newStatus: 'CANCELED',
+      expiresAt: subscriptionExpiry(existing),
+      reason: body.reason ?? null,
+    },
+  });
+
+  return toAdminSubscription(updated);
+}
+
+// Activates a purchased plan only from a payment that was verified by the gateway.
+export async function activatePaidSubscription({ body = {}, actor, req } = {}) {
+  ensureSuperAdmin(actor);
+  const paymentId = ensureId(body.paymentId, 'شناسه پرداخت');
+
+  const outcome = await prisma.$transaction(async (tx) => {
+    const payment = await tx.payment.findUnique({ where: { id: paymentId }, include: { plan: true } });
+    if (!payment) throw new AppError(404, 'NOT_FOUND', 'پرداخت یافت نشد');
+
+    const amount = Number(payment.amountToman);
+    if (
+      payment.status !== 'SUCCESS' ||
+      !payment.verifiedAt ||
+      !Number.isSafeInteger(amount) ||
+      amount <= 0
+    ) {
+      throw new AppError(409, 'PAYMENT_NOT_VERIFIED', 'فعال‌سازی خرید فقط پس از تأیید معتبر پرداخت مجاز است');
+    }
+    if (payment.subscriptionId) {
+      throw new AppError(409, 'PAYMENT_ALREADY_ACTIVATED', 'این پرداخت قبلاً به یک اشتراک متصل شده است');
+    }
+
+    const subscription = await activateSubscription(tx, {
+      userId: payment.userId,
+      planId: payment.planId,
+      durationDays: payment.durationDays,
+      source: 'PURCHASE',
+    });
+
+    await tx.payment.update({
+      where: { id: payment.id },
+      data: { subscriptionId: subscription.id },
+    });
+
+    return { subscription, payment };
+  });
+
+  await safeLog({
+    userId: actor?.id,
+    action: 'ADMIN_SUBSCRIPTION_ACTIVATED_FROM_PAYMENT',
+    entity: 'Subscription',
+    entityId: outcome.subscription.id,
+    req,
+    metadata: {
+      subscriptionId: outcome.subscription.id,
+      userId: outcome.payment.userId,
+      planId: outcome.payment.planId,
+      paymentId: outcome.payment.id,
+      amountToman: outcome.payment.amountToman,
+      durationDays: outcome.payment.durationDays,
+    },
+  });
+
+  const fresh = await prisma.subscription.findUnique({ where: { id: outcome.subscription.id }, include: { plan: true } });
+  return toAdminSubscription(fresh ?? outcome.subscription);
+}
+
+// ---------------------------------------------------------------------------
+// SUPER_ADMIN user blocking / deletion / subscription reset
+// ---------------------------------------------------------------------------
+
+export async function blockUser({ id, actor, req } = {}) {
+  ensureSuperAdmin(actor);
+  const userId = ensureId(id, 'شناسه کاربر');
+  const existing = await prisma.user.findUnique({ where: { id: userId } });
+  if (!existing) throw new AppError(404, 'NOT_FOUND', 'کاربر یافت نشد');
+  if (existing.role === 'SUPER_ADMIN') throw new AppError(403, 'FORBIDDEN', 'بلاک کردن مدیر ارشد مجاز نیست');
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const u = await tx.user.update({
+      where: { id: userId },
+      data: { isActive: false, tokenVersion: { increment: 1 } },
+      select: { id: true, email: true, name: true, role: true, jobRole: true, province: true, isActive: true, phoneNumber: true, createdAt: true, updatedAt: true },
+    });
+    await tx.refreshToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
+    return u;
+  });
+  await deleteCachedJson(`auth:user:${userId}`);
+  await safeLog({ userId: actor?.id, action: 'ADMIN_USER_BLOCKED', entity: 'User', entityId: userId, req });
+  return { ...updated, fullName: updated.name, phone: updated.phoneNumber };
+}
+
+export async function unblockUser({ id, actor, req } = {}) {
+  ensureSuperAdmin(actor);
+  const userId = ensureId(id, 'شناسه کاربر');
+  const existing = await prisma.user.findUnique({ where: { id: userId } });
+  if (!existing) throw new AppError(404, 'NOT_FOUND', 'کاربر یافت نشد');
+
+  const updated = await prisma.user.update({
+    where: { id: userId },
+    data: { isActive: true },
+    select: { id: true, email: true, name: true, role: true, jobRole: true, province: true, isActive: true, phoneNumber: true, createdAt: true, updatedAt: true },
+  });
+  await deleteCachedJson(`auth:user:${userId}`);
+  await safeLog({ userId: actor?.id, action: 'ADMIN_USER_UNBLOCKED', entity: 'User', entityId: userId, req });
+  return { ...updated, fullName: updated.name, phone: updated.phoneNumber };
+}
+
+export async function deleteUser({ id, actor, req } = {}) {
+  ensureSuperAdmin(actor);
+  const userId = ensureId(id, 'شناسه کاربر');
+  const existing = await prisma.user.findUnique({ where: { id: userId } });
+  if (!existing) throw new AppError(404, 'NOT_FOUND', 'کاربر یافت نشد');
+  if (existing.role === 'SUPER_ADMIN') throw new AppError(403, 'FORBIDDEN', 'حذف مدیر ارشد مجاز نیست');
+
+  // Reuse anonymization logic.
+  const randomHash = await (await import('../utils/hash.util.js')).hashPassword((await import('node:crypto')).randomUUID());
+  await prisma.$transaction(async (tx) => {
+    await tx.refreshToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
+    await tx.syncRecord.deleteMany({ where: { userId } });
+    await tx.syncOperation.deleteMany({ where: { userId } });
+    await tx.calculationHistory.deleteMany({ where: { userId } });
+    await tx.notification.deleteMany({ where: { userId } });
+    await tx.user.update({
+      where: { id: userId },
+      data: {
+        email: `deleted+${userId}@deleted.local`,
+        phoneNumber: null,
+        name: null,
+        jobRole: null,
+        province: null,
+        avatarUrl: null,
+        phoneEncrypted: null,
+        phoneHash: null,
+        password: randomHash,
+        isActive: false,
+        tokenVersion: { increment: 1 },
+      },
+    });
+  });
+  try { await deleteCachedJson(`auth:user:${userId}`); } catch {}
+  await safeLog({ userId: actor?.id, action: 'ADMIN_USER_DELETED', entity: 'User', entityId: userId, req });
+  return { id: userId, deleted: true };
+}
+
+export async function resetUserSubscription({ id, actor, req } = {}) {
+  ensureSuperAdmin(actor);
+  const userId = ensureId(id, 'شناسه کاربر');
+  const existing = await prisma.user.findUnique({ where: { id: userId } });
+  if (!existing) throw new AppError(404, 'NOT_FOUND', 'کاربر یافت نشد');
+
+  await prisma.subscription.updateMany({
+    where: { userId },
+    data: { status: 'CANCELED', endDate: new Date(), expiresAt: new Date() },
+  });
+  await safeLog({ userId: actor?.id, action: 'ADMIN_SUBSCRIPTION_RESET', entity: 'User', entityId: userId, req });
+  return { userId, reset: true };
 }

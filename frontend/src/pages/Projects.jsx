@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BriefcaseBusiness, Plus } from 'lucide-react';
+import { BookOpen, BriefcaseBusiness, Plus } from 'lucide-react';
+
+import Notebook from './Notebook.jsx';
 
 import Button from '../components/ui/Button.jsx';
 import { useToast } from '../hooks/useToast.js';
@@ -31,6 +33,7 @@ export default function Projects() {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
   const [form, setForm] = useState({ name: '', description: '', type: 'DISTRIBUTION' });
+  const [tab, setTab] = useState('projects');
 
   const load = useCallback(async (cursor) => {
     if (cursor) setLoadingMore(true);
@@ -81,6 +84,29 @@ export default function Projects() {
     }
   };
 
+  if (tab === 'notebook') {
+    return (
+      <div className="space-y-6">
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => setTab('projects')}
+            className="rounded-full px-4 py-1.5 text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
+          >
+            پروژه‌های من
+          </button>
+          <button
+            type="button"
+            className="rounded-full px-4 py-1.5 text-xs font-bold bg-violet-600 text-white"
+          >
+            دفترچه فنی
+          </button>
+        </div>
+        <Notebook />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -90,9 +116,33 @@ export default function Projects() {
             پروژه‌هایی که عضو فعال آن‌ها هستید. دسترسی‌ها در سرور کنترل می‌شود.
           </p>
         </div>
-        <Button type="button" onClick={() => setShowForm((value) => !value)}>
-          <Plus className="size-4" /> {showForm ? 'بستن فرم' : 'پروژه جدید'}
-        </Button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setTab('projects')}
+            className={`rounded-full px-4 py-1.5 text-xs font-bold ${
+              tab === 'projects'
+                ? 'bg-violet-600 text-white'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
+            }`}
+          >
+            پروژه‌های من
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('notebook')}
+            className={`rounded-full px-4 py-1.5 text-xs font-bold ${
+              tab === 'notebook'
+                ? 'bg-violet-600 text-white'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
+            }`}
+          >
+            <BookOpen className="inline size-3.5 me-1" /> دفترچه فنی
+          </button>
+          <Button type="button" onClick={() => setShowForm((value) => !value)}>
+            <Plus className="size-4" /> {showForm ? 'بستن فرم' : 'پروژه جدید'}
+          </Button>
+        </div>
       </div>
 
       {showForm && (

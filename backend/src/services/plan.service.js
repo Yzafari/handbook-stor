@@ -18,5 +18,6 @@ export async function getPlanById(id) {
 export function toPublicPlan(plan) {
   if (!plan) return null;
   const { id, name, description, price, durationDays, createdAt, updatedAt } = plan;
-  return { id, name, description, price, priceToman: price, durationDays, duration: durationDays, createdAt, updatedAt };
+  const features = Array.isArray(plan.features) ? plan.features : [];
+  return { id, name, description, price, priceToman: price, durationDays, duration: durationDays, features, createdAt, updatedAt };
 }

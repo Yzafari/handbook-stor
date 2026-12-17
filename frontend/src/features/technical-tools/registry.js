@@ -249,7 +249,7 @@ export const TOOLS = [
     type: 'dynamic',
     category: 'mechanical',
     icon: Gauge,
-    web: false,
+    web: true,
   },
   {
     id: 'mechanical.network-weights',
@@ -258,7 +258,7 @@ export const TOOLS = [
     type: 'dynamic',
     category: 'mechanical',
     icon: Layers,
-    web: false,
+    web: true,
   },
   {
     id: 'civil.pole-codes',
