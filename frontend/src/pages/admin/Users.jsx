@@ -3,6 +3,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Eye,
+  KeyRound,
   LoaderCircle,
   Search,
   Shield,
@@ -10,7 +11,7 @@ import {
   UserX,
   X
 } from 'lucide-react';
-import { fetchAdminUser, fetchAdminUsers, updateAdminUser } from '../../services/admin.service.js';
+import { fetchAdminUser, fetchAdminUsers, issuePasswordResetLink, updateAdminUser } from '../../services/admin.service.js';
 import { getErrorMessage } from '../../utils/api.js';
 import { formatJalaliDate, formatToman, formatRelativeDays, toPersianDigits } from '../../utils/format.js';
 import { useAuth } from '../../hooks/useAuth.js';
@@ -257,6 +258,8 @@ export default function Users() {
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [pendingAction, setPendingAction] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
+  const [resetLink, setResetLink] = useState(null);
+  const [resetLinkLoadingId, setResetLinkLoadingId] = useState(null);
 
   const loadRequestIdRef = useRef(0);
   const isMountedRef = useRef(true);
@@ -373,6 +376,27 @@ export default function Users() {
   } finally {
     if (isMountedRef.current) setActionLoading(false);
   } 
+  };
+
+  // SUPER_ADMIN only: issue a one-time recovery link for users without email.
+  const handleIssueResetLink = async (target) => {
+    if (!isSuperAdmin || !target?.id) return;
+    setResetLinkLoadingId(target.id);
+    try {
+      const data = await issuePasswordResetLink(target.id);
+      if (!isMountedRef.current) return;
+      setResetLink({
+        url: data?.resetUrl || '',
+        expiresAt: data?.expiresAt || null,
+        name: target.fullName || target.email || target.phone || '',
+      });
+    } catch (error) {
+      if (isMountedRef.current) {
+        toast.error(getErrorMessage(error, 'صدور لینک بازیابی رمز انجام نشد.'));
+      }
+    } finally {
+      if (isMountedRef.current) setResetLinkLoadingId(null);
+    }
   };
 
   const pageNumbers = useMemo(() => {
@@ -528,6 +552,19 @@ export default function Users() {
                             {row.isActive ? <UserX className="size-4" /> : <UserCheck className="size-4" />}
                           </button>
 
+                          {isSuperAdmin && !isSelf && row.isActive && (
+                            <button
+                              type="button"
+                              disabled={resetLinkLoadingId === row.id}
+                              onClick={() => handleIssueResetLink(row)}
+                              aria-label={`صدور لینک بازیابی رمز ${row.fullName || row.email || row.phone || ''}`}
+                              title="صدور لینک بازیابی رمز"
+                              className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-violet-700 disabled:cursor-wait disabled:opacity-50 dark:hover:bg-slate-800"
+                            >
+                              <KeyRound className="size-4" />
+                            </button>
+                          )}
+
                           {isSuperAdmin && !isSelf && !isProtectedSuperAdmin && (
                             <label className="sr-only" htmlFor={`role-${row.id}`}>تغییر نقش</label>
                           )}
@@ -629,6 +666,45 @@ export default function Users() {
         confirmLoading={actionLoading}
         onConfirm={confirmAction}
       />
+
+      <Modal
+        open={Boolean(resetLink)}
+        onClose={() => setResetLink(null)}
+        title="لینک بازیابی رمز"
+        description="این لینک یک‌بارمصرف است و تا ۳۰ دقیقه اعتبار دارد. آن را فقط به خود کاربر بدهید. توکن در گزارش‌های حسابرسی ثبت نمی‌شود."
+      >
+        {resetLink && (
+          <div className="space-y-3">
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              کاربر: {resetLink.name || '—'}
+            </p>
+            <input
+              readOnly
+              dir="ltr"
+              value={resetLink.url}
+              aria-label="لینک بازیابی رمز"
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950"
+            />
+            <p className="text-xs text-slate-500">
+              انقضا: {resetLink.expiresAt ? formatJalaliDate(resetLink.expiresAt, { hour: '2-digit', minute: '2-digit' }) : '—'}
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  navigator.clipboard?.writeText(resetLink.url);
+                  toast.success('لینک کپی شد.');
+                }}
+              >
+                کپی لینک
+              </Button>
+              <Button variant="primary" onClick={() => setResetLink(null)}>
+                بستن
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </main>
   );
 }

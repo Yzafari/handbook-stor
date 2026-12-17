@@ -25,3 +25,14 @@ export const changePassword = (currentPassword, newPassword) =>
       newPassword
     })
   );
+
+// Password recovery without SMS. The server answer never reveals whether the
+// account or the phone number exists.
+export const getPasswordRecoveryStatus = () =>
+  unwrap(api.get('/auth/password-recovery/status'));
+
+export const requestPasswordReset = (identifier) =>
+  unwrap(api.post('/auth/forgot-password', { identifier }));
+
+export const resetPassword = (token, newPassword) =>
+  unwrap(api.post('/auth/reset-password', { token, newPassword }));

@@ -46,7 +46,13 @@ const prismaStub = {
     },
     update: async ({ where, data }) => {
       const target = [...USERS.values()].find((u) => u.id === where.id);
-      Object.assign(target, data);
+      for (const [key, value] of Object.entries(data)) {
+        if (value && typeof value === 'object' && 'increment' in value) {
+          target[key] = (target[key] ?? 0) + value.increment;
+        } else {
+          target[key] = value;
+        }
+      }
       return target;
     },
   },
@@ -78,12 +84,42 @@ const prismaStub = {
   $transaction: async (ops) => {
     if (typeof ops === 'function') return ops(prismaStub);
     const results = [];
-    for (const op of ops) results.push(await op());
+    for (const op of ops) results.push(await op);
     return results;
   },
 };
 
 import { mock } from 'node:test';
+
+// Keep the test process free of real Redis sockets, so it exits after the
+// last assertion instead of retrying a dead connection.
+const redisStub = {
+  isOpen: false,
+  isReady: false,
+  connect: async () => {},
+  get: async () => null,
+  set: async () => 'OK',
+  del: async () => 0,
+  eval: async () => null,
+  incrBy: async () => 0,
+  expire: async () => true,
+  quit: async () => {},
+};
+mock.module('../src/services/cache/redis-cache.js', {
+  namedExports: {
+    getCachedJson: async () => null,
+    setCachedJson: async () => false,
+    deleteCachedJson: async () => {},
+    closeRedisCache: async () => {},
+    incrementRateLimitCounter: async () => null,
+    decrementRateLimitCounter: async () => false,
+    resetRateLimitCounter: async () => false,
+  },
+});
+mock.module('../src/config/redis.js', {
+  defaultExport: redisStub,
+  namedExports: { redis: redisStub },
+});
 
 mock.module('../src/config/database.js', {
   defaultExport: prismaStub,
@@ -99,7 +135,12 @@ function withServer(fn) {
     try {
       await fn(`http://127.0.0.1:${server.address().port}`);
     } finally {
-      await new Promise((resolve) => server.close(resolve));
+      await new Promise((resolve) => {
+        server.close(resolve);
+        // fetch keeps keep-alive sockets open; close them so the test process
+        // can exit without waiting for the idle timeout.
+        server.closeAllConnections?.();
+      });
     }
   };
 }

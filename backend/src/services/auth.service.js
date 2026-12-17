@@ -143,6 +143,10 @@ export async function login({ email, password }, req = null) {
     expiresAt,
   } = generateRefreshToken();
 
+  // A new sign-in moves tokenVersion forward, so any pending password-reset
+  // link issued before this login stops working.
+  const nextTokenVersion = Number(user.tokenVersion ?? 0) + 1;
+
   await prisma.$transaction([
     prisma.user.update({
       where: { id: user.id },
@@ -150,6 +154,7 @@ export async function login({ email, password }, req = null) {
         failedLoginCount: 0,
         lockedUntil: null,
         lastLoginAt: new Date(),
+        tokenVersion: { increment: 1 },
       },
     }),
 
@@ -164,11 +169,14 @@ export async function login({ email, password }, req = null) {
     }),
   ]);
 
+  user.tokenVersion = nextTokenVersion;
+  // Clear the 10-second auth cache, so the middleware rejects old access tokens now.
+  await deleteCachedJson(`auth:user:${user.id}`);
   const accessToken = signAccessToken({
     sub: user.id,
     role: user.role,
     jobRole: user.jobRole ?? null,
-    tokenVersion: user.tokenVersion ?? 0,
+    tokenVersion: nextTokenVersion,
   });
 
   await logEvent({
@@ -461,10 +469,19 @@ export async function findUserByPhoneNumber(phoneNumber) {
 async function startPhoneSession(user, req) {
   const { token: refreshToken, tokenHash, expiresAt } = generateRefreshToken();
 
+  // A new sign-in moves tokenVersion forward, so any pending password-reset
+  // link issued before this login stops working.
+  const nextTokenVersion = Number(user.tokenVersion ?? 0) + 1;
+
   await prisma.$transaction([
     prisma.user.update({
       where: { id: user.id },
-      data: { failedLoginCount: 0, lockedUntil: null, lastLoginAt: new Date() },
+      data: {
+        failedLoginCount: 0,
+        lockedUntil: null,
+        lastLoginAt: new Date(),
+        tokenVersion: { increment: 1 },
+      },
     }),
     prisma.refreshToken.create({
       data: {
@@ -477,11 +494,14 @@ async function startPhoneSession(user, req) {
     }),
   ]);
 
+  user.tokenVersion = nextTokenVersion;
+  // Clear the 10-second auth cache, so the middleware rejects old access tokens now.
+  await deleteCachedJson(`auth:user:${user.id}`);
   const accessToken = signAccessToken({
     sub: user.id,
     role: user.role,
     jobRole: user.jobRole ?? null,
-    tokenVersion: user.tokenVersion ?? 0,
+    tokenVersion: nextTokenVersion,
   });
 
   await logEvent({ userId: user.id, action: AUDIT_ACTIONS.LOGIN_SUCCESS });

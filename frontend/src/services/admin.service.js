@@ -42,6 +42,11 @@ export async function fetchAdminUsers(params = {}) {
   return listEnvelope(await api.get('/admin/users', { params }));
 }
 
+export async function issuePasswordResetLink(id) {
+  const response = await api.post(`/admin/users/${encodeURIComponent(id)}/password-reset`);
+  return response.data?.data ?? response.data;
+}
+
 export async function updateAdminUser(id, userData) {
   const response = await api.patch(`/admin/users/${encodeURIComponent(id)}`, userData);
   return response.data?.data ?? response.data;

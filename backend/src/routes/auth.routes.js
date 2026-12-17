@@ -14,7 +14,8 @@ import { authLimiter, sessionLimiter } from '../middlewares/rateLimit.middleware
 import { csrfProtect } from '../middlewares/security.middleware.js';
 import { issueCsrfToken } from '../middlewares/security.middleware.js';
 import { validate } from '../middlewares/validation.middleware.js';
-import { registerSchema, loginSchema, changePasswordSchema, phoneAuthSchema } from '../validators/auth.validator.js';
+import { registerSchema, loginSchema, changePasswordSchema, phoneAuthSchema, forgotPasswordSchema, resetPasswordSchema } from '../validators/auth.validator.js';
+import * as passwordResetController from '../controllers/password-reset.controller.js';
 
 const router = express.Router();
 
@@ -31,6 +32,12 @@ router.post(
   validate(phoneAuthSchema),
   phoneRegisterWeb,
 );
+
+// Password recovery without SMS: one-time email link when SMTP is configured,
+// or a super-admin issued link. Responses never reveal if an account exists.
+router.get('/password-recovery/status', passwordResetController.recoveryStatus);
+router.post('/forgot-password', authLimiter, validate(forgotPasswordSchema), passwordResetController.forgotPassword);
+router.post('/reset-password', authLimiter, validate(resetPasswordSchema), passwordResetController.resetPassword);
 
 router.get('/csrf-token', issueCsrfToken);
 router.post('/csrf-token', issueCsrfToken); // backward compatibility

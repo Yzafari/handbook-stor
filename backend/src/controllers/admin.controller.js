@@ -1,6 +1,7 @@
 import asyncHandler from '../utils/asyncHandler.util.js';
 import { ok, created } from '../utils/response.util.js';
 import * as adminService from '../services/admin.service.js';
+import { issuePasswordResetByAdmin } from '../services/password-reset.service.js';
 
 export const getStats = asyncHandler(async (req, res) => {
   return ok(res, await adminService.getStats());
@@ -32,6 +33,15 @@ export const updateUser = asyncHandler(async (req, res) => {
   });
 
   return ok(res, { user });
+});
+
+export const issuePasswordReset = asyncHandler(async (req, res) => {
+  const result = await issuePasswordResetByAdmin({
+    actor: req.user,
+    userId: req.params.id,
+    req,
+  });
+  return ok(res, result, 'لینک بازیابی رمز صادر شد');
 });
 
 export const blockUser = asyncHandler(async (req, res) => {

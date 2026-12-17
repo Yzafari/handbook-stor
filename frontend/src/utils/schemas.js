@@ -79,6 +79,27 @@ export const profileSchema = z.object({
   phone: phoneSchema
 });
 
+// Password recovery without SMS.
+export const forgotPasswordSchema = z.object({
+  identifier: z
+    .string({ error: 'ایمیل یا شماره موبایل الزامی است' })
+    .trim()
+    .min(1, 'ایمیل یا شماره موبایل الزامی است')
+    .max(254, 'ایمیل یا شماره موبایل بیش از حد طولانی است.')
+});
+
+export const resetPasswordSchema = z
+  .object({
+    newPassword: passwordSchema,
+    confirmPassword: z
+      .string({ error: 'تکرار رمز عبور الزامی است.' })
+      .min(1, 'تکرار رمز عبور الزامی است.')
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: 'تکرار رمز عبور با رمز عبور جدید مطابقت ندارد.',
+    path: ['confirmPassword']
+  });
+
 export const changePasswordSchema = z
   .object({
     currentPassword: z

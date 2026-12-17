@@ -53,6 +53,15 @@ router.patch(
 );
 
 // مدیریت وضعیت حسابها فقط برای مدیر ارشد مجاز است
+// Issue a one-time password recovery link for accounts without a usable email.
+// Only SUPER_ADMIN can call this, and the action is written to the audit log.
+router.post(
+  '/users/:id/password-reset',
+  authorizeRoles(ROLES.SUPER_ADMIN),
+  validate({ params: idParamSchema }),
+  adminController.issuePasswordReset,
+);
+
 router.post(
   '/users/:id/block',
   authorizeRoles(ROLES.SUPER_ADMIN),

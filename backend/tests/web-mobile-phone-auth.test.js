@@ -48,7 +48,13 @@ const prismaStub = {
     update: async ({ where, data }) => {
       const target = [...USERS.values()].find((u) => u.id === where.id);
       if (!target) throw new Error('not found');
-      Object.assign(target, data);
+      for (const [key, value] of Object.entries(data)) {
+        if (value && typeof value === 'object' && 'increment' in value) {
+          target[key] = (target[key] ?? 0) + value.increment;
+        } else {
+          target[key] = value;
+        }
+      }
       return target;
     },
   },

@@ -98,6 +98,12 @@ export default function LoginForm() {
         </button>
       </div>
 
+      <div className="flex justify-end">
+        <Link to="/forgot-password" className="text-xs font-medium text-brand-600 hover:text-brand-700">
+          رمز عبور را فراموش کرده‌اید؟
+        </Link>
+      </div>
+
       <Button type="submit" variant="primary" className="w-full" loading={isSubmitting}>
         ورود
       </Button>

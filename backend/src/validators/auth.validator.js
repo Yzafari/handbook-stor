@@ -61,6 +61,28 @@ export const changePasswordSchema = {
 };
 export const refreshTokenSchema = z.object({ refreshToken: z.string().regex(/^[a-f0-9]{64}$/i) });
 
+// Password recovery without SMS: the identifier may be an email or a phone
+// number. The answer is always the same, so it never reveals which exists.
+export const forgotPasswordSchema = {
+  body: z.object({
+    identifier: z
+      .string({ required_error: 'ایمیل یا شماره موبایل الزامی است', invalid_type_error: 'شناسه نامعتبر است' })
+      .trim()
+      .min(1, 'ایمیل یا شماره موبایل الزامی است')
+      .max(254, 'شناسه بیش از حد طولانی است'),
+  }),
+};
+
+export const resetPasswordSchema = {
+  body: z.object({
+    token: z
+      .string({ required_error: 'توکن بازیابی الزامی است', invalid_type_error: 'توکن بازیابی نامعتبر است' })
+      .min(10, 'لینک بازیابی نامعتبر است')
+      .max(4096, 'لینک بازیابی نامعتبر است'),
+    newPassword: strongPassword,
+  }),
+};
+
 // Mobile accounts sign in with a phone number. The password is chosen freely by
 // the user, so only a minimum length is enforced.
 const phoneNumber = z
