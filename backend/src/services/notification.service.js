@@ -9,9 +9,15 @@ export async function createNotification(
   db = prisma,
 ) {
   try {
-    return await db.notification.create({
+    const created = await db.notification.create({
       data: { userId, type, title, body, subscriptionId, dedupeKey },
     });
+    // Real-time: notify the target user's active connections.
+    try {
+      const { publishToUser } = await import('./realtime.service.js');
+      publishToUser(userId, 'notification.created', { id: created.id, type, title });
+    } catch { /* realtime optional */ }
+    return created;
   } catch (err) {
     if (err?.code === 'P2002' && dedupeKey) return null;
     logger.error('Create notification failed', { userId, type, error: err.message });

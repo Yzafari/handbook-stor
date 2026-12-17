@@ -88,6 +88,9 @@ model User {
   activityLogs       ActivityLog[]
   safetyMessages     SafetyMessage[]
   linemanProfile     LinemanProfile?
+  devices            Device[]
+  deviceChallenges   DeviceChallenge[]
+  securityEvents     SecurityEvent[]
 
   createdProjects       Project[] @relation("ProjectCreator")
   managedProjects       Project[] @relation("ProjectManager")
@@ -1010,4 +1013,71 @@ model LinemanProfile {
   updatedAt       DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum DevicePlatform {
+  WEB
+  MOBILE
+}
+
+enum DeviceStatus {
+  PENDING
+  ACTIVE
+  REVOKED
+}
+
+model Device {
+  id             String        @id @default(cuid())
+  userId         String
+  platform       DevicePlatform
+  installationId String
+  // Non-sensitive, human-readable device info.
+  browser        String?
+  os             String?
+  deviceModel    String?
+  appVersion     String?
+  publicKey      String?       @db.Text
+  status         DeviceStatus  @default(PENDING)
+  lastActivityAt DateTime      @default(now())
+  revokedAt      DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, platform, installationId])
+  @@index([userId, platform, status])
+  @@index([installationId])
+}
+
+model DeviceChallenge {
+  id             String        @id @default(cuid())
+  userId         String
+  platform       DevicePlatform
+  installationId String
+  otpHash        String
+  expiresAt      DateTime
+  verifiedAt     DateTime?
+  attempts       Int           @default(0)
+  createdAt      DateTime      @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, platform, createdAt])
+  @@index([expiresAt])
+}
+
+model SecurityEvent {
+  id        String   @id @default(cuid())
+  userId    String?
+  type      String
+  details   Json?
+  ip        String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([type, createdAt])
 }

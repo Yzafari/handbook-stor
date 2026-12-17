@@ -440,13 +440,15 @@ describe('plan feature access policy', () => {
     assert.ok(defaultOpen.features.includes(FEATURES.PROJECTS));
 
     const noSubscription = evaluateFeatureAccess({ user: { role: 'USER' }, subscription: null });
-    assert.equal(noSubscription.all, true, 'no feature is locked without explicit owner policy');
+    assert.equal(noSubscription.all, false, 'no active subscription locks all features');
+    assert.equal(noSubscription.reason, 'NO_SUBSCRIPTION');
 
     const expired = evaluateFeatureAccess({
       user: { role: 'USER' },
       subscription: { status: 'ACTIVE', expiresAt: new Date(Date.now() - DAY_MS), plan },
     });
-    assert.equal(expired.all, true, 'expired plan restriction does not apply');
+    assert.equal(expired.all, false, 'expired plan locks all features');
+    assert.equal(expired.reason, 'NO_SUBSCRIPTION');
   });
 
   it('admins and super admins always have every feature', () => {

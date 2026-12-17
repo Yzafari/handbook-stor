@@ -1272,6 +1272,18 @@ export async function sendConversationMessage({
     );
   }
 
+  // Real-time: notify active conversation members in this project room.
+  try {
+    const { publishToRoom } = await import('../../services/realtime.service.js');
+    publishToRoom(`project:${projectId}`, 'chat.message.created', {
+      projectId,
+      conversationId: message.conversationId,
+      messageId: message.id,
+      senderId: message.sender?.id ?? userId,
+      createdAt: message.createdAt,
+    });
+  } catch { /* realtime optional */ }
+
   return message;
 }
 

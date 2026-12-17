@@ -56,6 +56,7 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     const handleForcedLogout = () => {
       authVersion.current += 1;
+      disconnectRealtime();
       setUser(null);
       setAccessToken(null);
       setLoading(false);
@@ -72,7 +73,9 @@ export const AuthProvider = ({ children }) => {
       try {
         // مرحله 1: تمدید نشست با همان منطق مشترک utils/api.js
         // (CSRF + refresh + ذخیره توکن، همه در یک نقطه).
-        const { user: refreshedUser } = await refreshSession();
+        const refreshResult = await refreshSession();
+        const refreshedUser = refreshResult?.user;
+        if (refreshResult?.token) connectRealtime(refreshResult.token);
 
         // مرحله 2: اگر پاسخ رفرش کاربر را برنگرداند، آن را از سرور می‌گیریم.
         let currentUser = refreshedUser;
@@ -144,6 +147,7 @@ export const AuthProvider = ({ children }) => {
       authVersion.current += 1;
 
       setAccessToken(token);
+      connectRealtime(token);
 
       setUser(currentUser);
       setLoading(false);
@@ -187,6 +191,7 @@ export const AuthProvider = ({ children }) => {
       // شکست شبکه یا CSRF نباید مانع پاک شدن نشست محلی شود.
     } finally {
       authVersion.current += 1;
+      disconnectRealtime();
       setUser(null);
       setAccessToken(null);
     }

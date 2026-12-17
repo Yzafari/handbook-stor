@@ -7,6 +7,7 @@ import subscriptionRoutes from './subscription.routes.js';
 import paymentRoutes from './payment.routes.js';
 import adminRoutes from './admin.routes.js';
 import calculationHistoryRoutes from './calculationHistory.routes.js';
+import deviceRoutes from './devices.routes.js';
 
 const router = Router();
 
@@ -20,5 +21,6 @@ router.use('/subscriptions', subscriptionRoutes);
 router.use('/payment', paymentRoutes);
 router.use('/admin', adminRoutes);
 router.use('/calculation-history', calculationHistoryRoutes);
+router.use('/devices', deviceRoutes);
 
 export default router;

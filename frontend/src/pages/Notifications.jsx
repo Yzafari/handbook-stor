@@ -3,6 +3,8 @@ import { Bell, Check, RefreshCw } from 'lucide-react';
 
 import Button from '../components/ui/Button.jsx';
 import { useToast } from '../hooks/useToast.js';
+import { useAuth } from '../hooks/useAuth.js';
+import { subscribeRealtime, subscribeRoom, unsubscribeRoom } from '../utils/realtime.js';
 import { EmptyState, ErrorState, LoadingState } from '../components/common/PageState.jsx';
 import { fetchNotifications, markNotificationRead } from '../services/notifications.service.js';
 import { getErrorMessage } from '../utils/api.js';
@@ -10,6 +12,7 @@ import { formatJalaliDate, toPersianDigits } from '../utils/format.js';
 
 export default function Notifications() {
   const toast = useToast();
+  const { user } = useAuth();
   const [items, setItems] = useState([]);
   const [meta, setMeta] = useState({ page: 1, limit: 20, total: 0, totalPages: 1 });
   const [page, setPage] = useState(1);
@@ -34,6 +37,20 @@ export default function Notifications() {
   useEffect(() => {
     load(page);
   }, [load, page]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    subscribeRoom(`user:${user.id}`);
+    const unsubscribe = subscribeRealtime((event) => {
+      if (event === 'notification.created' || event === 'realtime.reconnected') {
+        load(page);
+      }
+    });
+    return () => {
+      unsubscribe();
+      unsubscribeRoom(`user:${user.id}`);
+    };
+  }, [user?.id, page, load]);
 
   const handleRead = async (id) => {
     setMarkingId(id);

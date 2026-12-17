@@ -17,6 +17,7 @@ import {
 } from '../services/projects.service.js';
 import { getErrorMessage } from '../utils/api.js';
 import { formatJalaliDate } from '../utils/format.js';
+import { subscribeRealtime, subscribeRoom, unsubscribeRoom } from '../utils/realtime.js';
 
 const STATUS_LABELS = {
   PLANNING: 'برنامه‌ریزی',
@@ -99,6 +100,23 @@ export default function ProjectDetail() {
     if (membership?.status === 'ACTIVE') loadMessages();
     if (membership && membership.status !== 'ACTIVE') setMessages([]);
   }, [membership, loadMessages]);
+
+  useEffect(() => {
+    if (!id || membership?.status !== 'ACTIVE') return;
+    subscribeRoom(`project:${id}`);
+    const unsubscribe = subscribeRealtime((event) => {
+      if (event === 'chat.message.created') {
+        loadMessages();
+      }
+      if (event === 'realtime.reconnected') {
+        loadMessages();
+      }
+    });
+    return () => {
+      unsubscribe();
+      unsubscribeRoom(`project:${id}`);
+    };
+  }, [id, membership?.status, loadMessages]);
 
   const handleSend = async (event) => {
     event.preventDefault();

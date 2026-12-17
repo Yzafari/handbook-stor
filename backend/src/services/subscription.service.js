@@ -146,7 +146,7 @@ export async function activateSubscription(tx, { userId, planId, durationDays, s
   if (currentSub) {
     const base = expiryOf(currentSub) && expiryOf(currentSub) > now ? expiryOf(currentSub) : now;
     const nextExpiry = new Date(base.getTime() + days * DAY_MS);
-    return client.subscription.update({
+    const updated = await client.subscription.update({
       where: { id: currentSub.id },
       data: {
         planId,
@@ -155,6 +155,11 @@ export async function activateSubscription(tx, { userId, planId, durationDays, s
         ...(normalizedSource === 'GIFT' ? { source: 'GIFT' } : {}),
       },
     });
+    try {
+      const { publishToUser } = await import('./realtime.service.js');
+      publishToUser(userId, 'subscription.updated', { subscriptionId: updated.id, planId, endDate: nextExpiry });
+    } catch { /* optional */ }
+    return updated;
   }
 
   const expiresAt = new Date(now.getTime() + days * DAY_MS);
@@ -176,6 +181,10 @@ export async function activateSubscription(tx, { userId, planId, durationDays, s
     where: { code: subscriptionCode },
     data: { subscriptionId: created.id },
   });
+  try {
+    const { publishToUser } = await import('./realtime.service.js');
+    publishToUser(userId, 'subscription.updated', { subscriptionId: created.id, planId, endDate: expiresAt });
+  } catch { /* optional */ }
   return created;
 }
 
