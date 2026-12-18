@@ -24,22 +24,26 @@ export type ServiceCategory = {
   label: string;
 };
 
+const text = (value: unknown): string => (typeof value === 'string' ? value : '');
+const optionalText = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+const numberOrZero = (value: unknown): number => (Number.isFinite(Number(value)) ? Number(value) : 0);
+
 function readService(data: any): UsefulService {
   return {
-    id: String(data?.id ?? ''),
-    kind: typeof data?.kind === 'string' ? data.kind : 'LINK',
-    title: typeof data?.title === 'string' ? data.title : '',
-    description: typeof data?.description === 'string' ? data.description : (data?.description ?? null),
-    url: typeof data?.url === 'string' ? data.url : (data?.url ?? null),
-    endpoint: typeof data?.endpoint === 'string' ? data.endpoint : (data?.endpoint ?? null),
-    category: typeof data?.category === 'string' ? data.category : '',
-    icon: typeof data?.icon === 'string' ? data.icon : (data?.icon ?? null),
-    sortOrder: Number.isFinite(Number(data?.sortOrder)) ? Number(data.sortOrder) : 0,
+    id: text(data?.id),
+    kind: text(data?.kind) || 'LINK',
+    title: text(data?.title),
+    description: optionalText(data?.description),
+    url: optionalText(data?.url),
+    endpoint: optionalText(data?.endpoint),
+    category: text(data?.category),
+    icon: optionalText(data?.icon),
+    sortOrder: numberOrZero(data?.sortOrder),
     isActive: data?.isActive === true,
-    docsUrl: typeof data?.docsUrl === 'string' ? data.docsUrl : (data?.docsUrl ?? null),
-    usageCount: Number.isFinite(Number(data?.usageCount)) ? Number(data.usageCount) : 0,
-    createdAt: typeof data?.createdAt === 'string' ? data.createdAt : '',
-    updatedAt: typeof data?.updatedAt === 'string' ? data.updatedAt : '',
+    docsUrl: optionalText(data?.docsUrl),
+    usageCount: numberOrZero(data?.usageCount),
+    createdAt: text(data?.createdAt),
+    updatedAt: text(data?.updatedAt),
   };
 }
 
@@ -57,7 +61,7 @@ export async function listServiceCategories(): Promise<ServiceCategory[]> {
   const response = await api.get('/services/categories');
   const data = response.data?.data;
   if (!Array.isArray(data)) return [];
-  return data.map((c: any) => ({ key: String(c?.key ?? ''), label: String(c?.label ?? c?.key ?? '') }));
+  return data.map((c: any) => ({ key: text(c?.key), label: text(c?.label) || text(c?.key) }));
 }
 
 export async function trackServiceUse(id: string): Promise<void> {

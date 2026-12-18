@@ -67,12 +67,18 @@ async function applyRemotePage(userId: string, records: PullRecord[]): Promise<v
           await db.runAsync('DELETE FROM notebook_entries WHERE entry_id=? AND owner_user_id=?', [scopedLocalId(userId, record.entityId), userId]);
         } else {
           const payload = record.payload ?? {};
+          const attachments = Array.isArray(payload.attachments) ? payload.attachments : [];
+          const createdAt = typeof payload.createdAt === 'string' && payload.createdAt ? payload.createdAt : record.updatedAt;
           await db.runAsync(
-            `INSERT INTO notebook_entries(entry_id,owner_user_id,title,body,version,server_version,sync_status,updated_at)
-             VALUES(?,?,?,?,?,?, 'SYNCED',?) ON CONFLICT(entry_id) DO UPDATE SET
+            `INSERT INTO notebook_entries(entry_id,owner_user_id,title,body,version,server_version,sync_status,updated_at,category,pinned,attachments_json,created_at,project_id)
+             VALUES(?,?,?,?,?,?, 'SYNCED',?,?,?,?,?,?) ON CONFLICT(entry_id) DO UPDATE SET
              title=excluded.title, body=excluded.body, version=excluded.version,
-             server_version=excluded.server_version, sync_status='SYNCED', updated_at=excluded.updated_at`,
-            [scopedLocalId(userId, record.entityId), userId, String(payload.title ?? ''), String(payload.body ?? ''), record.version, record.version, record.updatedAt],
+             server_version=excluded.server_version, sync_status='SYNCED', updated_at=excluded.updated_at,
+             category=excluded.category, pinned=excluded.pinned, attachments_json=excluded.attachments_json,
+             created_at=excluded.created_at, project_id=excluded.project_id`,
+            [scopedLocalId(userId, record.entityId), userId, String(payload.title ?? ''), String(payload.body ?? ''), record.version, record.version, record.updatedAt,
+              typeof payload.category === 'string' ? payload.category : 'TECHNICAL_REPORTS', payload.pinned ? 1 : 0,
+              JSON.stringify(attachments), createdAt, typeof payload.projectId === 'string' && payload.projectId ? payload.projectId : null],
           );
         }
       } else if (record.moduleName === 'forms' && record.entityType === 'FormDraft') {
@@ -147,7 +153,7 @@ export function runSync(userId: string): Promise<SyncResult> {
 export async function resolveNotebookConflict(userId: string, entryId: string, strategy: 'LOCAL' | 'SERVER'): Promise<void> {
   const db = await getDatabase();
   const localId = scopedLocalId(userId, entryId);
-  const local = await db.getFirstAsync<any>('SELECT title,body,server_version FROM notebook_entries WHERE entry_id=? AND owner_user_id=?', [localId, userId]);
+  const local = await db.getFirstAsync<any>('SELECT title,body,server_version,category,pinned,attachments_json,created_at,project_id FROM notebook_entries WHERE entry_id=? AND owner_user_id=?', [localId, userId]);
   if (!local) throw new Error('یادداشت محلی برای حل تعارض پیدا نشد');
   const response = await api.get(`/sync/record/notebook/NotebookEntry/${encodeURIComponent(entryId)}`);
   const remote = response.data?.data as PullRecord;
@@ -158,15 +164,26 @@ export async function resolveNotebookConflict(userId: string, entryId: string, s
       if (remote.deleted || !remote.payload) {
         await db.runAsync('DELETE FROM notebook_entries WHERE entry_id=? AND owner_user_id=?', [localId, userId]);
       } else {
-        await db.runAsync("UPDATE notebook_entries SET title=?,body=?,version=?,server_version=?,sync_status='SYNCED',updated_at=? WHERE entry_id=? AND owner_user_id=?",
-          [String(remote.payload.title ?? ''), String(remote.payload.body ?? ''), remote.version, remote.version, remote.updatedAt, localId, userId]);
+        const remotePayload = remote.payload as any;
+        await db.runAsync("UPDATE notebook_entries SET title=?,body=?,version=?,server_version=?,sync_status='SYNCED',updated_at=?,category=?,pinned=?,attachments_json=?,created_at=?,project_id=? WHERE entry_id=? AND owner_user_id=?",
+          [String(remotePayload.title ?? ''), String(remotePayload.body ?? ''), remote.version, remote.version, remote.updatedAt,
+            typeof remotePayload.category === 'string' ? remotePayload.category : 'TECHNICAL_REPORTS', remotePayload.pinned ? 1 : 0,
+            JSON.stringify(Array.isArray(remotePayload.attachments) ? remotePayload.attachments : []),
+            typeof remotePayload.createdAt === 'string' && remotePayload.createdAt ? remotePayload.createdAt : remote.updatedAt,
+            typeof remotePayload.projectId === 'string' && remotePayload.projectId ? remotePayload.projectId : null, localId, userId]);
       }
     } else {
       await db.runAsync("UPDATE notebook_entries SET server_version=?,sync_status='PENDING' WHERE entry_id=? AND owner_user_id=?",
         [remote.version, localId, userId]);
+      const localPayload: Record<string, unknown> = {
+        entryId, title: local.title, body: local.body, category: local.category || 'TECHNICAL_REPORTS',
+        pinned: Boolean(local.pinned), createdAt: local.created_at || new Date().toISOString(),
+        attachments: local.attachments_json ? JSON.parse(local.attachments_json) : [],
+      };
+      if (local.project_id) localPayload.projectId = local.project_id;
       await enqueueResolvedOperation(db, { userId, moduleName: 'notebook', entityType: 'NotebookEntry', entityId: entryId,
         operation: remote.deleted ? 'CREATE' : 'UPDATE', baseVersion: remote.deleted ? undefined : remote.version,
-        payload: { entryId, title: local.title, body: local.body } });
+        payload: localPayload });
     }
   });
 }

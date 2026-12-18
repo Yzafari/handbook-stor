@@ -10,6 +10,7 @@ import React, {
 
 import { api, setAccessToken, refreshSession, ensureCsrfToken } from '../utils/api';
 import { logout as logoutSession } from '../services/auth.service';
+import { connectRealtime, disconnectRealtime } from '../utils/realtime';
 
 export const AuthContext = createContext(null);
 

@@ -267,8 +267,130 @@ export async function markNotificationRead(userId, notificationId) {
   if (!notification) throw new AppError(404, 'NOT_FOUND', 'اعلان یافت نشد');
   if (notification.readAt) return notification;
 
-  return prisma.notification.update({
-    where: { id },
-    data: { readAt: new Date() },
+  const readAt = new Date();
+  const updated = await prisma.notification.updateMany({
+    where: { id, userId, readAt: null },
+    data: { readAt },
   });
+  const fresh = await prisma.notification.findFirst({ where: { id, userId } });
+  if (updated.count > 0) {
+    try {
+      const { publishToUser } = await import('./realtime.service.js');
+      publishToUser(userId, 'notification.read', { id, readAt: fresh?.readAt ?? readAt });
+    } catch { /* realtime optional */ }
+  }
+  return fresh ?? notification;
+}
+
+function encodeNotificationCursor(value) {
+  return Buffer.from(JSON.stringify(value)).toString('base64url');
+}
+
+function decodeNotificationCursor(cursor) {
+  if (!cursor) return null;
+  try {
+    const value = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+    if (!value || typeof value.updatedAt !== 'string' || !Number.isInteger(value.id)) throw new Error('invalid');
+    const date = new Date(value.updatedAt);
+    if (Number.isNaN(date.getTime())) throw new Error('invalid');
+    return { updatedAt: date, id: value.id };
+  } catch {
+    throw new AppError(400, 'INVALID_NOTIFICATION_CURSOR', 'نشانگر اعلان معتبر نیست');
+  }
+}
+
+const NOTIFICATION_SELECT = {
+  id: true, userId: true, title: true, body: true, type: true, link: true,
+  readAt: true, createdAt: true, updatedAt: true, campaignId: true, subscriptionId: true,
+};
+
+// Dedicated delta endpoint for offline recovery. Notification is not part of the
+// generic Sync module: the server owns inbox rows and read state.
+export async function listNotificationChanges(userId, cursor, limit = 100) {
+  const decoded = decodeNotificationCursor(cursor);
+  const where = {
+    userId,
+    ...(decoded ? {
+      OR: [
+        { updatedAt: { gt: decoded.updatedAt } },
+        { updatedAt: decoded.updatedAt, id: { gt: decoded.id } },
+      ],
+    } : {}),
+  };
+  const rows = await prisma.notification.findMany({
+    where,
+    orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
+    take: limit + 1,
+    select: NOTIFICATION_SELECT,
+  });
+  const hasMore = rows.length > limit;
+  const items = hasMore ? rows.slice(0, limit) : rows;
+  const last = items.at(-1);
+  return {
+    items,
+    nextCursor: last ? encodeNotificationCursor({ updatedAt: last.updatedAt.toISOString(), id: last.id }) : (cursor ?? null),
+    hasMore,
+  };
+}
+
+export async function markNotificationsRead(userId, { ids, all } = {}) {
+  const readAt = new Date();
+  if (all === true) {
+    const result = await prisma.notification.updateMany({
+      where: { userId, readAt: null },
+      data: { readAt },
+    });
+    if (result.count > 0) {
+      try {
+        const { publishToUser } = await import('./realtime.service.js');
+        publishToUser(userId, 'notification.read', { all: true, readAt });
+      } catch { /* realtime optional */ }
+    }
+    return { updated: result.count, all: true, readAt };
+  }
+
+  const uniqueIds = [...new Set((ids || []).map(Number).filter((id) => Number.isInteger(id) && id > 0))];
+  if (!uniqueIds.length) throw new AppError(400, 'VALIDATION_ERROR', 'شناسه اعلان معتبر نیست');
+  const result = await prisma.notification.updateMany({
+    where: { userId, id: { in: uniqueIds }, readAt: null },
+    data: { readAt },
+  });
+  const changed = await prisma.notification.findMany({
+    where: { userId, id: { in: uniqueIds }, readAt },
+    select: { id: true },
+  });
+  const changedIds = changed.map((item) => item.id);
+  if (changedIds.length) {
+    try {
+      const { publishToUser } = await import('./realtime.service.js');
+      publishToUser(userId, 'notification.read', { ids: changedIds, readAt });
+    } catch { /* realtime optional */ }
+  }
+  return { updated: result.count, ids: changedIds, readAt };
+}
+
+// Evidence-only receipts. APP_RECEIVED and OPENED are recorded only when the
+// authenticated device actually reports them; readAt stays user-level.
+export async function recordNotificationReceipts(userId, deviceId, events = []) {
+  const device = await prisma.device.findFirst({ where: { id: deviceId, userId }, select: { id: true } });
+  if (!device) throw new AppError(404, 'NOT_FOUND', 'دستگاه یافت نشد');
+
+  let accepted = 0;
+  let skipped = 0;
+  const now = new Date();
+  for (const event of events) {
+    const delivery = await prisma.notificationDelivery.findFirst({
+      where: { notificationId: event.notificationId, deviceId: device.id, notification: { userId } },
+      select: { id: true },
+    });
+    if (!delivery) { skipped += 1; continue; }
+    const field = event.type === 'APP_RECEIVED' ? 'appReceivedAt' : 'openedAt';
+    const result = await prisma.notificationDelivery.updateMany({
+      where: { id: delivery.id, [field]: null },
+      data: { [field]: now },
+    });
+    if (result.count > 0) accepted += 1;
+    else skipped += 1;
+  }
+  return { accepted, skipped };
 }

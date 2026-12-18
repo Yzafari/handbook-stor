@@ -52,6 +52,21 @@ export const readNotification = asyncHandler(async (req, res) => {
   return ok(res, notification, 'اعلان خوانده شد');
 });
 
+export const getNotificationChanges = asyncHandler(async (req, res) => {
+  const result = await userService.listNotificationChanges(req.user.id, req.query.cursor, Number(req.query.limit || 100));
+  return ok(res, result.items, undefined, { nextCursor: result.nextCursor, hasMore: result.hasMore });
+});
+
+export const readNotificationsBatch = asyncHandler(async (req, res) => {
+  const result = await userService.markNotificationsRead(req.user.id, req.body);
+  return ok(res, result, 'اعلان‌ها خوانده شدند');
+});
+
+export const recordNotificationReceipts = asyncHandler(async (req, res) => {
+  const result = await userService.recordNotificationReceipts(req.user.id, req.params.id, req.body.events);
+  return ok(res, result);
+});
+
 export const createSafetyMessage = asyncHandler(async (req, res) => {
   const message = await safetyService.createSafetyMessage(req.user.id, req.body);
   // res.status() only sets statusCode; ok() reuses it when it calls res.json().

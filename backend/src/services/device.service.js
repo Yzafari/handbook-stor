@@ -8,6 +8,12 @@ function platformOf(p) {
   throw new AppError(400, 'INVALID_PLATFORM', 'پلتفرم نامعتبر است');
 }
 
+function toPublicDevice(device) {
+  if (!device) return device;
+  const { fcmToken, ...safe } = device;
+  return safe;
+}
+
 export async function logSecurityEvent({ userId = null, type, details = null, ip = null, userAgent = null }) {
   try {
     await prisma.securityEvent.create({ data: { userId, type, details, ip, userAgent } });
@@ -17,15 +23,17 @@ export async function logSecurityEvent({ userId = null, type, details = null, ip
 }
 
 export async function listDevices(userId) {
-  return prisma.device.findMany({
+  const devices = await prisma.device.findMany({
     where: { userId },
     orderBy: [{ platform: 'asc' }, { createdAt: 'desc' }],
     select: {
       id: true, platform: true, installationId: true, browser: true, os: true,
       deviceModel: true, appVersion: true, status: true, lastActivityAt: true,
-      revokedAt: true, createdAt: true,
+      revokedAt: true, createdAt: true, updatedAt: true,
+      fcmTokenStatus: true, notificationPermission: true,
     },
   });
+  return devices;
 }
 
 function deviceInfoToColumns(info) {
@@ -37,7 +45,16 @@ function deviceInfoToColumns(info) {
   return out;
 }
 
-export async function registerDevice({ userId, platform, installationId, deviceInfo = {}, publicKey = null, ip = null, userAgent = null }) {
+function normalizePermission(value) {
+  const v = String(value || '').toUpperCase();
+  if (v === 'GRANTED' || v === 'DENIED' || v === 'UNKNOWN') return v;
+  return undefined;
+}
+
+export async function registerDevice({
+  userId, platform, installationId, deviceInfo = {}, publicKey = null,
+  fcmToken, notificationPermission, ip = null, userAgent = null,
+}) {
   const plat = platformOf(platform);
   if (typeof installationId !== 'string' || installationId.length < 8 || installationId.length > 128) {
     throw new AppError(400, 'INVALID_INSTALLATION_ID', 'شناسه نصب نامعتبر است');
@@ -46,29 +63,51 @@ export async function registerDevice({ userId, platform, installationId, deviceI
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
   if (!user) throw new AppError(404, 'NOT_FOUND', 'کاربر یافت نشد');
 
-  // If this exact device already exists, touch it.
-  const existing = await prisma.device.findUnique({
-    where: { userId_platform_installationId: { userId, platform: plat, installationId } },
-  });
-  if (existing && existing.status === 'ACTIVE') {
-    await prisma.device.update({ where: { id: existing.id }, data: { lastActivityAt: new Date(), ...deviceInfoToColumns(deviceInfo) } });
-    await logSecurityEvent({ userId, type: 'DEVICE_LOGIN_SUCCESS', details: { platform: plat, installationId, deviceId: existing.id }, ip, userAgent });
-    return { status: 'ACTIVE', device: existing, challengeId: null };
-  }
+  const tokenProvided = fcmToken !== undefined;
+  const token = tokenProvided ? (fcmToken ? String(fcmToken).trim() : null) : undefined;
+  const permission = normalizePermission(notificationPermission);
 
-  // Determine if another active device of same platform exists.
-  const activeOther = await prisma.device.findFirst({
-    where: { userId, platform: plat, status: 'ACTIVE' },
-  });
-  if (activeOther && activeOther.installationId !== installationId) {
-    await logSecurityEvent({ userId, type: 'DEVICE_CONFLICT', details: { platform: plat, installationId, activeDeviceId: activeOther.id }, ip, userAgent });
-    throw new AppError(409, 'DEVICE_CONFLICT', 'یک دستگاه فعال دیگر از همین نوع وجود دارد. ابتدا آن را غیرفعال کنید.');
-  }
+  const result = await prisma.$transaction(async (tx) => {
+    // A push token belongs to one physical app installation. If the same token
+    // or installation was previously bound to another account, detach the token
+    // from that old binding so pushes never cross accounts.
+    if (token) {
+      await tx.device.updateMany({
+        where: { fcmToken: token, NOT: { userId, platform: plat, installationId } },
+        data: { fcmToken: null, fcmTokenStatus: 'UNKNOWN' },
+      });
+    }
+    await tx.device.updateMany({
+      where: { platform: plat, installationId, NOT: { userId } },
+      data: { fcmToken: null, fcmTokenStatus: 'UNKNOWN' },
+    });
 
-  // Create or reuse device row, then activate (no OTP step).
-  let device = existing;
-  if (!device) {
-    device = await prisma.device.create({
+    const existing = await tx.device.findUnique({
+      where: { userId_platform_installationId: { userId, platform: plat, installationId } },
+    });
+
+    const tokenData = tokenProvided
+      ? { fcmToken: token, fcmTokenStatus: token ? 'VALID' : 'UNKNOWN' }
+      : {};
+    const permissionData = permission ? { notificationPermission: permission } : {};
+
+    if (existing) {
+      const updated = await tx.device.update({
+        where: { id: existing.id },
+        data: {
+          status: 'ACTIVE',
+          revokedAt: null,
+          lastActivityAt: new Date(),
+          ...(publicKey ? { publicKey } : {}),
+          ...deviceInfoToColumns(deviceInfo),
+          ...tokenData,
+          ...permissionData,
+        },
+      });
+      return { created: false, wasActive: existing.status === 'ACTIVE', device: updated };
+    }
+
+    const created = await tx.device.create({
       data: {
         userId,
         platform: plat,
@@ -77,27 +116,32 @@ export async function registerDevice({ userId, platform, installationId, deviceI
         publicKey: publicKey || null,
         lastActivityAt: new Date(),
         ...deviceInfoToColumns(deviceInfo),
+        ...(tokenProvided ? { fcmToken: token, fcmTokenStatus: token ? 'VALID' : 'UNKNOWN' } : {}),
+        ...(permission ? { notificationPermission: permission } : {}),
       },
     });
+    return { created: true, wasActive: false, device: created };
+  });
+
+  if (result.created) {
+    await logSecurityEvent({ userId, type: 'DEVICE_REGISTERED', details: { platform: plat, installationId, deviceId: result.device.id }, ip, userAgent });
+  } else if (result.wasActive) {
+    await logSecurityEvent({ userId, type: 'DEVICE_LOGIN_SUCCESS', details: { platform: plat, installationId, deviceId: result.device.id }, ip, userAgent });
   } else {
-    device = await prisma.device.update({
-      where: { id: existing.id },
-      data: { status: 'ACTIVE', revokedAt: null, publicKey: publicKey || existing.publicKey, lastActivityAt: new Date(), ...deviceInfoToColumns(deviceInfo) },
-    });
+    await logSecurityEvent({ userId, type: 'DEVICE_REGISTERED', details: { platform: plat, installationId, deviceId: result.device.id }, ip, userAgent });
   }
 
-  await logSecurityEvent({ userId, type: 'DEVICE_REGISTERED', details: { platform: plat, installationId, deviceId: device.id }, ip, userAgent });
-  return { status: 'ACTIVE', device, challengeId: null };
+  return { status: 'ACTIVE', device: toPublicDevice(result.device), challengeId: null };
 }
 
 export async function revokeDevice({ userId, deviceId, ip = null, userAgent = null }) {
   const device = await prisma.device.findUnique({ where: { id: deviceId } });
   if (!device || device.userId !== userId) throw new AppError(404, 'NOT_FOUND', 'دستگاه یافت نشد');
-  if (device.status === 'REVOKED') return device;
+  if (device.status === 'REVOKED' && !device.fcmToken) return toPublicDevice(device);
   const updated = await prisma.device.update({
     where: { id: deviceId },
-    data: { status: 'REVOKED', revokedAt: new Date() },
+    data: { status: 'REVOKED', revokedAt: new Date(), fcmToken: null, fcmTokenStatus: 'UNKNOWN' },
   });
   await logSecurityEvent({ userId, type: 'DEVICE_REVOKED', details: { deviceId, platform: device.platform }, ip, userAgent });
-  return updated;
+  return toPublicDevice(updated);
 }

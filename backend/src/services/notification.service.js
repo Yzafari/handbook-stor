@@ -5,17 +5,17 @@ import logger from '../utils/logger.util.js';
 // Optional second argument lets callers pass a Prisma transaction client.
 // A duplicate `dedupeKey` is not an error: it returns null without logging.
 export async function createNotification(
-  { userId, type = 'INFO', title, body, subscriptionId = null, dedupeKey = null },
+  { userId, type = 'INFO', title, body, subscriptionId = null, dedupeKey = null, campaignId = null, link = null },
   db = prisma,
 ) {
   try {
     const created = await db.notification.create({
-      data: { userId, type, title, body, subscriptionId, dedupeKey },
+      data: { userId, type, title, body, subscriptionId, dedupeKey, campaignId, link },
     });
     // Real-time: notify the target user's active connections.
     try {
       const { publishToUser } = await import('./realtime.service.js');
-      publishToUser(userId, 'notification.created', { id: created.id, type, title });
+      publishToUser(userId, 'notification.created', { id: created.id, type, title, campaignId, link });
     } catch { /* realtime optional */ }
     return created;
   } catch (err) {

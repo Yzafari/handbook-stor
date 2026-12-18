@@ -30,9 +30,15 @@ function requestHash(operation) {
 async function checkDailyQuota(userId, opsCount) {
   const today = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
   const key = `sync:daily:ops:${userId}:${today}`;
-  const used = await redis.incrBy(key, opsCount);
-  if (used === opsCount) {
-    await redis.expire(key, 86400); // 24 hours in seconds
+  let used;
+  try {
+    used = await redis.incrBy(key, opsCount);
+    if (used === opsCount) {
+      await redis.expire(key, 86400); // 24 hours in seconds
+    }
+  } catch {
+    // Redis is optional on single-machine installs; do not block sync when it is unavailable.
+    return 0;
   }
   if (used > SYNC_DAILY_OPS_MAX) {
     const err = new Error('quota_exceeded');
@@ -81,6 +87,10 @@ async function applyOne(userId, op) {
         data: {
           operationId: op.operationId,
           userId,
+          moduleName: op.moduleName,
+          entityType: op.entityType,
+          entityId: op.entityId,
+          operation: op.operation,
           requestHash: hash,
           resultStatus: 'CONFLICT',
           resultVersion: currentVersion,
@@ -116,6 +126,10 @@ async function applyOne(userId, op) {
       data: {
         operationId: op.operationId,
         userId,
+        moduleName: op.moduleName,
+        entityType: op.entityType,
+        entityId: op.entityId,
+        operation: op.operation,
         requestHash: hash,
         resultStatus: 'ACCEPTED',
         resultVersion: nextVersion,

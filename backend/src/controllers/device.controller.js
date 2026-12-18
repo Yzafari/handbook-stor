@@ -14,6 +14,8 @@ export const register = asyncHandler(async (req, res) => {
     installationId: req.body?.installationId,
     deviceInfo: req.body?.deviceInfo || {},
     publicKey: req.body?.publicKey || null,
+    fcmToken: req.body?.fcmToken,
+    notificationPermission: req.body?.notificationPermission,
     ip: req.ip,
     userAgent: req.headers['user-agent'] || null,
   });

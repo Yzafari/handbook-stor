@@ -1,7 +1,13 @@
 import { randomUUID } from 'expo-crypto';
 import { getDatabase } from '../database';
 
-type NotebookEntry = { userId: string; entryId?: string; title: string; body: string; version?: number };
+export type NotebookAttachment = {
+  id: string; kind: 'image' | 'file'; url: string; name?: string; mimeType?: string; size?: number; caption?: string;
+};
+type NotebookEntry = {
+  userId: string; entryId?: string; title: string; body: string; version?: number;
+  category?: string; pinned?: boolean; attachments?: NotebookAttachment[]; projectId?: string | null; createdAt?: string;
+};
 type FormDraft = { userId: string; draftId?: string; formType: string; payload: unknown; version?: number };
 const scopedLocalId = (userId: string, id: string) => `${userId}:${id}`;
 
@@ -38,22 +44,65 @@ export async function saveNotebookEntry(input: NotebookEntry): Promise<string> {
   const operationId = randomUUID();
   const localId = scopedLocalId(input.userId, entryId);
   await db.withTransactionAsync(async () => {
-    const existing = await db.getFirstAsync<{ version: number; server_version: number; sync_status: string }>(
-      'SELECT version, server_version, sync_status FROM notebook_entries WHERE entry_id=? AND owner_user_id=?', [localId, input.userId]);
+    const existing = await db.getFirstAsync<{ version: number; server_version: number; sync_status: string; category: string; pinned: number; attachments_json: string; created_at: string | null; project_id: string | null }>(
+      'SELECT version, server_version, sync_status, category, pinned, attachments_json, created_at, project_id FROM notebook_entries WHERE entry_id=? AND owner_user_id=?', [localId, input.userId]);
     if (existing?.sync_status === 'CONFLICT') throw new Error('ابتدا تعارض همگام‌سازی این یادداشت را تعیین تکلیف کنید');
     const localVersion = existing ? Number(existing.version) + 1 : 1;
+    const category = input.category ?? existing?.category ?? 'TECHNICAL_REPORTS';
+    const pinned = input.pinned === undefined ? Boolean(existing?.pinned) : Boolean(input.pinned);
+    const attachmentsJson = JSON.stringify(input.attachments ?? parseAttachments(existing?.attachments_json));
+    const createdAt = existing?.created_at || input.createdAt || now;
+    const projectId = input.projectId === undefined ? (existing?.project_id ?? null) : (input.projectId || null);
     await db.runAsync(
-      `INSERT INTO notebook_entries(entry_id,owner_user_id,title,body,version,server_version,sync_status,updated_at)
-       VALUES(?,?,?,?,?,?, 'PENDING',?)
+      `INSERT INTO notebook_entries(entry_id,owner_user_id,title,body,version,server_version,sync_status,updated_at,category,pinned,attachments_json,created_at,project_id)
+       VALUES(?,?,?,?,?,?, 'PENDING',?,?,?,?,?,?)
        ON CONFLICT(entry_id) DO UPDATE SET title=excluded.title, body=excluded.body,
-       version=notebook_entries.version+1, sync_status='PENDING', updated_at=excluded.updated_at`,
-      [localId, input.userId, input.title, input.body, localVersion, existing?.server_version ?? 0, now],
+       version=notebook_entries.version+1, sync_status='PENDING', updated_at=excluded.updated_at,
+       category=excluded.category, pinned=excluded.pinned, attachments_json=excluded.attachments_json,
+       created_at=excluded.created_at, project_id=excluded.project_id`,
+      [localId, input.userId, input.title, input.body, localVersion, existing?.server_version ?? 0, now,
+        category, pinned ? 1 : 0, attachmentsJson, createdAt, projectId],
     );
-    await queueOrUpdateOutbox(db, { operationId, userId: input.userId, moduleName: 'notebook', entityType: 'NotebookEntry', entityId: entryId,
-      operation: existing?.server_version ? 'UPDATE' : 'CREATE', baseVersion: existing?.server_version || undefined,
-      payload: { entryId, title: input.title, body: input.body }, now });
+    const payload: Record<string, unknown> = { entryId, title: input.title, body: input.body, category, pinned, createdAt, attachments: JSON.parse(attachmentsJson) };
+    if (projectId) payload.projectId = projectId;
+    const baseVersion = existing?.server_version || undefined;
+    // Coalesce an un-attempted pending op for this entry so the base version stays valid.
+    const pending = await db.getFirstAsync<{ operation_id: string; operation: string; base_version: number | null }>(
+      `SELECT operation_id, operation, base_version FROM outbox WHERE owner_user_id=? AND module_name='notebook' AND entity_type='NotebookEntry' AND entity_id=? AND status='PENDING' AND COALESCE(retry_count,0)=0 ORDER BY created_at DESC LIMIT 1`,
+      [input.userId, entryId],
+    );
+    if (pending && !baseVersion) {
+      await db.runAsync('UPDATE outbox SET payload_json=?, updated_at=?, last_error=NULL WHERE operation_id=?',
+        [JSON.stringify(payload), now, pending.operation_id]);
+    } else if (pending && pending.operation === 'UPDATE') {
+      await db.runAsync('UPDATE outbox SET payload_json=?, updated_at=?, last_error=NULL WHERE operation_id=?',
+        [JSON.stringify(payload), now, pending.operation_id]);
+    } else {
+      await queueOrUpdateOutbox(db, { operationId, userId: input.userId, moduleName: 'notebook', entityType: 'NotebookEntry', entityId: entryId,
+        operation: baseVersion ? 'UPDATE' : 'CREATE', baseVersion,
+        payload, now });
+    }
   });
   return entryId;
+}
+
+function parseAttachments(raw: unknown): NotebookAttachment[] {
+  if (typeof raw !== 'string' || !raw) return [];
+  try {
+    const value = JSON.parse(raw);
+    if (!Array.isArray(value)) return [];
+    return value.filter((item: any) => item && typeof item === 'object' && typeof item.url === 'string').map((item: any, index: number) => ({
+      id: typeof item.id === 'string' && item.id ? item.id : `att-${index + 1}`,
+      kind: item.kind === 'file' ? 'file' : 'image',
+      url: item.url,
+      name: typeof item.name === 'string' ? item.name : '',
+      mimeType: typeof item.mimeType === 'string' ? item.mimeType : '',
+      size: Number.isFinite(item.size) ? item.size : 0,
+      caption: typeof item.caption === 'string' ? item.caption : '',
+    }));
+  } catch {
+    return [];
+  }
 }
 
 export async function saveFormDraft(input: FormDraft): Promise<string> {
@@ -157,14 +206,16 @@ export async function getCachedDocumentEvictions(userId: string, keepDocumentId:
   return evictions;
 }
 
-export async function listNotebookEntries(userId: string): Promise<Array<{ entryId: string; title: string; body: string; version: number; serverVersion: number; syncStatus: string; updatedAt: string }>> {
+export async function listNotebookEntries(userId: string): Promise<Array<{ entryId: string; title: string; body: string; version: number; serverVersion: number; syncStatus: string; updatedAt: string; createdAt: string; category: string; pinned: boolean; projectId: string | null; attachments: NotebookAttachment[] }>> {
   const db = await getDatabase();
   const rows = await db.getAllAsync<any>(
-    "SELECT entry_id,title,body,version,server_version,sync_status,updated_at FROM notebook_entries WHERE owner_user_id=? ORDER BY updated_at DESC",
+    "SELECT entry_id,title,body,version,server_version,sync_status,updated_at,created_at,category,pinned,attachments_json,project_id FROM notebook_entries WHERE owner_user_id=? ORDER BY updated_at DESC",
     [userId],
   );
   return rows.map((row: any) => ({ entryId: row.entry_id.slice(userId.length + 1), title: row.title, body: row.body,
-    version: Number(row.version), serverVersion: Number(row.server_version), syncStatus: row.sync_status, updatedAt: row.updated_at }));
+    version: Number(row.version), serverVersion: Number(row.server_version), syncStatus: row.sync_status, updatedAt: row.updated_at,
+    createdAt: row.created_at || row.updated_at, category: row.category || 'TECHNICAL_REPORTS', pinned: Boolean(row.pinned),
+    projectId: row.project_id ?? null, attachments: parseAttachments(row.attachments_json) }));
 }
 
 export async function deleteNotebookEntry(userId: string, entryId: string): Promise<void> {

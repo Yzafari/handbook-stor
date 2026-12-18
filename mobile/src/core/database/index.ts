@@ -55,7 +55,9 @@ export async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
         );
         CREATE TABLE IF NOT EXISTS notebook_entries (
           entry_id TEXT PRIMARY KEY NOT NULL, owner_user_id TEXT NOT NULL DEFAULT '', title TEXT NOT NULL, body TEXT NOT NULL,
-          version INTEGER NOT NULL DEFAULT 1, server_version INTEGER NOT NULL DEFAULT 0, sync_status TEXT NOT NULL DEFAULT 'PENDING', updated_at TEXT NOT NULL
+          version INTEGER NOT NULL DEFAULT 1, server_version INTEGER NOT NULL DEFAULT 0, sync_status TEXT NOT NULL DEFAULT 'PENDING', updated_at TEXT NOT NULL,
+          category TEXT NOT NULL DEFAULT 'TECHNICAL_REPORTS', pinned INTEGER NOT NULL DEFAULT 0,
+          attachments_json TEXT NOT NULL DEFAULT '[]', created_at TEXT, project_id TEXT
         );
         CREATE TABLE IF NOT EXISTS form_drafts (
           draft_id TEXT PRIMARY KEY NOT NULL, owner_user_id TEXT NOT NULL DEFAULT '', form_type TEXT NOT NULL, payload_json TEXT NOT NULL,
@@ -92,6 +94,11 @@ export async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
       await ensureColumn(db, 'notebook_entries', 'owner_user_id', "TEXT NOT NULL DEFAULT ''");
       await ensureColumn(db, 'notebook_entries', 'server_version', 'INTEGER NOT NULL DEFAULT 0');
       await ensureColumn(db, 'notebook_entries', 'sync_status', "TEXT NOT NULL DEFAULT 'PENDING'");
+      await ensureColumn(db, 'notebook_entries', 'category', "TEXT NOT NULL DEFAULT 'TECHNICAL_REPORTS'");
+      await ensureColumn(db, 'notebook_entries', 'pinned', 'INTEGER NOT NULL DEFAULT 0');
+      await ensureColumn(db, 'notebook_entries', 'attachments_json', "TEXT NOT NULL DEFAULT '[]'");
+      await ensureColumn(db, 'notebook_entries', 'created_at', 'TEXT');
+      await ensureColumn(db, 'notebook_entries', 'project_id', 'TEXT');
       await ensureColumn(db, 'form_drafts', 'owner_user_id', "TEXT NOT NULL DEFAULT ''");
       await ensureColumn(db, 'form_drafts', 'server_version', 'INTEGER NOT NULL DEFAULT 0');
       await ensureColumn(db, 'form_drafts', 'sync_status', "TEXT NOT NULL DEFAULT 'PENDING'");
@@ -119,6 +126,10 @@ export async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
         await db.execAsync('CREATE INDEX IF NOT EXISTS cached_documents_owner_accessed_idx ON cached_documents(owner_user_id,last_accessed_at)');
         await db.runAsync('INSERT OR IGNORE INTO local_schema_migrations(version, applied_at) VALUES (?, ?)', [5, new Date().toISOString()]);
         await db.execAsync('PRAGMA user_version = 5');
+      }
+      if (currentVersion < 6) {
+        await db.runAsync('INSERT OR IGNORE INTO local_schema_migrations(version, applied_at) VALUES (?, ?)', [6, new Date().toISOString()]);
+        await db.execAsync('PRAGMA user_version = 6');
       }
       return db;
     })().catch(error => { databasePromise = null; throw error; });

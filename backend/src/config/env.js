@@ -102,6 +102,9 @@ const schema = z
       (value) => (value === '' || value == null ? undefined : value),
       z.string().url().optional(),
     ),
+    // Firebase Admin credentials for FCM. Optional: without them push is NOT_CONFIGURED.
+    FIREBASE_SERVICE_ACCOUNT_BASE64: z.string().default(''),
+    FIREBASE_SERVICE_ACCOUNT_JSON: z.string().default(''),
   })
   .superRefine((v, ctx) => {
     const bad = (path, message) => ctx.addIssue({ code: 'custom', path: [path], message });

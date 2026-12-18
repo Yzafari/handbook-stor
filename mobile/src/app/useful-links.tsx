@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   FlatList,
   Linking,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -15,7 +14,6 @@ import { useRouter } from 'expo-router';
 
 import { AppScreen } from '../features/common/AppScreen';
 import { useAuth } from '../core/auth/AuthContext';
-import { useAppSettings } from '../core/settings/AppSettingsContext';
 import { useDesignTokens } from '../core/theme/useDesignTokens';
 import { getUi } from '../core/theme/gridhandUi';
 import { readLocal, writeLocal } from '../features/common/localStore';
@@ -36,7 +34,6 @@ type CachedServices = { items: UsefulService[]; categories: ServiceCategory[]; s
 export default function UsefulLinksScreen() {
   const router = useRouter();
   const { user } = useAuth();
-  const { t } = useAppSettings();
   const { isDark, textAlign, rowDirection } = useDesignTokens();
   const ui = getUi(isDark);
   const owner = user?.id ?? 'guest';
@@ -73,13 +70,17 @@ export default function UsefulLinksScreen() {
       if (mode === 'refresh') setRefreshing(true);
       else setLoading(true);
       setError('');
+      const applyCache = (cached: CachedServices | null): boolean => {
+        if (!cached || !Array.isArray(cached.items)) return false;
+        setItems(cached.items);
+        setCategories(Array.isArray(cached.categories) ? cached.categories : []);
+        return true;
+      };
       try {
-        // Cache-first for offline resilience, then always revalidate from server.
+        // Show fresh cache first for offline resilience, then always revalidate.
         if (mode === 'initial') {
           const cached = await readLocal<CachedServices | null>(CACHE_AREA, owner, null);
-          if (cached && Array.isArray(cached.items) && Date.now() - cached.savedAt < CACHE_TTL_MS) {
-            setItems(cached.items);
-            setCategories(Array.isArray(cached.categories) ? cached.categories : []);
+          if (cached && Date.now() - cached.savedAt < CACHE_TTL_MS && applyCache(cached)) {
             setLoading(false);
           }
         }
@@ -95,13 +96,7 @@ export default function UsefulLinksScreen() {
         if (current !== seq.current) return;
         // Fall back to cache on network failure.
         const cached = await readLocal<CachedServices | null>(CACHE_AREA, owner, null);
-        if (cached && Array.isArray(cached.items)) {
-          setItems(cached.items);
-          setCategories(Array.isArray(cached.categories) ? cached.categories : []);
-          setError('');
-        } else {
-          setError(e?.message || 'دریافت لینک‌های مفید ناموفق بود.');
-        }
+        if (!applyCache(cached)) setError(e?.message || 'دریافت لینک‌های مفید ناموفق بود.');
       } finally {
         if (current === seq.current) {
           setLoading(false);
@@ -144,16 +139,11 @@ export default function UsefulLinksScreen() {
   }, [items]);
 
   const handleOpen = async (item: UsefulService) => {
-    if (!item.isActive) return;
     const target = item.url || item.endpoint;
-    if (!target) return;
+    if (!item.isActive || !target) return;
     setOpeningId(item.id);
+    void trackServiceUse(item.id);
     try {
-      trackServiceUse(item.id);
-      const supported = await Linking.canOpenURL(target);
-      if (!supported) {
-        // Still attempt; some schemes (https) are always openable on device.
-      }
       await Linking.openURL(target);
     } catch {
       // ignore
@@ -282,7 +272,7 @@ export default function UsefulLinksScreen() {
           </Pressable>
         </View>
         {item.kind === 'API' && item.endpoint ? (
-          <Text style={[styles.endpoint, { textAlign: 'left' }]} numberOfLines={1}>{item.endpoint}</Text>
+          <Text style={[styles.endpoint, { color: ui.muted, textAlign: 'left' }]} numberOfLines={1}>{item.endpoint}</Text>
         ) : null}
       </View>
     );
@@ -333,6 +323,6 @@ const styles = StyleSheet.create({
   statusBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 },
   statusDot: { width: 6, height: 6, borderRadius: 3 },
   openBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#7C3AED', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6 },
-  endpoint: { fontSize: 10, color: '#9CA3AF', marginTop: 6 },
+  endpoint: { fontSize: 10, marginTop: 6 },
   emptyBox: { alignItems: 'center', paddingVertical: 28 },
 });

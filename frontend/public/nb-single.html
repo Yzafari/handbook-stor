@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <title>دفترچه فنی — بازرسی پایه بتنی ۱۲ متری مسیر ۲۰ کیلوولت</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 24mm 14mm 20mm;
+      @top-right {
+        content: "هندبوک توزیع · دفترچه فنی";
+        font-family: Vazirmatn, Tahoma, "Noto Naskh Arabic", Arial, sans-serif;
+        font-size: 10px;
+        font-weight: 700;
+        color: #0B2F63;
+        direction: rtl;
+        vertical-align: bottom;
+        padding-bottom: 2mm;
+      }
+      @top-left {
+        content: "تاریخ تهیه گزارش: ۲۷ آذر ۱۴۰۵";
+        font-family: Vazirmatn, Tahoma, "Noto Naskh Arabic", Arial, sans-serif;
+        font-size: 9px;
+        color: #5b7a94;
+        direction: rtl;
+        vertical-align: bottom;
+        padding-bottom: 2mm;
+      }
+      @bottom-center {
+        content: "صفحه " counter(page) " از " counter(pages);
+        font-family: Vazirmatn, Tahoma, "Noto Naskh Arabic", Arial, sans-serif;
+        font-size: 9px;
+        color: #5b7a94;
+        vertical-align: top;
+        padding-top: 2mm;
+      }
+      @bottom-right {
+        content: "سند تولیدشده از دفترچه فنی هندبوک توزیع";
+        font-family: Vazirmatn, Tahoma, "Noto Naskh Arabic", Arial, sans-serif;
+        font-size: 9px;
+        color: #5b7a94;
+        direction: rtl;
+        vertical-align: top;
+        padding-top: 2mm;
+      }
+      @bottom-left {
+        content: "تاریخ تهیه: ۲۷ آذر ۱۴۰۵";
+        font-family: Vazirmatn, Tahoma, "Noto Naskh Arabic", Arial, sans-serif;
+        font-size: 9px;
+        color: #5b7a94;
+        direction: rtl;
+        vertical-align: top;
+        padding-top: 2mm;
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      direction: rtl;
+      text-align: right;
+      font-family: Vazirmatn, Tahoma, "Noto Naskh Arabic", Arial, sans-serif;
+      color: #0A1B2E;
+      font-size: 12px;
+      line-height: 1.95;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .cover {
+      background: #06152B;
+      color: #ffffff;
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 12px;
+      border-right: 5px solid #00D2C4;
+    }
+    .cover .brand { font-size: 10px; letter-spacing: 1px; color: #8FE9E1; }
+    .cover h1 { margin: 4px 0 2px; font-size: 19px; color: #ffffff; }
+    .cover p { margin: 0; font-size: 10.5px; color: #C9DAEA; }
+    .note {
+      border: 1px solid #C9DAEA;
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+    }
+    .note + .note { break-before: page; page-break-before: always; }
+    .note-head { border-bottom: 2px solid #E4EEF7; padding-bottom: 8px; margin-bottom: 10px; }
+    .note-index { font-size: 9.5px; color: #5b7a94; }
+    .note-category {
+      float: left;
+      background: #E6F7F5;
+      color: #0B6B63;
+      border-radius: 8px;
+      padding: 1px 8px;
+      font-size: 9.5px;
+      font-weight: 700;
+    }
+    .note-head h2 { margin: 4px 0; font-size: 16px; color: #0B2F63; }
+    .note-meta { display: flex; flex-wrap: wrap; gap: 12px; font-size: 9.5px; color: #5b7a94; }
+    .note-body { white-space: normal; word-break: break-word; font-size: 11.5px; }
+    .attachments { margin-top: 10px; display: block; }
+    .attachment {
+      margin: 10px 0 14px;
+      padding: 8px;
+      border: 1px solid #DCE5EF;
+      border-radius: 10px;
+      background: #F8FAFC;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .attachment-image {
+      display: block;
+      max-width: 100%;
+      max-height: 185mm;
+      width: auto;
+      height: auto;
+      margin: 0 auto;
+      object-fit: contain;
+      border-radius: 6px;
+    }
+    .attachment-file {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      color: #0A1B2E;
+      text-decoration: none;
+      padding: 4px 2px;
+    }
+    .file-tag {
+      background: #0B2F63;
+      color: #ffffff;
+      border-radius: 6px;
+      padding: 1px 6px;
+      font-size: 9px;
+    }
+    .attachment-caption {
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px dashed #C9DAEA;
+      font-size: 11px;
+      color: #274A68;
+      line-height: 1.9;
+    }
+    .empty { color: #5b7a94; text-align: center; padding: 30px 0; }
+  </style>
+</head>
+<body>
+  <section class="cover">
+    <div class="brand">هندبوک توزیع · دفترچه فنی مهندسی</div>
+    <h1>دفترچه فنی</h1>
+    <p>خروجی یک یادداشت · تاریخ تهیه گزارش: ۲۷ آذر ۱۴۰۵</p>
+  </section>
+
+  <article class="note">
+    <header class="note-head">
+      <span class="note-index">یادداشت 1</span>
+      <span class="note-category">تجربیات اجرایی</span>
+      <h2>بازرسی پایه بتنی ۱۲ متری مسیر ۲۰ کیلوولت</h2>
+      <div class="note-meta">
+        <span>تاریخ ثبت: ۲۷ آذر ۱۴۰۵</span>
+        <span>آخرین ویرایش: —</span>
+        <span>پیوست‌ها: 1 تصویر</span>
+      </div>
+    </header>
+    <div class="note-body">بند 1: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 1 / 20 kV.<br />بند 2: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 2 / 20 kV.<br />بند 3: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 3 / 20 kV.<br />بند 4: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 4 / 20 kV.<br />بند 5: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 5 / 20 kV.<br />بند 6: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 6 / 20 kV.<br />بند 7: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 7 / 20 kV.<br />بند 8: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 8 / 20 kV.<br />بند 9: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 9 / 20 kV.<br />بند 10: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 10 / 20 kV.<br />بند 11: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 11 / 20 kV.<br />بند 12: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 12 / 20 kV.<br />بند 13: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 13 / 20 kV.<br />بند 14: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 14 / 20 kV.<br />بند 15: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 15 / 20 kV.<br />بند 16: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 16 / 20 kV.<br />بند 17: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 17 / 20 kV.<br />بند 18: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 18 / 20 kV.<br />بند 19: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 19 / 20 kV.<br />بند 20: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 20 / 20 kV.<br />بند 21: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 21 / 20 kV.<br />بند 22: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 22 / 20 kV.<br />بند 23: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 23 / 20 kV.<br />بند 24: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 24 / 20 kV.<br />بند 25: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 25 / 20 kV.<br />بند 26: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 26 / 20 kV.<br />بند 27: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 27 / 20 kV.<br />بند 28: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 28 / 20 kV.<br />بند 29: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 29 / 20 kV.<br />بند 30: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 30 / 20 kV.<br />بند 31: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 31 / 20 kV.<br />بند 32: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 32 / 20 kV.<br />بند 33: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 33 / 20 kV.<br />بند 34: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 34 / 20 kV.<br />بند 35: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 35 / 20 kV.<br />بند 36: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 36 / 20 kV.<br />بند 37: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 37 / 20 kV.<br />بند 38: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 38 / 20 kV.<br />بند 39: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 39 / 20 kV.<br />بند 40: بازرسی میدانی پایه‌های بتنی مسیر ۲۰ کیلوولت — اندازه‌گیری فاصله، بررسی ترک، کنترل ارتینگ و ثبت وضعیت مقره‌ها. English note: feeder section 40 / 20 kV.</div>
+    <div class="attachments"><figure class="attachment">
+    <img class="attachment-image" src="http://localhost:5173/uploads/notebook/notebook-e72c8454-0179-42a2-a9c5-b5358d55e3dc.png" alt="pole-12m.png" />
+    <figcaption class="attachment-caption">پایه بتنی ۱۲ متری، دارای ترک در قسمت فوقانی و نیازمند بررسی وضعیت مکانیکی.</figcaption>
+  </figure></div>
+  </article>
+</body>
+</html>

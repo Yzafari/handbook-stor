@@ -62,6 +62,8 @@ model User {
   role             Role      @default(USER)
   jobRole          String?
   province         String?
+  // Server-controlled notification scope for ADMIN accounts. Never editable by the admin.
+  adminProvinces   String[]  @default([])
   failedLoginCount Int       @default(0)
   tokenVersion     Int       @default(0)
   lockedUntil      DateTime?
@@ -91,6 +93,7 @@ model User {
   devices            Device[]
   deviceChallenges   DeviceChallenge[]
   securityEvents     SecurityEvent[]
+  notificationCampaigns NotificationCampaign[] @relation("CampaignCreator")
 
   createdProjects       Project[] @relation("ProjectCreator")
   managedProjects       Project[] @relation("ProjectManager")
@@ -224,16 +227,23 @@ model Notification {
   title     String
   body      String
   type      String    @default("GENERAL")
+  link      String?
   readAt    DateTime?
   createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
   subscriptionId String?
+  campaignId     String?
   dedupeKey      String?   @unique
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  campaign NotificationCampaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  deliveries NotificationDelivery[]
 
   @@index([userId])
   @@index([subscriptionId])
+  @@index([userId, updatedAt, id])
+  @@index([campaignId])
 }
 
 model Document {
@@ -1026,6 +1036,18 @@ enum DeviceStatus {
   REVOKED
 }
 
+enum FcmTokenStatus {
+  UNKNOWN
+  VALID
+  INVALID
+}
+
+enum NotificationPermission {
+  UNKNOWN
+  GRANTED
+  DENIED
+}
+
 model Device {
   id             String        @id @default(cuid())
   userId         String
@@ -1037,6 +1059,10 @@ model Device {
   deviceModel    String?
   appVersion     String?
   publicKey      String?       @db.Text
+  // Push token stays server-side and is never returned by device APIs.
+  fcmToken       String?       @unique @db.Text
+  fcmTokenStatus FcmTokenStatus @default(UNKNOWN)
+  notificationPermission NotificationPermission @default(UNKNOWN)
   status         DeviceStatus  @default(PENDING)
   lastActivityAt DateTime      @default(now())
   revokedAt      DateTime?
@@ -1044,10 +1070,83 @@ model Device {
   updatedAt      DateTime      @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  notificationDeliveries NotificationDelivery[]
 
   @@unique([userId, platform, installationId])
   @@index([userId, platform, status])
   @@index([installationId])
+}
+
+enum CampaignStatus {
+  DRAFT
+  SCHEDULED
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELED
+}
+
+enum DeliverySendStatus {
+  PENDING
+  ACCEPTED
+  FAILED
+  SKIPPED
+}
+
+model NotificationCampaign {
+  id             String         @id @default(cuid())
+  title          String
+  body           String
+  type           String         @default("GENERAL")
+  link           String?
+  audience       Json
+  status         CampaignStatus @default(DRAFT)
+  scheduledAt    DateTime?
+  startedAt      DateTime?
+  completedAt    DateTime?
+  canceledAt     DateTime?
+  lastError      String?        @db.Text
+  recipientCount Int            @default(0)
+
+  createdById String
+  createdBy   User   @relation("CampaignCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  notifications Notification[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@index([status, scheduledAt])
+  @@index([createdById, createdAt])
+}
+
+model NotificationDelivery {
+  id             String             @id @default(cuid())
+  notificationId Int
+  deviceId       String?
+  platform       DevicePlatform
+
+  sendStatus     DeliverySendStatus @default(PENDING)
+  attempts       Int                @default(0)
+  fcmMessageId   String?
+  fcmErrorCode   String?
+  acceptedAt     DateTime?
+  lastAttemptAt  DateTime?
+  nextAttemptAt  DateTime?
+
+  // Evidence-only timestamps. deviceReceivedAt has no trusted FCM source yet.
+  deviceReceivedAt DateTime?
+  appReceivedAt    DateTime?
+  openedAt         DateTime?
+
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  device       Device?      @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([notificationId, deviceId])
+  @@index([deviceId, createdAt])
+  @@index([sendStatus, nextAttemptAt])
 }
 
 model DeviceChallenge {

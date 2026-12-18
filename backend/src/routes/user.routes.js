@@ -5,7 +5,12 @@ import { authenticate } from '../middlewares/auth.middleware.js';
 import { AppError } from '../utils/response.util.js';
 import * as userController from '../controllers/user.controller.js';
 import { validate } from '../middlewares/validation.middleware.js';
-import { updateProfileSchema, paginationQuerySchema } from '../validators/user.validator.js';
+import {
+  updateProfileSchema,
+  paginationQuerySchema,
+  notificationChangesQuerySchema,
+  batchReadNotificationsSchema,
+} from '../validators/user.validator.js';
 import { UPLOADS_DIR } from '../config/paths.js';
 
 const router = express.Router();
@@ -63,6 +68,8 @@ router.get('/me/dashboard', userController.getDashboard);
 router.get('/me/access', userController.getAccess);
 router.get('/me/payments', validate({ query: paginationQuerySchema }), userController.getPayments);
 router.get('/me/notifications', validate({ query: paginationQuerySchema }), userController.getNotifications);
+router.get('/me/notifications/changes', validate({ query: notificationChangesQuerySchema }), userController.getNotificationChanges);
+router.post('/me/notifications/read', validate({ body: batchReadNotificationsSchema }), userController.readNotificationsBatch);
 router.patch('/me/notifications/:id/read', userController.readNotification);
 
 export default router;
