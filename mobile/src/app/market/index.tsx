@@ -13,6 +13,7 @@ import {
 import { useRouter, type Href } from 'expo-router';
 import { Search, ShoppingCart, SlidersHorizontal, Store } from 'lucide-react-native';
 import { AppScreen } from '../../features/common/AppScreen';
+import { ContactAdminBar } from '../../features/common/ContactAdminBar';
 import { MarketFilterModal } from '../../features/market/MarketFilterModal';
 import { ProductCard } from '../../features/market/ProductCard';
 import { MARKET_TEXTS } from '../../features/market/texts';
@@ -46,6 +47,8 @@ export default function MarketScreen() {
   const [categories, setCategories] = useState<MarketCategory[]>([]);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [filters, setFilters] = useState<MarketListParams>({});
+  const [featuredOnly, setFeaturedOnly] = useState(false);
+  const [promotedOnly, setPromotedOnly] = useState(false);
 
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestCounterRef = useRef(0);
@@ -118,6 +121,8 @@ export default function MarketScreen() {
       minPrice: filters.minPrice,
       maxPrice: filters.maxPrice,
       inStock: filters.inStock,
+      isFeatured: featuredOnly || undefined,
+      isPromoted: promotedOnly || undefined,
     };
 
     if (mode === 'initial') {
@@ -158,7 +163,7 @@ export default function MarketScreen() {
         loadingMoreRef.current = false;
       }
     }
-  }, [categoryId, debouncedQuery, sort, filters]);
+  }, [categoryId, debouncedQuery, sort, filters, featuredOnly, promotedOnly]);
 
   useEffect(() => {
     pageRef.current = 1;
@@ -261,6 +266,25 @@ export default function MarketScreen() {
         })}
       </ScrollView>
 
+      <View style={[styles.chipRow, { flexDirection: rowDirection }]}> 
+        {['All', 'Featured', 'Promoted'].map((label) => {
+          const selected =
+            label === 'All' ? !featuredOnly && !promotedOnly :
+            label === 'Featured' ? featuredOnly :
+            promotedOnly;
+          const onPress = () => {
+            if (label === 'All') { setFeaturedOnly(false); setPromotedOnly(false); }
+            if (label === 'Featured') { setFeaturedOnly((v) => !v); setPromotedOnly(false); }
+            if (label === 'Promoted') { setPromotedOnly((v) => !v); setFeaturedOnly(false); }
+          };
+          return (
+            <Pressable key={label} onPress={onPress} style={[styles.chip, { backgroundColor: selected ? ui.accentSoft : ui.surface, borderColor: selected ? ui.accent : ui.border }]}>
+              <Text style={{ color: selected ? ui.accent : ui.muted, fontWeight: '700' }}>{label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
         {sortOptions.map((option) => {
           const selected = sort === option;
@@ -309,6 +333,7 @@ export default function MarketScreen() {
       ) : (
         <>
           {renderHeader()}
+          <ContactAdminBar />
           {status === 'ready' && items.length === 0 ? (
             <View style={styles.empty}>
               <Text style={[styles.message, { color: ui.muted, textAlign }]}>

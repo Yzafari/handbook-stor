@@ -11,6 +11,7 @@ export const LISTING_SELECT = {
   price: true,
   currency: true,
   priceVerified: true,
+  discountPercent: true,
   inventoryQuantity: true,
   minOrderQuantity: true,
   availability: true,
@@ -196,8 +197,9 @@ export async function getCartDetail(userId, cartId) {
       issue = checkQuantity(listing, item.quantity) ?? null;
     }
 
-    const unitPrice = hasPrice ? String(listing.price) : null;
-    const lineSubtotal = hasPrice ? String(Number(listing.price) * item.quantity) : null;
+        const discountPercent = Number(listing.discountPercent) || 0;
+    const unitPrice = hasPrice ? Number(listing.price) * (1 - discountPercent / 100) : 0;
+    const lineSubtotal = String(unitPrice * item.quantity);
 
     return {
       id: item.id,
@@ -208,16 +210,25 @@ export async function getCartDetail(userId, cartId) {
       productName: listing.product?.name ?? null,
       image: Array.isArray(listing.product?.images) ? (listing.product.images[0] ?? null) : null,
       store: listing.store,
-      unitPrice,
+      unitPrice: unitPrice,
       currency: listing.currency ?? 'IRR',
       lineSubtotal,
+      discountPercent,
       issue,
     };
-  });
+});
 
   const validLines = lines.filter((line) => line.issue === null);
   const taxRules = await prisma.marketTaxRule.findMany({ where: { isActive: true } });
   const totals = computeOrderTotals({ lines: validLines, taxRules });
+  // Recalculate subtotal with discounts applied
+  validLines.forEach((line) => {
+    const discountPct = Number(line.discountPercent) || 0;
+    if (discountPct > 0) {
+      const discountedSubtotal = Number(line.lineSubtotal) * (1 - discountPct / 100);
+      line.lineSubtotal = String(Math.round(discountedSubtotal * 100) / 100);
+    }
+  });
 
   const groupsMap = new Map();
   for (const line of lines) {

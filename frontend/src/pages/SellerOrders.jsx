@@ -119,6 +119,7 @@ export default function SellerOrders() {
     <div dir="rtl" className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-2xl font-bold text-gray-900">سفارشهای فروشگاه من</h1>
+        <div className="mt-2 text-sm text-slate-600 dark:text-slate-300"><span>تماس با پشتیبانی: 08346524465</span></div>
         <select
           value={status}
           onChange={(event) => setStatus(event.target.value)}

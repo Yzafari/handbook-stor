@@ -1,0 +1,26 @@
+export const ORDER_STATES = {
+  PENDING: ['PAID', 'CANCELLED'],
+  AWAITING_SUPPORT: ['PAID', 'CANCELLED'],
+  AWAITING_PAYMENT: ['PAID', 'CANCELLED'],
+  PAID: ['PROCESSING', 'REFUND_REQUESTED', 'REFUND_PENDING'],
+  PROCESSING: ['SHIPPED', 'REFUND_REQUESTED', 'REFUND_PENDING'],
+  SHIPPED: ['DELIVERED', 'RETURN_REQUESTED'],
+  DELIVERED: ['COMPLETED', 'RETURN_REQUESTED'],
+  COMPLETED: [],
+  CANCELLED: [],
+  REJECTED: [],
+  REFUND_PENDING: ['REFUNDED'],
+  REFUND_REQUESTED: ['REFUNDED'],
+  REFUNDED: [],
+  RETURN_REQUESTED: ['RETURNED'],
+  RETURNED: [],
+  DISPUTED: [],
+};
+
+export function canTransition(from, to) {
+  return (ORDER_STATES[from] || []).includes(to);
+}
+
+export function getAllowedTransitions(from) {
+  return ORDER_STATES[from] || [];
+}

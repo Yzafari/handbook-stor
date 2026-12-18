@@ -16,6 +16,15 @@ import {
   getOrderAdmin,
   setOrderShipping,
   rejectOrderAdmin,
+  listUserOrders,
+  getUserOrder,
+  listUserTransactions,
+  transitionOrderStatus,
+  getOrderStatusHistory,
+  updateOrderTrackingByAdmin,
+  deliverOrderByAdmin,
+  getUserOrderTracking,
+  shipOrderBySeller,
 } from './market.orders.service.js';
 
 const toAsciiDigits = (value) =>
@@ -41,6 +50,24 @@ const setShippingSchema = z.object({
 
 const rejectOrderSchema = z.object({
   reason: z.string().trim().min(3).max(500),
+});
+
+const transitionOrderStatusSchema = z.object({
+  status: z.string().trim().min(1).max(64),
+  note: z.string().trim().max(500).optional(),
+});
+
+const trackingCodeSchema = z.string().trim().regex(/^[A-Za-z0-9-]{6,40}$/);
+const carrierSchema = z.enum(['post', 'tipax', 'snapp', 'custom']);
+
+const adminTrackingSchema = z.object({
+  trackingCode: trackingCodeSchema,
+  carrier: carrierSchema,
+  estimatedDelivery: z.string().datetime().optional(),
+});
+
+const deliverOrderSchema = z.object({
+  note: z.string().trim().max(500).optional(),
 });
 
 const router = Router();
@@ -118,6 +145,48 @@ router.post(
   }),
 );
 
+const userOrdersQuerySchema = z.object({
+  status: z.string().min(1).optional(),
+  page: z.coerce.number().int().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(50).optional(),
+});
+
+const userTransactionsQuerySchema = z.object({
+  type: z.string().min(1).optional(),
+  page: z.coerce.number().int().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(50).optional(),
+});
+
+router.get(
+  '/user/orders',
+  authenticate,
+  validate({ query: userOrdersQuerySchema }),
+  asyncHandler(async (req, res) => {
+    const result = await listUserOrders(req.user.id, req.query);
+    return ok(res, result);
+  }),
+);
+
+router.get(
+  '/user/orders/:id',
+  authenticate,
+  validate({ params: idParamsSchema }),
+  asyncHandler(async (req, res) => {
+    const order = await getUserOrder(req.user.id, req.params.id);
+    return ok(res, order);
+  }),
+);
+
+router.get(
+  '/user/transactions',
+  authenticate,
+  validate({ query: userTransactionsQuerySchema }),
+  asyncHandler(async (req, res) => {
+    const result = await listUserTransactions(req.user.id, req.query);
+    return ok(res, result);
+  }),
+);
+
 router.get(
   '/admin/orders',
   authenticate,
@@ -161,6 +230,63 @@ router.post(
   asyncHandler(async (req, res) => {
     const order = await rejectOrderAdmin(req.user, req.params.id, req.body.reason);
     return ok(res, order, 'سفارش رد شد و موجودی آزاد شد');
+  }),
+);
+
+router.post(
+  '/admin/orders/:id/status',
+  authenticate,
+  authorizeRoles('ADMIN', 'SUPER_ADMIN'),
+  validate({ params: idParamsSchema }),
+  validate({ body: transitionOrderStatusSchema }),
+  asyncHandler(async (req, res) => {
+    const order = await transitionOrderStatus(req.user, req.params.id, req.body.status, req.body.note);
+    return ok(res, order);
+  }),
+);
+
+router.get(
+  '/admin/orders/:id/status-history',
+  authenticate,
+  authorizeRoles('ADMIN', 'SUPER_ADMIN'),
+  validate({ params: idParamsSchema }),
+  asyncHandler(async (req, res) => {
+    const result = await getOrderStatusHistory(req.params.id);
+    return ok(res, result);
+  }),
+);
+
+router.put(
+  '/admin/orders/:id/tracking',
+  authenticate,
+  authorizeRoles('ADMIN', 'SUPER_ADMIN'),
+  validate({ params: idParamsSchema }),
+  validate({ body: adminTrackingSchema }),
+  asyncHandler(async (req, res) => {
+    const order = await updateOrderTrackingByAdmin(req.user, req.params.id, req.body);
+    return ok(res, order);
+  }),
+);
+
+router.post(
+  '/admin/orders/:id/deliver',
+  authenticate,
+  authorizeRoles('ADMIN', 'SUPER_ADMIN'),
+  validate({ params: idParamsSchema }),
+  validate({ body: deliverOrderSchema }),
+  asyncHandler(async (req, res) => {
+    const order = await deliverOrderByAdmin(req.user, req.params.id, req.body.note);
+    return ok(res, order);
+  }),
+);
+
+router.get(
+  '/user/orders/:id/tracking',
+  authenticate,
+  validate({ params: idParamsSchema }),
+  asyncHandler(async (req, res) => {
+    const result = await getUserOrderTracking(req.user.id, req.params.id);
+    return ok(res, result);
   }),
 );
 

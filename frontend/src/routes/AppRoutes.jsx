@@ -38,6 +38,9 @@ import Market from '../pages/Market.jsx';
 import MarketProduct from '../pages/MarketProduct.jsx';
 import MarketCart from '../pages/MarketCart.jsx';
 import BuyerMarketOrders from '../pages/MarketOrders.jsx';
+import UserOrders from '../pages/UserOrders.jsx';
+import UserOrderDetail from '../pages/UserOrderDetail.jsx';
+import UserTransactions from '../pages/UserTransactions.jsx';
 import MarketPaymentResult from '../pages/MarketPaymentResult.jsx';
 import Notifications from '../pages/Notifications.jsx';
 import Subscription from '../pages/Subscription.jsx';
@@ -53,6 +56,11 @@ import MarketTaxRules from '../pages/admin/MarketTaxRules.jsx';
 import MarketCategories from '../pages/admin/MarketCategories.jsx';
 import MarketReports from '../pages/admin/MarketReports.jsx';
 import MarketStores from '../pages/admin/MarketStores.jsx';
+import AdminSellers from '../pages/admin/AdminSellers.jsx';
+import AdminOrders from '../pages/admin/AdminOrders.jsx';
+import AdminProducts from '../pages/admin/AdminProducts.jsx';
+import AdminSettlements from '../pages/admin/AdminSettlements.jsx';
+import SellerSettlements from '../pages/seller/SellerSettlements.jsx';
 import MarketOrders from '../pages/admin/MarketOrders.jsx';
 import MarketSettings from '../pages/admin/MarketSettings.jsx';
 import Services from '../pages/admin/Services.jsx';
@@ -104,6 +112,9 @@ export function AppRoutes() {
           <Route path="/market" element={<Market />} />
           <Route path="/market/cart" element={<MarketCart />} />
           <Route path="/market/orders" element={<BuyerMarketOrders />} />
+          <Route path="/user/orders" element={<UserOrders />} />
+          <Route path="/user/orders/:id" element={<UserOrderDetail />} />
+          <Route path="/user/transactions" element={<UserTransactions />} />
           <Route path="/market/products/:id" element={<MarketProduct />} />
 
           <Route path="/notifications" element={<Notifications />} />
@@ -125,6 +136,11 @@ export function AppRoutes() {
           <Route path="/admin/tax-rules" element={<MarketTaxRules />} />
           <Route path="/admin/reports" element={<MarketReports />} />
           <Route path="/admin/categories" element={<MarketCategories />} />
+          <Route path="/admin/sellers" element={<AdminSellers />} />
+          <Route path="/admin/orders" element={<AdminOrders />} />
+          <Route path="/admin/products" element={<AdminProducts />} />
+          <Route path="/admin/settlements" element={<AdminSettlements />} />
+          <Route path="/seller/settlements" element={<SellerSettlements />} />
           <Route path="/admin/settings" element={<MarketSettings />} />
           <Route path="/admin/safety-messages" element={<SafetyMessages />} />
           <Route path="/admin/tickets" element={<Tickets />} />

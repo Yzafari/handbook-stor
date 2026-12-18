@@ -6,6 +6,7 @@ import { globalLimiter } from './middlewares/rateLimit.middleware.js';
 import { notFoundHandler, errorHandler } from './middlewares/errorHandler.middleware.js';
 import routes from './routes/index.js';
 import { UPLOADS_DIR } from './config/paths.js';
+import path from 'node:path';
 import v1Routes from './routes/v1/index.js';
 import { Sentry } from './config/sentry.js';
 
@@ -44,6 +45,8 @@ app.use('/uploads', (req, res, next) => {
   next();
 });
 app.use('/uploads', express.static(UPLOADS_DIR, { dotfiles: 'deny' }));
+// Serve product images stored under storage/uploads (Task 3.2).
+app.use('/uploads', express.static(path.join(process.cwd(), 'storage', 'uploads'), { dotfiles: 'deny' }));
 
 // Global rate limit for the API surface.
 app.use(globalLimiter);

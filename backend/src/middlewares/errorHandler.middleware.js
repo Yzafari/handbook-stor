@@ -11,11 +11,14 @@ function sendError(res, req, status, code, message, details) {
   const error = { code, message };
   if (details !== undefined) error.details = details;
   if (req.requestId) error.requestId = req.requestId;
+  const detailFields =
+    details && typeof details === 'object' && !Array.isArray(details) ? details : {};
   return res.status(status).json({
     success: false,
     // Top-level aliases remain during the web-client migration.
     code,
     message,
+    ...detailFields,
     ...(details !== undefined ? { meta: details } : {}),
     error,
   });

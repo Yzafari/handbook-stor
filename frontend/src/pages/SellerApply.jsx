@@ -128,6 +128,9 @@ export default function SellerApply() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-black text-slate-900 dark:text-white">فروشگاه من و درخواست فروشندگی</h1>
+        <div className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+          <span>تماس با پشتیبانی: 08346524465</span>
+        </div>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">وضعیت درخواست فروشگاه و مدیریت فایل محصولات و سفارش‌های فروشنده.</p>
       </div>
 

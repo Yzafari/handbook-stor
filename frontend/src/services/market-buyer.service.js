@@ -15,8 +15,13 @@ export async function listMarketProducts(params = {}) {
 }
 
 export async function getFeaturedProducts(limit = 8) {
-  const response = await api.get('/v1/market/products/featured', { params: { limit } });
-  return response?.data?.data ?? [];
+  const response = await api.get('/v1/market/featured', { params: { limit } });
+  const items = response?.data?.data ?? [];
+  return items.map((item) => ({
+    ...item,
+    image: item.imageUrl ?? item.image ?? null,
+    bestPrice: item.price ?? item.bestPrice ?? null,
+  }));
 }
 
 export async function getMarketProduct(id) {

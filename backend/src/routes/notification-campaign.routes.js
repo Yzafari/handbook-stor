@@ -13,6 +13,7 @@ import {
 import { validate } from '../middlewares/validation.middleware.js';
 import { createNotificationCampaignSchema, updateNotificationCampaignSchema, scheduleNotificationCampaignSchema, listNotificationCampaignsQuerySchema } from '../validators/notification-campaign.validator.js';
 import { authenticate } from '../middlewares/auth.middleware.js';
+import { z } from 'zod';
 import { authorizeRoles } from '../middlewares/role.middleware.js';
 import { ROLES } from '../config/constants.js';
 
@@ -35,14 +36,14 @@ router.post(
 // Update a campaign - only drafts
 router.patch(
   '/:id',
-  validate({ params: { id: require('zod').string() }, body: updateNotificationCampaignSchema }),
+  validate({ params: { id: z.string() }, body: updateNotificationCampaignSchema }),
   updateCampaign,
 );
 
 // Schedule a campaign
 router.post(
   '/:id/schedule',
-  validate({ params: { id: require('zod').string() }, body: scheduleNotificationCampaignSchema }),
+  validate({ params: { id: z.string() }, body: scheduleNotificationCampaignSchema }),
   scheduleCampaign,
 );
 
@@ -67,21 +68,21 @@ router.get(
 // Get campaign detail
 router.get(
   '/:id',
-  validate({ params: { id: require('zod').string() } }),
+  validate({ params: { id: z.string() } }),
   getCampaignDetail,
 );
 
 // List deliveries for a campaign
 router.get(
   '/:id/deliveries',
-  validate({ params: { id: require('zod').string() } }),
+  validate({ params: { id: z.string() } }),
   listDeliveries,
 );
 
 // Get campaign report
 router.get(
   '/:id/report',
-  validate({ params: { id: require('zod').string() } }),
+  validate({ params: { id: z.string() } }),
   getCampaignReport,
 );
 

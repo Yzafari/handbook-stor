@@ -5,6 +5,7 @@ import { ok } from '../../utils/response.util.js';
 import { authenticate } from '../../middlewares/auth.middleware.js';
 import { validate } from '../../middlewares/validation.middleware.js';
 import { listSellerOrders, shipSellerOrder, confirmDeliveryByBuyer } from './market.seller-orders.service.js';
+import { shipOrderBySeller } from './market.orders.service.js';
 
 const router = Router();
 
@@ -14,6 +15,12 @@ const sellerOrderParamsSchema = z.object({
 
 const shipSellerOrderBodySchema = z.object({
   trackingCode: z.string().min(1).max(100),
+});
+
+const shipOrderBodySchema = z.object({
+  trackingCode: z.string().trim().regex(/^[A-Za-z0-9-]{6,40}$/),
+  carrier: z.enum(['post', 'tipax', 'snapp', 'custom']),
+  estimatedDelivery: z.string().datetime().optional(),
 });
 
 const listSellerOrdersQuerySchema = z.object({
@@ -42,6 +49,16 @@ router.put(
   validate({ params: sellerOrderParamsSchema, body: shipSellerOrderBodySchema }),
   asyncHandler(async (req, res) => {
     const order = await shipSellerOrder(req.user.id, req.params.id, req.body.trackingCode);
+    return ok(res, order);
+  }),
+);
+
+router.post(
+  '/seller/orders/:id/ship',
+  authenticate,
+  validate({ params: sellerOrderParamsSchema, body: shipOrderBodySchema }),
+  asyncHandler(async (req, res) => {
+    const order = await shipOrderBySeller(req.user, req.params.id, req.body);
     return ok(res, order);
   }),
 );

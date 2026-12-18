@@ -151,6 +151,7 @@ export default function MarketOrders() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-black text-slate-900 dark:text-white">سفارش‌های من</h1>
+          <div className="mt-2 text-sm text-slate-600 dark:text-slate-300"><span>تماس با پشتیبانی: 08346524465</span></div>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">پیگیری درخواست‌های خرید، پرداخت و لغو سفارش.</p>
         </div>
         <Button type="button" variant="outline" loading={loading} onClick={refresh}>

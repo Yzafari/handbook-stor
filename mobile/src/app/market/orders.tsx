@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { AppScreen, Card } from '../../features/common/AppScreen';
+import { ContactAdminBar } from '../../features/common/ContactAdminBar';
 import { useDesignTokens } from '../../core/theme/useDesignTokens';
 import { getUi, type Ui } from '../../core/theme/gridhandUi';
 import { MARKET_TEXTS } from '../../features/market/texts';
@@ -121,9 +122,11 @@ export default function OrdersScreen() {
     ));
   };
 
-  return (
+      return (
     <AppScreen title={MARKET_TEXTS.myOrders}>
       {renderBody()}
+
+      <ContactAdminBar />
 
       <Modal
         visible={selected !== null}

@@ -11,6 +11,7 @@ import { z } from 'zod';
 import asyncHandler from '../../utils/asyncHandler.util.js';
 import * as controller from './market.stores.controller.js';
 import * as storeFiles from './market.store-files.service.js';
+import { buildMultiStoreExport } from './market.excel.export.js';
 import { ok, AppError, created } from '../../utils/response.util.js';
 import { UPLOADS_DIR } from '../../config/paths.js';
 
@@ -157,6 +158,11 @@ const priceModeBody = z.object({
   reason: z.string().trim().min(3).max(500),
 });
 
+const commissionRateBody = z.object({
+  rate: z.number().min(0).max(100),
+  reason: z.string().trim().min(3).max(500),
+});
+
 const adminListQuery = z.object({
   status: z.enum([
     'PENDING',
@@ -260,6 +266,30 @@ router.put(
 );
 
 router.get(
+  '/admin/stores/export',
+  authenticate,
+  authorizeRoles('ADMIN', 'SUPER_ADMIN'),
+  asyncHandler(async (_req, res) => {
+    const buffer = await buildMultiStoreExport();
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="market-export.xlsx"');
+    return res.send(buffer);
+  }),
+);
+
+router.get(
+  '/admin/export',
+  authenticate,
+  authorizeRoles('ADMIN', 'SUPER_ADMIN'),
+  asyncHandler(async (_req, res) => {
+    const buffer = await buildMultiStoreExport();
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="market-export.xlsx"');
+    return res.send(buffer);
+  }),
+);
+
+router.get(
   '/admin/stores',
   authenticate,
   authorizeRoles('ADMIN', 'SUPER_ADMIN'),
@@ -334,6 +364,13 @@ router.put(
   authorizeRoles('ADMIN', 'SUPER_ADMIN'),
   validate({ params: idParams, body: priceModeBody }),
   controller.priceMode,
+);
+router.put(
+  '/admin/stores/:id/commission-rate',
+  authenticate,
+  authorizeRoles('ADMIN', 'SUPER_ADMIN'),
+  validate({ params: idParams, body: commissionRateBody }),
+  controller.commissionRate,
 );
 router.post(
   '/admin/stores/:id/:action',

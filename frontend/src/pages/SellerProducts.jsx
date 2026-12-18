@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 
 import Button from '../components/ui/Button.jsx';
+import ImageUploader from '../components/ImageUploader.jsx';
 import Modal from '../components/common/Modal.jsx';
 import { EmptyState, ErrorState, LoadingState } from '../components/common/PageState.jsx';
 import { useToast } from '../hooks/useToast.js';
@@ -22,7 +23,6 @@ const AVAILABILITY_OPTIONS = [
   ['OUT_OF_STOCK', 'ناموجود'],
   ['ON_REQUEST', 'استعلامی'],
 ];
-
 const AVAILABILITY_LABELS = Object.fromEntries(AVAILABILITY_OPTIONS);
 
 const STATUS_LABELS = {
@@ -68,7 +68,7 @@ function productToForm(product) {
 
 function formToPayload(form) {
   const images = String(form.images || '')
-    .split(/[\n,]+/)
+    .split(/[\\n,]+/)
     .map((value) => value.trim())
     .filter(Boolean);
 
@@ -199,6 +199,13 @@ export default function SellerProducts() {
 
   const totalPages = Math.max(1, Math.ceil((Number(meta.total) || 0) / (Number(meta.limit) || PAGE_SIZE)));
 
+  // Contact bar HTML
+  const contactBar = (
+    <div className="mt-3 rounded-xl border border-slate-200 bg-blue-50 px-4 py-2 text-sm text-blue-800 dark:border-slate-700 dark:bg-blue-950/40 dark:text-blue-200">
+      <span className="font-bold">تماس با پشتیبانی فروشگاه:</span> <a href="tel:08346524465" className="font-bold underline" dir="ltr">08346524465</a>
+    </div>
+  );
+
   const renderBody = () => {
     if (loading) {
       return (
@@ -255,11 +262,7 @@ export default function SellerProducts() {
                     {toPersianDigits(product.inventoryQuantity ?? 0)}
                   </td>
                   <td className="whitespace-nowrap px-4 py-3">
-                    <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
-                      deleted
-                        ? 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300'
-                        : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
-                    }`}>
+                    <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${deleted ? 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300' : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'}`}>
                       {deleted ? 'حذف‌شده' : (STATUS_LABELS[product.status] ?? product.status ?? '—')}
                     </span>
                     <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
@@ -318,9 +321,11 @@ export default function SellerProducts() {
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+      <div className="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
         {renderBody()}
       </div>
+
+      {contactBar}
 
       <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-slate-600 dark:text-slate-300">
         <p>
@@ -435,6 +440,12 @@ export default function SellerProducts() {
               className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
             />
           </div>
+          {editing?.id && (
+            <div>
+              <label className="mb-1 block text-sm font-semibold text-slate-700 dark:text-slate-200">تصویر محصول</label>
+              <ImageUploader productId={editing.id} currentImageUrl={editing.imageUrl ?? null} onUploaded={(url) => setEditing((prev) => (prev ? { ...prev, imageUrl: url } : prev))} />
+            </div>
+          )}
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" disabled={saving} onClick={() => { setFormOpen(false); setEditing(null); }}>
               انصراف

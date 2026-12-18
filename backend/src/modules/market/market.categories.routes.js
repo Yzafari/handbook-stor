@@ -10,14 +10,17 @@ import {
   createCategory,
   updateCategory,
   deleteCategory,
+  getCategoryTree,
 } from './market.categories.service.js';
 
 const router = Router();
 
 const createCategorySchema = z.object({
-  name: z.string().trim().min(1).max(120),
+  name: z.string().trim().min(2).max(80),
+  slug: z.string().trim().regex(/^[a-z0-9-]+$/).optional(),
   parentId: z.string().min(1).nullable().optional(),
   sortOrder: z.number().int().min(0).optional(),
+  isActive: z.boolean().optional(),
 });
 
 const updateCategorySchema = createCategorySchema.partial();
@@ -29,6 +32,14 @@ router.get(
   asyncHandler(async (req, res) => {
     const categories = await listCategoriesAdmin();
     return ok(res, categories);
+  }),
+);
+
+router.get(
+  '/admin/categories/tree',
+  asyncHandler(async (req, res) => {
+    const tree = await getCategoryTree();
+    return ok(res, tree);
   }),
 );
 
@@ -53,8 +64,8 @@ router.put(
 router.delete(
   '/admin/categories/:id',
   asyncHandler(async (req, res) => {
-    const result = await deleteCategory(req.params.id);
-    return ok(res, result);
+    await deleteCategory(req.params.id);
+    res.status(204).send();
   }),
 );
 

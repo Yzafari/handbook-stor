@@ -28,7 +28,7 @@ const isPrivateHttpUrl = (value) => {
 const schema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-    PORT: z.coerce.number().int().positive().default(3000),
+    PORT: z.preprocess((v) => (v === '' || v == null || v === '0' || v === 0 ? undefined : v), z.coerce.number().int().positive().default(3000)),
     DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
     FRONTEND_URL: z.string().url().default('http://localhost:5173'),
 	S3_ENDPOINT: z.string().url().optional().default(''),

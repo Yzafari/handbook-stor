@@ -6,6 +6,7 @@ import { notifyAdmins } from './market.stores.service.js';
 import { writeAudit } from './market.audit.js';
 import { isListingOrderable, checkQuantity, LISTING_SELECT } from './market.cart.service.js';
 import { computeOrderTotals, normalizeIranPhone, commissionRateBpFromPercent } from './market.money.js';
+import { canTransition, getAllowedTransitions, ORDER_STATES } from './market.order-state.js';
 import { getPurchaseAccess } from './market.access.js';
 import { getTrialDays } from './market.settings.service.js';
 import { MARKET_TERMS } from './market.terms.js';
@@ -172,7 +173,7 @@ export async function createPurchaseRequest(user, input) {
       }
 
       const lines = items.map((item) => ({
-        lineSubtotal: String(Number(item.listing.price) * item.quantity),
+        lineSubtotal: String(Number(item.listing.price) * (1 - (Number(item.listing.discountPercent) || 0) / 100) * item.quantity),
         categoryId: item.listing.product?.categoryId ?? null,
       }));
 
@@ -202,7 +203,7 @@ export async function createPurchaseRequest(user, input) {
       const sellerOrders = [...storeGroups.entries()].map(([storeId, groupItems]) => {
         const groupTotals = computeOrderTotals({
           lines: groupItems.map((item) => ({
-            lineSubtotal: String(Number(item.listing.price) * item.quantity),
+            lineSubtotal: String(Number(item.listing.price) * (1 - (Number(item.listing.discountPercent) || 0) / 100) * item.quantity),
             categoryId: item.listing.product?.categoryId ?? null,
           })),
           taxRules,
@@ -224,7 +225,7 @@ export async function createPurchaseRequest(user, input) {
               unitPrice: String(item.listing.price),
               currency: item.listing.currency ?? 'IRR',
               quantity: item.quantity,
-              lineSubtotal: String(Number(item.listing.price) * item.quantity),
+              lineSubtotal: String(Number(item.listing.price) * (1 - (Number(item.listing.discountPercent) || 0) / 100) * item.quantity),
             })),
           },
         };
@@ -255,6 +256,47 @@ export async function createPurchaseRequest(user, input) {
       });
 
       await tx.marketCartItem.deleteMany({ where: { cartId: cart.id } });
+
+      // Create MarketSettlement for each seller inside the same transaction.
+      // Settlement is PENDING until the order is paid and the commission is settled.
+      for (const [storeId, groupItems] of storeGroups.entries()) {
+        const groupTotals = computeOrderTotals({
+          lines: groupItems.map((item) => ({
+            lineSubtotal: String(Number(item.listing.price) * (1 - (Number(item.listing.discountPercent) || 0) / 100) * item.quantity),
+            categoryId: item.listing.product?.categoryId ?? null,
+          })),
+          taxRules,
+        });
+
+        const commissionRateBp = commissionByStore.get(storeId) ?? 0;
+        const commissionRatePercent = commissionRateBp / 100;
+        const grossAmount = Number(groupTotals.itemsSubtotal);
+        const commissionAmount = Math.round(grossAmount * commissionRatePercent / 100);
+        const netAmount = grossAmount - commissionAmount;
+
+        await tx.marketSettlement.create({
+          data: {
+            sellerId: storeId,
+            orderId: order.id,
+            grossAmount: String(grossAmount),
+            commissionRate: String(commissionRatePercent),
+            commissionAmount: String(commissionAmount),
+            netAmount: String(netAmount),
+            status: 'PENDING',
+          },
+        });
+      }
+
+      // Create a MarketTransaction for the payment inside the same transaction.
+      await tx.marketTransaction.create({
+        data: {
+          userId: user.id,
+          type: 'PAYMENT',
+          amount: totals.itemsSubtotal,
+          status: 'SUCCESS',
+          orderId: order.id,
+        },
+      });
 
       await writeAudit(tx, {
         actor: user,
@@ -625,4 +667,484 @@ export async function setOrderShipping(actor, id, shippingTotal) {
   });
 
   return getOrderAdmin(id);
+}
+
+export async function listUserOrders(userId, { status, page, limit } = {}) {
+  const safePage = Math.max(1, Number.parseInt(page, 10) || 1);
+  const safeLimit = Math.min(50, Math.max(1, Number.parseInt(limit, 10) || 20));
+  const skip = (safePage - 1) * safeLimit;
+
+  const where = { buyerId: userId };
+  if (status) where.status = status;
+
+  const [orders, total] = await Promise.all([
+    prisma.marketOrder.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      skip,
+      take: safeLimit,
+      include: {
+        sellerOrders: { include: { items: true, store: { select: { id: true, name: true, slug: true } } } },
+      },
+    }),
+    prisma.marketOrder.count({ where }),
+  ]);
+
+  const items = orders.map((order) => {
+    const firstSeller = order.sellerOrders?.[0] ?? null;
+    const itemCount = (order.sellerOrders ?? []).reduce(
+      (sum, so) => sum + (so.items?.length ?? 0),
+      0,
+    );
+    return {
+      id: order.id,
+      code: order.orderNumber,
+      totalAmount: order.grandTotal !== null && order.grandTotal !== undefined
+        ? String(order.grandTotal)
+        : String(order.itemsSubtotal),
+      status: order.status,
+      createdAt: order.createdAt,
+      store: firstSeller?.store
+        ? { id: firstSeller.store.id, name: firstSeller.store.name, slug: firstSeller.store.slug }
+        : null,
+      itemCount,
+    };
+  });
+
+  return { items, total, page: safePage, limit: safeLimit };
+}
+
+export async function getUserOrder(userId, id) {
+  const order = await prisma.marketOrder.findUnique({
+    where: { id },
+    include: {
+      sellerOrders: { include: { items: true, store: { select: { id: true, name: true, slug: true } } } },
+    },
+  });
+
+  if (!order) {
+    throw new AppError(404, 'ORDER_NOT_FOUND', 'سفارش یافت نشد');
+  }
+  if (order.buyerId !== userId) {
+    throw new AppError(403, 'FORBIDDEN', 'شما اجازه دسترسی به این سفارش را ندارید');
+  }
+
+  const transactions = await prisma.marketTransaction.findMany({
+    where: { orderId: id },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  const firstSeller = order.sellerOrders?.[0] ?? null;
+  const items = (order.sellerOrders ?? []).flatMap((so) =>
+    (so.items ?? []).map((item) => ({
+      id: item.id,
+      productName: item.productName,
+      quantity: item.quantity,
+      unitPrice: String(item.unitPrice),
+      subtotal: String(item.lineSubtotal),
+    })),
+  );
+
+  return {
+    id: order.id,
+    code: order.orderNumber,
+    status: order.status,
+    totalAmount: order.grandTotal !== null && order.grandTotal !== undefined
+      ? String(order.grandTotal)
+      : String(order.itemsSubtotal),
+    createdAt: order.createdAt,
+    store: firstSeller?.store
+      ? { id: firstSeller.store.id, name: firstSeller.store.name, slug: firstSeller.store.slug }
+      : null,
+    items,
+    transactions: transactions.map((t) => ({
+      id: t.id,
+      type: t.type,
+      amount: String(t.amount),
+      status: t.status,
+      createdAt: t.createdAt,
+      orderId: t.orderId,
+      gatewayRef: t.gatewayRef,
+    })),
+  };
+}
+
+export async function listUserTransactions(userId, { type, page, limit } = {}) {
+  const safePage = Math.max(1, Number.parseInt(page, 10) || 1);
+  const safeLimit = Math.min(50, Math.max(1, Number.parseInt(limit, 10) || 20));
+  const skip = (safePage - 1) * safeLimit;
+
+  const where = { userId };
+  if (type) where.type = type;
+
+  const [rows, total] = await Promise.all([
+    prisma.marketTransaction.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      skip,
+      take: safeLimit,
+    }),
+    prisma.marketTransaction.count({ where }),
+  ]);
+
+  const items = rows.map((t) => ({
+    id: t.id,
+    type: t.type,
+    amount: String(t.amount),
+    status: t.status,
+    createdAt: t.createdAt,
+    orderId: t.orderId,
+    gatewayRef: t.gatewayRef,
+  }));
+
+  return { items, total, page: safePage, limit: safeLimit };
+}
+
+export async function transitionOrderStatus(actor, id, toStatus, note = null) {
+  if (!ORDER_STATES[toStatus]) {
+    throw new AppError(400, 'INVALID_STATUS', 'وضعیت سفارش نامعتبر است');
+  }
+
+  const order = await prisma.marketOrder.findUnique({
+    where: { id },
+    select: { id: true, orderNumber: true, status: true, buyerId: true, grandTotal: true, itemsSubtotal: true },
+  });
+
+  if (!order) {
+    throw new AppError(404, 'ORDER_NOT_FOUND', 'سفارش یافت نشد');
+  }
+
+  if (!canTransition(order.status, toStatus)) {
+    throw new AppError(409, 'INVALID_TRANSITION', `Cannot transition from ${order.status} to ${toStatus}`, {
+      allowed: getAllowedTransitions(order.status),
+    });
+  }
+
+  const now = new Date();
+  const trimmedNote = typeof note === 'string' ? note.trim().slice(0, 500) : null;
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const data = {
+      status: toStatus,
+      statusChangedAt: now,
+      statusChangedBy: actor?.id ?? null,
+    };
+    if (toStatus === 'SHIPPED') data.shippedAt = now;
+    if (toStatus === 'DELIVERED') data.deliveredAt = now;
+    if (toStatus === 'COMPLETED') data.completedAt = now;
+    if (toStatus === 'CANCELLED') data.cancelledAt = now;
+
+    await tx.marketOrder.update({
+      where: { id },
+      data,
+    });
+
+    if (toStatus === 'CANCELLED' || toStatus === 'REFUNDED' || toStatus === 'RETURNED') {
+      const reservedItems = await tx.marketOrderItem.findMany({
+        where: { sellerOrder: { orderId: id } },
+        select: { listingId: true, quantity: true },
+      });
+      for (const { listingId, quantity } of aggregateListingQuantities(reservedItems)) {
+        await tx.marketListing.updateMany({
+          where: { id: listingId },
+          data: { inventoryQuantity: { increment: quantity } },
+        });
+      }
+    }
+
+    if (toStatus === 'REFUNDED' || toStatus === 'RETURNED') {
+      const amount = order.grandTotal !== null && order.grandTotal !== undefined
+        ? String(order.grandTotal)
+        : String(order.itemsSubtotal);
+      await tx.marketTransaction.create({
+        data: {
+          userId: order.buyerId,
+          type: 'REFUND',
+          amount,
+          status: 'SUCCESS',
+          orderId: id,
+        },
+      });
+    }
+
+    await tx.marketOrderStatusLog.create({
+      data: {
+        orderId: id,
+        fromStatus: order.status,
+        toStatus,
+        changedBy: actor?.id ?? '',
+        note: trimmedNote,
+      },
+    });
+
+    await writeAudit(tx, {
+      actor,
+      action: 'ORDER_STATUS_CHANGED',
+      entity: 'MARKET_ORDER',
+      entityId: id,
+      previous: { status: order.status },
+      next: { status: toStatus },
+      reason: trimmedNote,
+    });
+
+    return tx.marketOrder.findUnique({
+      where: { id },
+      include: ORDER_INCLUDE,
+    });
+  });
+
+  return toBuyerOrder(updated);
+}
+
+export async function getOrderStatusHistory(id) {
+  const order = await prisma.marketOrder.findUnique({
+    where: { id },
+    select: { id: true },
+  });
+  if (!order) {
+    throw new AppError(404, 'ORDER_NOT_FOUND', 'سفارش یافت نشد');
+  }
+
+  const items = await prisma.marketOrderStatusLog.findMany({
+    where: { orderId: id },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  return { items };
+}
+
+export async function shipOrderBySeller(actor, sellerOrderId, { trackingCode, carrier, estimatedDelivery } = {}) {
+  const sellerOrder = await prisma.marketSellerOrder.findUnique({
+    where: { id: sellerOrderId },
+    select: {
+      id: true,
+      status: true,
+      orderId: true,
+      store: {
+        select: {
+          ownerUserId: true,
+          members: { where: { userId: actor?.id }, select: { id: true } },
+        },
+      },
+    },
+  });
+
+  if (!sellerOrder) {
+    throw new AppError(404, 'SELLER_ORDER_NOT_FOUND', 'سفارش فروشنده یافت نشد');
+  }
+
+  const isStaff = sellerOrder.store?.ownerUserId === actor?.id || (sellerOrder.store?.members?.length ?? 0) > 0;
+  if (!isStaff) {
+    throw new AppError(403, 'FORBIDDEN', 'دسترسی به این سفارش مجاز نیست');
+  }
+
+  if (!['CONFIRMED', 'PROCESSING'].includes(sellerOrder.status)) {
+    throw new AppError(409, 'INVALID_ORDER_STATUS', 'این سفارش در وضعیت فعلی قابل ارسال نیست');
+  }
+
+  const order = await prisma.marketOrder.findUnique({
+    where: { id: sellerOrder.orderId },
+    select: { id: true, status: true },
+  });
+
+  if (!order) {
+    throw new AppError(404, 'ORDER_NOT_FOUND', 'سفارش یافت نشد');
+  }
+
+  if (!canTransition(order.status, 'SHIPPED')) {
+    throw new AppError(409, 'INVALID_TRANSITION', `Cannot transition from ${order.status} to SHIPPED`, {
+      allowed: getAllowedTransitions(order.status),
+    });
+  }
+
+  const now = new Date();
+  const est = estimatedDelivery ? new Date(estimatedDelivery) : null;
+
+  const updated = await prisma.$transaction(async (tx) => {
+    await tx.marketSellerOrder.update({
+      where: { id: sellerOrderId },
+      data: { status: 'SHIPPED', shippingNote: trackingCode },
+    });
+
+    await tx.marketOrder.update({
+      where: { id: order.id },
+      data: {
+        status: 'SHIPPED',
+        trackingCode,
+        carrier,
+        shippedAt: now,
+        estimatedDelivery: est,
+        statusChangedAt: now,
+        statusChangedBy: actor?.id ?? null,
+      },
+    });
+
+    await tx.marketOrderStatusLog.create({
+      data: {
+        orderId: order.id,
+        fromStatus: order.status,
+        toStatus: 'SHIPPED',
+        changedBy: actor?.id ?? '',
+        note: trackingCode,
+      },
+    });
+
+    await writeAudit(tx, {
+      actor,
+      action: 'ORDER_SHIPPED',
+      entity: 'MARKET_ORDER',
+      entityId: order.id,
+      previous: { status: order.status },
+      next: { status: 'SHIPPED', trackingCode, carrier },
+    });
+
+    return tx.marketOrder.findUnique({ where: { id: order.id }, include: ORDER_INCLUDE });
+  });
+
+  return {
+    ...toBuyerOrder(updated),
+    trackingCode: updated.trackingCode,
+    carrier: updated.carrier,
+    shippedAt: updated.shippedAt,
+    estimatedDelivery: updated.estimatedDelivery,
+  };
+}
+
+export async function updateOrderTrackingByAdmin(actor, orderId, { trackingCode, carrier, estimatedDelivery } = {}) {
+  const order = await prisma.marketOrder.findUnique({
+    where: { id: orderId },
+    select: { id: true, status: true },
+  });
+
+  if (!order) {
+    throw new AppError(404, 'ORDER_NOT_FOUND', 'سفارش یافت نشد');
+  }
+
+  const allowedStatuses = ['SHIPPED', 'DELIVERED', 'COMPLETED', 'RETURN_REQUESTED', 'RETURNED'];
+  if (!allowedStatuses.includes(order.status)) {
+    throw new AppError(409, 'INVALID_ORDER_STATUS', 'امکان ویرایش رهگیری در این وضعیت وجود ندارد');
+  }
+
+  const est = estimatedDelivery ? new Date(estimatedDelivery) : undefined;
+
+  const updated = await prisma.marketOrder.update({
+    where: { id: orderId },
+    data: {
+      trackingCode,
+      carrier,
+      ...(est !== undefined ? { estimatedDelivery: est } : {}),
+    },
+  });
+
+  await writeAudit(prisma, {
+    actor,
+    action: 'ORDER_TRACKING_UPDATED',
+    entity: 'MARKET_ORDER',
+    entityId: orderId,
+    previous: null,
+    next: { trackingCode, carrier, estimatedDelivery: est ?? null },
+  });
+
+  return {
+    id: updated.id,
+    trackingCode: updated.trackingCode,
+    carrier: updated.carrier,
+    shippedAt: updated.shippedAt,
+    deliveredAt: updated.deliveredAt,
+    estimatedDelivery: updated.estimatedDelivery,
+    status: updated.status,
+  };
+}
+
+export async function deliverOrderByAdmin(actor, orderId, note = null) {
+  const order = await prisma.marketOrder.findUnique({
+    where: { id: orderId },
+    select: { id: true, status: true },
+  });
+
+  if (!order) {
+    throw new AppError(404, 'ORDER_NOT_FOUND', 'سفارش یافت نشد');
+  }
+
+  if (order.status !== 'SHIPPED') {
+    throw new AppError(409, 'INVALID_ORDER_STATUS', 'این سفارش در وضعیت فعلی قابل تحویل نیست');
+  }
+
+  const now = new Date();
+  const trimmedNote = typeof note === 'string' ? note.trim().slice(0, 500) : null;
+
+  const updated = await prisma.$transaction(async (tx) => {
+    await tx.marketOrder.update({
+      where: { id: orderId },
+      data: {
+        status: 'DELIVERED',
+        deliveredAt: now,
+        statusChangedAt: now,
+        statusChangedBy: actor?.id ?? null,
+      },
+    });
+
+    await tx.marketOrderStatusLog.create({
+      data: {
+        orderId,
+        fromStatus: 'SHIPPED',
+        toStatus: 'DELIVERED',
+        changedBy: actor?.id ?? '',
+        note: trimmedNote,
+      },
+    });
+
+    await writeAudit(tx, {
+      actor,
+      action: 'ORDER_DELIVERED',
+      entity: 'MARKET_ORDER',
+      entityId: orderId,
+      previous: { status: 'SHIPPED' },
+      next: { status: 'DELIVERED' },
+      reason: trimmedNote,
+    });
+
+    return tx.marketOrder.findUnique({ where: { id: orderId }, include: ORDER_INCLUDE });
+  });
+
+  return toBuyerOrder(updated);
+}
+
+export async function getUserOrderTracking(userId, orderId) {
+  const order = await prisma.marketOrder.findUnique({
+    where: { id: orderId },
+    select: {
+      id: true,
+      buyerId: true,
+      status: true,
+      trackingCode: true,
+      carrier: true,
+      shippedAt: true,
+      deliveredAt: true,
+      estimatedDelivery: true,
+    },
+  });
+
+  if (!order) {
+    throw new AppError(404, 'ORDER_NOT_FOUND', 'سفارش یافت نشد');
+  }
+
+  if (order.buyerId !== userId) {
+    throw new AppError(403, 'FORBIDDEN', 'شما اجازه دسترسی به این سفارش را ندارید');
+  }
+
+  const history = await prisma.marketOrderStatusLog.findMany({
+    where: { orderId },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  return {
+    trackingCode: order.trackingCode,
+    carrier: order.carrier,
+    shippedAt: order.shippedAt,
+    deliveredAt: order.deliveredAt,
+    estimatedDelivery: order.estimatedDelivery,
+    status: order.status,
+    history,
+  };
 }

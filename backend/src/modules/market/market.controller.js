@@ -19,8 +19,13 @@ const productQuerySchema = z.object({
   province: z.string().trim().max(120).optional(),
   minPrice: z.coerce.number().min(0).max(1e12).optional(),
   maxPrice: z.coerce.number().min(0).max(1e12).optional(),
+  discountMin: z.coerce.number().min(0).max(100).optional(),
+  storeName: z.string().trim().max(120).optional(),
+  isFeatured: z.enum(['true', 'false']).optional(),
+  isPromoted: z.enum(['true', 'false']).optional(),
   inStock: z.enum(['true', 'false']).optional(),
-  sort: z.enum(['newest', 'cheapest', 'expensive', 'mostViewed', 'mostSellers']).optional(),
+  sort: z.enum(['newest', 'cheapest', 'expensive', 'mostViewed', 'mostSellers', 'discount']).optional(),
+  sortBy: z.enum(['newest', 'cheapest', 'expensive', 'mostViewed', 'mostSellers', 'discount']).optional(),
 }).strip();
 const storesQuerySchema = z.object({
   ...paginationShape,
@@ -65,6 +70,10 @@ function toProductParams(query) {
     inStock: query.inStock === 'true',
     minPrice: optionalNumber(query.minPrice),
     maxPrice: optionalNumber(query.maxPrice),
+    discountMin: optionalNumber(query.discountMin),
+    isFeatured: query.isFeatured === 'true' ? true : (query.isFeatured === 'false' ? false : undefined),
+    isPromoted: query.isPromoted === 'true' ? true : (query.isPromoted === 'false' ? false : undefined),
+    sort: query.sort ?? query.sortBy,
   };
 }
 
@@ -121,3 +130,7 @@ export const productListings = getProductListings;
 export const productPriceHistory = getPriceHistory;
 export const stores = listStores;
 export const storeDetail = getStore;
+
+export const storeBySlug = asyncHandler(async (req, res) => {
+  return ok(res, await service.getStoreBySlug(req.params.slug));
+});

@@ -55,3 +55,15 @@ export const priceMode = asyncHandler(async (req, res) => {
     ),
   );
 });
+
+export const commissionRate = asyncHandler(async (req, res) => {
+  return ok(
+    res,
+    await service.setCommissionRate(
+      req.user,
+      req.params.id,
+      req.body.rate,
+      req.body.reason,
+    ),
+  );
+});

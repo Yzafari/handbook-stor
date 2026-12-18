@@ -86,7 +86,15 @@ export default function MarketProduct() {
           <ArrowRight className="size-4" /> فروشگاه
         </Link>
         <h1 className="mt-2 text-2xl font-black text-slate-900 dark:text-white">{product.name}</h1>
+        <div className="mt-1 flex gap-2">
+          {product.isPromoted && <span className="rounded bg-rose-100 px-2 py-0.5 text-xs font-bold text-rose-600">🔥 Promoted</span>}
+          {product.isFeatured && <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-600">⭐ Featured</span>}
+        </div>
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400" dir="ltr">{product.code}</p>
+      </div>
+
+      <div className="text-sm text-slate-600 dark:text-slate-300">
+        <span>تماس با پشتیبانی: 08346524465</span>
       </div>
 
       <div className="grid gap-5 lg:grid-cols-3">

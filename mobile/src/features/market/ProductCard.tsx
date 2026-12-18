@@ -60,6 +60,12 @@ export function ProductCard({ item, onPress }: Props) {
         <Text numberOfLines={2} style={[styles.name, { color: ui.text, textAlign }]}>
           {item.name}
         </Text>
+        {(item.isPromoted || item.isFeatured) && (
+          <View style={{ flexDirection: rowDirection, gap: 6, marginTop: 4 }}>
+            {item.isPromoted && <Text style={{ fontSize: 10, color: ui.danger }}>🔥 Promoted</Text>}
+            {item.isFeatured && <Text style={{ fontSize: 10, color: ui.accent }}>⭐ Featured</Text>}
+          </View>
+        )}
         {!!description && (
           <Text numberOfLines={2} style={[styles.description, { color: ui.muted, textAlign }]}>
             {description}

@@ -159,6 +159,7 @@ export default function MarketCart() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-black text-slate-900 dark:text-white">سبد خرید</h1>
+          <div className="mt-2 text-sm text-slate-600 dark:text-slate-300"><span>تماس با پشتیبانی: 08346524465</span></div>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">قیمت‌ها و نحوه ارسال پس از بررسی پشتیبانی نهایی می‌شود.</p>
         </div>
         <Link to="/market" className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-violet-600 dark:border-slate-800 dark:bg-slate-900">

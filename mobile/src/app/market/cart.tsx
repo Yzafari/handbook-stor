@@ -2,6 +2,7 @@ import React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { AppScreen, Card } from '../../features/common/AppScreen';
+import { ContactAdminBar } from '../../features/common/ContactAdminBar';
 import { useDesignTokens } from '../../core/theme/useDesignTokens';
 import { getUi, type Ui } from '../../core/theme/gridhandUi';
 import { MARKET_TEXTS } from '../../features/market/texts';
@@ -97,6 +98,7 @@ export default function CartScreen() {
         </Card>
       ) : (
         <>
+          {ContactAdminBar}
           {items.map((item) => {
             const busy = busyItemId === item.id;
             return (

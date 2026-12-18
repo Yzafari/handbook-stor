@@ -67,6 +67,11 @@ const ADMIN_NAVIGATION = [
     icon: Store
   },
   {
+    to: '/admin/sellers',
+    label: 'فروشندگان',
+    icon: Store
+  },
+  {
     to: '/admin/market/orders',
     label: 'سفارش‌های بازار',
     icon: ShoppingCart

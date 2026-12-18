@@ -92,7 +92,7 @@ export function buildListingExtra({ storeId, province, minPrice, maxPrice, inSto
   return extra;
 }
 
-export function buildProductFilter({ q, categoryIds, brand, manufacturerId } = {}) {
+export function buildProductFilter({ q, categoryIds, brand, manufacturerId, discountMin, isFeatured, isPromoted, storeName } = {}) {
   const where = { isActive: true };
 
   if (categoryIds !== undefined) {
@@ -105,6 +105,27 @@ export function buildProductFilter({ q, categoryIds, brand, manufacturerId } = {
 
   if (manufacturerId !== undefined && manufacturerId !== null) {
     where.manufacturerId = manufacturerId;
+  }
+
+  if (discountMin !== undefined && discountMin !== null) {
+    where.discountPercent = { gte: discountMin };
+  }
+
+  if (isFeatured !== undefined) {
+    where.isFeatured = isFeatured;
+  }
+
+  if (isPromoted !== undefined) {
+    where.isPromoted = isPromoted;
+  }
+
+  if (storeName !== undefined && storeName !== '') {
+    where.listings = {
+      some: {
+        store: {
+          name: { contains: storeName, mode: 'insensitive' } },
+        },
+    };
   }
 
   const search = typeof q === 'string'
@@ -144,7 +165,7 @@ export function buildProductWhere(filters, listingExtra = {}) {
 
 export const PRODUCT_AVAILABLE_FIRST = { hasAvailable: 'desc' };
 
-export const PRODUCT_SORTS = ['newest', 'cheapest', 'expensive', 'mostViewed', 'mostSellers'];
+export const PRODUCT_SORTS = ['newest', 'cheapest', 'expensive', 'mostViewed', 'mostSellers', 'discount'];
 
 export function normalizeSort(value) {
   return PRODUCT_SORTS.includes(value) ? value : 'newest';

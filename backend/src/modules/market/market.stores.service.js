@@ -50,6 +50,18 @@ const ADMIN_SELECT = {
   },
 };
 
+function generateStoreSlug(name) {
+  if (!name) return null;
+  return name
+    .toLowerCase()
+    .trim()
+    .replace(/[^\w\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 60) || null;
+}
+
 export async function notifyAdmins(title, body) {
   try {
     const admins = await prisma.user.findMany({
@@ -105,15 +117,16 @@ export async function createStoreApplication(user, input) {
       );
     }
 
-    const [sequence] = await tx.$queryRaw`
-      SELECT nextval('market_store_code_seq')::int AS n
-    `;
+    const [sequence] = await tx.$queryRaw`SELECT nextval('market_store_code_seq')::int AS n`;
     const code = `S${sequence.n}`;
+
+    const slug = generateStoreSlug(input.name || code);
 
     const createdStore = await tx.marketStore.create({
       data: {
         ...input,
         code,
+        slug,
         status: 'PENDING',
         ownerUserId: user.id,
       },
@@ -416,5 +429,285 @@ export async function markStoreAsDebtor(storeId) {
   await prisma.marketStore.update({
     where: { id: storeId },
     data: { financialStatus: 'COMMISSION_PENDING' },
+  });
+}
+
+/**
+ * Update store commission rate.
+ * Only ADMIN and SUPER_ADMIN can change this.
+ * The rate is stored as Decimal(5,2) representing percentage (e.g., 5.00 for 5%).
+ * SUPER_ADMIN can change any store's rate.
+ * ADMIN can only change stores in their permitted provinces.
+ */
+export async function setCommissionRate(actor, id, rate, reason) {
+  const rateNumber = Number(rate);
+  if (!Number.isFinite(rateNumber) || rateNumber < 0 || rateNumber > 100) {
+    throw new AppError(400, 'INVALID_COMMISSION_RATE', 'نرخ Komisyon باید بین ۰ تا ۱۰۰ باشد');
+  }
+
+  const trimmedReason = typeof reason === 'string' ? reason.trim() : '';
+  if (trimmedReason.length < 3) {
+    throw new AppError(400, 'INVALID_REASON', 'ذکر دلیل (حداقل ۳ نویسه) الزامی است');
+  }
+
+  const store = await prisma.marketStore.findUnique({
+    where: { id },
+    select: { id: true, commissionRate: true, ownerUserId: true, province: true },
+  });
+
+  if (!store) {
+    throw new AppError(404, 'STORE_NOT_FOUND', 'فروشگاه یافت نشد');
+  }
+
+  // Only the store owner, admin, or super admin can update commission
+  const isOwner = store.ownerUserId === actor.id;
+  const isAdminOrSuper = actor.role === 'ADMIN' || actor.role === 'SUPER_ADMIN';
+
+  if (!isOwner && !isAdminOrSuper) {
+    throw new AppError(403, 'FORBIDDEN_ROLE', 'شما اجازه تغییر نرخ komisyon را ندارید');
+  }
+
+  // SUPER_ADMIN can change any store's rate; ADMIN can only change stores in their provinces
+  if (actor.role === 'ADMIN' && !isOwner) {
+    const storeProvince = store.province;
+    const adminProvinces = actor.adminProvinces || [];
+    if (!adminProvinces.includes(storeProvince)) {
+      throw new AppError(403, 'PROVINCE_LIMITED', 'شما اجازه تغییر نرخ komisyon برای فروشگاه‌های خارج از استان permitido ندارید');
+    }
+  }
+
+  const updatedStore = await prisma.$transaction(async tx => {
+    const prevRate = store.commissionRate;
+    const updated = await tx.marketStore.update({
+      where: { id },
+      data: { commissionRate: rateNumber },
+      select: ADMIN_SELECT,
+    });
+
+    await writeAudit(tx, {
+      actor,
+      action: 'STORE_COMMISSION_RATE_CHANGED',
+      entity: 'MARKET_STORE',
+      entityId: id,
+      previous: { commissionRate: prevRate },
+      next: { commissionRate: rateNumber },
+      reason: trimmedReason,
+    });
+
+    return updated;
+  });
+
+  return updatedStore;
+}
+
+
+const SELLER_DETAIL_SELECT = {
+  id: true,
+  code: true,
+  name: true,
+  slug: true,
+  ownerUserId: true,
+  status: true,
+  createdAt: true,
+  updatedAt: true,
+  submittedAt: true,
+  approvedAt: true,
+  approvedBy: true,
+  rejectedAt: true,
+  rejectedBy: true,
+  rejectionReason: true,
+  correctionNote: true,
+  correctionRequestedAt: true,
+  owner: {
+    select: { id: true, name: true, email: true },
+  },
+};
+
+function mapSellerListItem(store) {
+  return {
+    id: store.id,
+    name: store.name,
+    slug: store.slug,
+    ownerEmail: store.owner?.email ?? null,
+    ownerName: store.owner?.name ?? null,
+    status: store.status,
+    createdAt: store.createdAt,
+    submittedAt: store.submittedAt,
+  };
+}
+
+export async function listSellersAdmin({ status, page, limit } = {}) {
+  const safePage = Math.max(1, Number.parseInt(page, 10) || 1);
+  const safeLimit = Math.min(100, Math.max(1, Number.parseInt(limit, 10) || 20));
+  const skip = (safePage - 1) * safeLimit;
+
+  const where = {};
+  if (['PENDING', 'APPROVED', 'REJECTED', 'NEEDS_CORRECTION'].includes(status)) {
+    where.status = status;
+  }
+
+  const [items, total] = await Promise.all([
+    prisma.marketStore.findMany({
+      where,
+      select: SELLER_DETAIL_SELECT,
+      orderBy: { submittedAt: 'desc' },
+      skip,
+      take: safeLimit,
+    }),
+    prisma.marketStore.count({ where }),
+  ]);
+
+  return {
+    items: items.map(mapSellerListItem),
+    total,
+    page: safePage,
+    limit: safeLimit,
+  };
+}
+
+export async function getSellerAdmin(id) {
+  const store = await prisma.marketStore.findUnique({
+    where: { id },
+    select: SELLER_DETAIL_SELECT,
+  });
+  if (!store) {
+    throw new AppError(404, 'STORE_NOT_FOUND', 'فروشگاه یافت نشد');
+  }
+  return store;
+}
+
+export async function approveSeller(actor, id) {
+  const store = await prisma.marketStore.findUnique({
+    where: { id },
+    select: { id: true, status: true },
+  });
+  if (!store) {
+    throw new AppError(404, 'STORE_NOT_FOUND', 'فروشگاه یافت نشد');
+  }
+  if (store.status === 'APPROVED') {
+    throw new AppError(409, 'CONFLICT', 'Store is already approved');
+  }
+  if (!['PENDING', 'NEEDS_CORRECTION'].includes(store.status)) {
+    throw new AppError(409, 'CONFLICT', 'Store cannot be approved in its current status');
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const result = await tx.marketStore.updateMany({
+      where: { id, status: store.status },
+      data: {
+        status: 'APPROVED',
+        approvedAt: new Date(),
+        approvedBy: actor.id,
+      },
+    });
+    if (result.count === 0) {
+      throw new AppError(409, 'CONFLICT', 'Store status changed');
+    }
+    const next = await tx.marketStore.findUnique({
+      where: { id },
+      select: SELLER_DETAIL_SELECT,
+    });
+    await writeAudit(tx, {
+      actor,
+      action: 'APPROVE',
+      entity: 'MARKET_STORE',
+      entityId: id,
+      previous: store,
+      next,
+    });
+    return next;
+  });
+}
+
+export async function rejectSeller(actor, id, reason) {
+  const trimmed = typeof reason === 'string' ? reason.trim() : '';
+  if (trimmed.length < 10) {
+    throw new AppError(400, 'BAD_REQUEST', 'Reason must be at least 10 characters');
+  }
+
+  const store = await prisma.marketStore.findUnique({
+    where: { id },
+    select: { id: true, status: true },
+  });
+  if (!store) {
+    throw new AppError(404, 'STORE_NOT_FOUND', 'فروشگاه یافت نشد');
+  }
+  if (!['PENDING', 'NEEDS_CORRECTION', 'UNDER_REVIEW'].includes(store.status)) {
+    throw new AppError(409, 'CONFLICT', 'Store cannot be rejected in its current status');
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const result = await tx.marketStore.updateMany({
+      where: { id, status: store.status },
+      data: {
+        status: 'REJECTED',
+        rejectedAt: new Date(),
+        rejectedBy: actor.id,
+        rejectionReason: trimmed,
+      },
+    });
+    if (result.count === 0) {
+      throw new AppError(409, 'CONFLICT', 'Store status changed');
+    }
+    const next = await tx.marketStore.findUnique({
+      where: { id },
+      select: SELLER_DETAIL_SELECT,
+    });
+    await writeAudit(tx, {
+      actor,
+      action: 'REJECT',
+      entity: 'MARKET_STORE',
+      entityId: id,
+      previous: store,
+      next,
+      reason: trimmed,
+    });
+    return next;
+  });
+}
+
+export async function requestCorrectionSeller(actor, id, note) {
+  const trimmed = typeof note === 'string' ? note.trim() : '';
+  if (trimmed.length < 10) {
+    throw new AppError(400, 'BAD_REQUEST', 'Note must be at least 10 characters');
+  }
+
+  const store = await prisma.marketStore.findUnique({
+    where: { id },
+    select: { id: true, status: true },
+  });
+  if (!store) {
+    throw new AppError(404, 'STORE_NOT_FOUND', 'فروشگاه یافت نشد');
+  }
+  if (!['PENDING', 'NEEDS_CORRECTION', 'UNDER_REVIEW'].includes(store.status)) {
+    throw new AppError(409, 'CONFLICT', 'Store cannot request correction in its current status');
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const result = await tx.marketStore.updateMany({
+      where: { id, status: store.status },
+      data: {
+        status: 'NEEDS_CORRECTION',
+        correctionNote: trimmed,
+        correctionRequestedAt: new Date(),
+      },
+    });
+    if (result.count === 0) {
+      throw new AppError(409, 'CONFLICT', 'Store status changed');
+    }
+    const next = await tx.marketStore.findUnique({
+      where: { id },
+      select: SELLER_DETAIL_SELECT,
+    });
+    await writeAudit(tx, {
+      actor,
+      action: 'REQUEST_CORRECTION',
+      entity: 'MARKET_STORE',
+      entityId: id,
+      previous: store,
+      next,
+      reason: trimmed,
+    });
+    return next;
   });
 }

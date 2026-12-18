@@ -25,6 +25,8 @@ export type MarketProductCard = {
   category: { id: string; name: string };
   image: string | null;
   images: string[];
+  isFeatured?: boolean;
+  isPromoted?: boolean;
   sellersCount: number;
   bestPrice: MarketPrice;
   cheapestStore: MarketStoreRef | null;
@@ -93,7 +95,9 @@ export type MarketListParams = {
   minPrice?: number;
   maxPrice?: number;
   inStock?: boolean;
-  sort?: 'newest' | 'cheapest' | 'expensive' | 'mostViewed' | 'mostSellers';
+  isFeatured?: boolean;
+  isPromoted?: boolean;
+  sort?: 'newest' | 'cheapest' | 'expensive' | 'mostViewed' | 'mostSellers' | 'discount';
   page?: number;
   limit?: number;
 };
@@ -145,7 +149,7 @@ export async function listMarketProducts(
 export async function getFeaturedMarketProducts(
   limit = 8
 ): Promise<MarketProductCard[]> {
-  const response = await api.get('/market/products/featured', {
+  const response = await api.get('/market/featured', {
     params: { limit },
   });
   return response.data?.data as MarketProductCard[];

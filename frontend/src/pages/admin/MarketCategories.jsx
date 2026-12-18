@@ -11,6 +11,7 @@ import {
 
 const EMPTY_FORM = {
   name: '',
+  slug: '',
   parentId: '',
   sortOrder: 0
 };
@@ -64,6 +65,7 @@ export default function MarketCategories() {
     setEditingId(category.id);
     setForm({
       name: category.name ?? '',
+      slug: category.slug ?? '',
       parentId: category.parentId ?? '',
       sortOrder: category.sortOrder ?? 0
     });
@@ -75,6 +77,7 @@ export default function MarketCategories() {
 
     const payload = {
       name: form.name.trim(),
+      slug: form.slug.trim() || undefined,
       parentId: form.parentId || null,
       sortOrder: Number(form.sortOrder) || 0
     };
@@ -176,6 +179,20 @@ export default function MarketCategories() {
         </div>
 
         <div>
+          <label htmlFor="category-slug" className="mb-1 block text-sm font-semibold text-slate-700 dark:text-slate-300">
+            اسلاگ
+          </label>
+          <input
+            id="category-slug"
+            name="slug"
+            type="text"
+            value={form.slug}
+            onChange={handleChange}
+            className={INPUT_CLASS}
+          />
+        </div>
+
+        <div>
           <label htmlFor="category-parent" className="mb-1 block text-sm font-semibold text-slate-700 dark:text-slate-300">
             دسته‌بندی والد
           </label>
@@ -230,6 +247,7 @@ export default function MarketCategories() {
           <thead className="bg-slate-50 text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
             <tr>
               <th className="px-4 py-3 font-semibold">نام</th>
+              <th className="px-4 py-3 font-semibold">اسلاگ</th>
               <th className="px-4 py-3 font-semibold">والد</th>
               <th className="px-4 py-3 font-semibold">ترتیب</th>
               <th className="px-4 py-3 font-semibold">وضعیت</th>
@@ -264,6 +282,9 @@ export default function MarketCategories() {
                 >
                   <td className="px-4 py-3 font-semibold text-slate-900 dark:text-slate-100">
                     {category.name}
+                  </td>
+                  <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
+                    {category.slug}
                   </td>
                   <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
                     {category.parentId ? categoryNameById(category.parentId) : '—'}
