@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   plugins: [react()],
   esbuild: {
-    tsconfigRaw: {
+    tsconfigRaw: '{}',
       compilerOptions: {
         target: 'ES2022',
         module: 'ESNext',
