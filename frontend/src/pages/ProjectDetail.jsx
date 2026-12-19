@@ -1,18 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowRight, MessageCircle, Send, UserPlus, Users } from 'lucide-react';
+import { ArrowRight, MessageCircle, UserPlus, Users } from 'lucide-react';
 
 import Button from '../components/ui/Button.jsx';
+import ChatPanel, { TOPIC_LABELS } from '../components/chat/ChatPanel.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useToast } from '../hooks/useToast.js';
 import { EmptyState, ErrorState, LoadingState } from '../components/common/PageState.jsx';
 import {
   addProjectMember,
+  closeProjectConversation,
   getConversationMembership,
   getConversationMessages,
   getProjectDetail,
   leaveProjectConversation,
+  openProjectConversation,
   rejoinProjectConversation,
+  removeProjectMember,
   sendConversationMessage,
 } from '../services/projects.service.js';
 import { getErrorMessage } from '../utils/api.js';
@@ -185,6 +189,31 @@ export default function ProjectDetail() {
     }
   };
 
+  const handleRemoveMember = async (member) => {
+    if (typeof window !== 'undefined' && !window.confirm('این همکار از پروژه و گفت‌وگوی آن حذف شود؟')) return;
+    try {
+      await removeProjectMember(id, member.userId);
+      toast.success('همکار از پروژه حذف شد.');
+      await loadDetail();
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'حذف همکار ناموفق بود.'));
+    }
+  };
+
+  const handleToggleClosed = async (closed) => {
+    setConversationBusy(true);
+    try {
+      if (closed) await closeProjectConversation(id);
+      else await openProjectConversation(id);
+      toast.success(closed ? 'گفت‌وگوی پروژه بسته شد.' : 'گفت‌وگوی پروژه باز شد.');
+      await Promise.all([loadDetail(), loadMembership()]);
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'تغییر وضعیت گفت‌وگو ناموفق بود.'));
+    } finally {
+      setConversationBusy(false);
+    }
+  };
+
   if (loading) return <LoadingState label="در حال دریافت اطلاعات پروژه..." />;
   if (error) return <ErrorState message={error} onRetry={loadDetail} />;
   if (!project) return <EmptyState title="پروژه یافت نشد" />;
@@ -240,9 +269,22 @@ export default function ProjectDetail() {
                   <p className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">{member.user?.name || 'کاربر بدون نام'}</p>
                   {member.user?.jobRole && <p className="text-xs text-slate-500 dark:text-slate-400">{member.user.jobRole}</p>}
                 </div>
-                <span className="whitespace-nowrap rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                  {member.projectRole?.name}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="whitespace-nowrap rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                    {member.projectRole?.name}
+                  </span>
+                  {canManageMembers &&
+                    member.projectRole?.key !== 'OWNER' &&
+                    member.userId !== user?.id && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveMember(member)}
+                        className="rounded-lg px-2 py-1 text-[11px] font-bold text-red-600 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950/40"
+                      >
+                        حذف
+                      </button>
+                    )}
+                </div>
               </div>
             ))}
           </div>
@@ -255,9 +297,15 @@ export default function ProjectDetail() {
               <div className="grid gap-2 sm:grid-cols-2">
                 <input className={inputClass} type="email" placeholder="ایمیل همکار" value={memberEmail} onChange={(e) => setMemberEmail(e.target.value)} />
                 <select className={inputClass} value={memberRole} onChange={(e) => setMemberRole(e.target.value)}>
+                  <option value="USER">یوزر عادی</option>
+                  <option value="TECHNICIAN">تکنسین</option>
+                  <option value="DESIGNER">طراح</option>
+                  <option value="SUPERVISOR">ناظر پروژه</option>
                   <option value="MEMBER">عضو پروژه</option>
                   <option value="VIEWER">مشاهده‌گر</option>
-                  <option value="MANAGER">مدیر پروژه</option>
+                  {currentMember?.projectRole?.key === 'OWNER' && (
+                    <option value="MANAGER">مدیر</option>
+                  )}
                 </select>
               </div>
               {memberError && <p role="alert" className="text-sm text-red-600 dark:text-red-300">{memberError}</p>}
@@ -284,57 +332,46 @@ export default function ProjectDetail() {
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-        <h2 className="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
-          <MessageCircle className="size-4" /> گفت‌وگوی پروژه
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
+            <MessageCircle className="size-4" /> چت پروژه‌های من — گفت‌وگوی این پروژه
+          </h2>
+          {canManageMembers && membership?.status === 'ACTIVE' && (
+            <Button
+              type="button"
+              variant="outline"
+              loading={conversationBusy}
+              className="text-xs"
+              onClick={() => handleToggleClosed(!(membership?.isClosed ?? project.conversation?.isClosed))}
+            >
+              {membership?.isClosed ?? project.conversation?.isClosed
+                ? 'باز کردن گفت‌وگو برای همه'
+                : 'بستن گفت‌وگو (فقط مدیر پیام بفرستد)'}
+            </Button>
+          )}
+        </div>
 
         {!membership ? (
           <LoadingState label="در حال بررسی وضعیت عضویت در گفت‌وگو..." />
         ) : membership.status === 'ACTIVE' ? (
           <div className="mt-4 space-y-4">
-            {messagesError && (
-              <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300">{messagesError}</p>
-            )}
-            {hasMore && (
-              <div className="flex justify-center">
-                <Button type="button" variant="outline" loading={messagesLoading} onClick={() => loadMessages(nextCursor)}>
-                  دریافت پیام‌های قدیمی‌تر
-                </Button>
-              </div>
-            )}
-            {messagesLoading && messages.length === 0 ? (
-              <LoadingState label="در حال دریافت پیام‌ها..." />
-            ) : messages.length === 0 ? (
-              <p className="py-6 text-center text-sm text-slate-500 dark:text-slate-400">هنوز پیامی ثبت نشده است. اولین پیام را ارسال کنید.</p>
-            ) : (
-              <div className="max-h-[420px] space-y-3 overflow-y-auto rounded-xl border border-slate-100 p-3 dark:border-slate-800">
-                {messages.map((message) => (
-                  <div key={message.id} className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-sm font-bold text-slate-800 dark:text-slate-100">{message.sender?.name || 'کاربر بدون نام'}</span>
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400">{formatJalaliDate(message.createdAt)}</span>
-                    </div>
-                    <p className="mt-1.5 whitespace-pre-wrap text-sm leading-6 text-slate-700 dark:text-slate-200">
-                      {message.isDeleted || message.deletedAt ? 'این پیام حذف شده است.' : message.content}
-                    </p>
-                    {message.editedAt && <p className="mt-1 text-[11px] text-slate-400">ویرایش‌شده</p>}
-                  </div>
-                ))}
-              </div>
-            )}
-            <form onSubmit={handleSend} className="flex flex-col gap-2 sm:flex-row">
-              <textarea
-                rows={2}
-                maxLength={10000}
-                className={`${inputClass} flex-1`}
-                placeholder="پیام خود را بنویسید..."
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-              />
-              <Button type="submit" loading={sending} disabled={!draft.trim()}>
-                <Send className="size-4" /> ارسال
-              </Button>
-            </form>
+            <ChatPanel
+              scope="project"
+              projectId={id}
+              conversationId={membership.conversationId || project.conversation?.id}
+              currentUser={user}
+              room={`project:${id}`}
+              members={(project.members || []).map((member) => ({
+                id: member.userId,
+                name: member.user?.name,
+                avatarUrl: member.user?.avatarUrl,
+                jobRole: member.user?.jobRole,
+              }))}
+              topics={Object.entries(TOPIC_LABELS).map(([value, label]) => ({ value, label }))}
+              isClosed={Boolean(membership.isClosed ?? project.conversation?.isClosed)}
+              canWrite={Boolean(membership.canSend ?? !membership.isClosed)}
+              canModerate={canManageMembers}
+            />
             <div className="flex justify-end">
               <Button type="button" variant="outline" loading={conversationBusy} onClick={handleLeave} className="text-xs">
                 خروج از گفت‌وگو
@@ -354,7 +391,7 @@ export default function ProjectDetail() {
         )}
 
         <p className="mt-4 rounded-xl border border-dashed border-slate-200 p-3 text-xs leading-5 text-slate-500 dark:border-slate-700 dark:text-slate-400">
-          یادداشت: API ثبت یادداشت، آپلود اسناد و تصاویر پروژه در بک‌اند فعلی وجود ندارد؛ این بخش‌ها در نسخه وب نمایش داده نمی‌شوند تا داده ساختگی نمایش داده نشود.
+          پیام‌ها، تصاویر، فایل‌ها (PDF و Word)، لینک‌ها و موقعیت مکانی روی سرور ذخیره می‌شوند و فقط اعضای همین پروژه به آن دسترسی دارند. تصاویر پیش از ارسال به حداکثر ۱۶۰۰ پیکسل و JPEG کیفیت ۸۰ تبدیل می‌شوند.
         </p>
       </section>
     </div>

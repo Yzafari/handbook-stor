@@ -2,12 +2,16 @@ import rateLimit from 'express-rate-limit';
 import { HybridRateLimitStore } from './rate-limit.store.js';
 import { incrementRateLimitCounter, decrementRateLimitCounter, resetRateLimitCounter } from '../services/cache/redis-cache.js';
 
-function jsonLimiter({ name, windowMs, max, message }) {
-  const store = new HybridRateLimitStore(name, {
-    increment: incrementRateLimitCounter,
-    decrement: decrementRateLimitCounter,
-    reset: resetRateLimitCounter,
-  });
+function jsonLimiter({ name, windowMs, max, message, keyGenerator, requireShared = false }) {
+  const store = new HybridRateLimitStore(
+    name,
+    {
+      increment: incrementRateLimitCounter,
+      decrement: decrementRateLimitCounter,
+      reset: resetRateLimitCounter,
+    },
+    { requireShared }
+  );
   return rateLimit({
     store,
     windowMs,
@@ -15,6 +19,7 @@ function jsonLimiter({ name, windowMs, max, message }) {
     standardHeaders: true,
     legacyHeaders: false,
     message: { success: false, code: 'RATE_LIMITED', message },
+    ...(keyGenerator ? { keyGenerator } : {}),
   });
 }
 
@@ -86,4 +91,46 @@ const sellerProductWriteLimiter = jsonLimiter({
   message: 'تعداد تغییرات محصول بیش از حد مجاز است؛ چند دقیقه بعد دوباره تلاش کنید',
 });
 
-export { globalLimiter, authLimiter, sessionLimiter, paymentLimiter, searchLimiter, ocrLimiter, safetyLimiter, sellerProductWriteLimiter };
+// Chat limits are per authenticated user, not per IP: many users share one NAT.
+function chatUserKey(req) {
+  const id = req.user?.id;
+  return id ? `user:${id}` : `socket:${req.socket?.remoteAddress || 'unknown'}`;
+}
+
+// In production the chat limiters must share counters through Redis. If Redis
+// is unavailable they fail with 503 instead of silently falling back to a
+// per-replica in-memory counter. Development keeps the local fallback.
+const chatLimiterRequiresRedis = process.env.NODE_ENV === 'production';
+
+// Sending/editing/deleting chat messages (public and project chats).
+const chatMessageLimiter = jsonLimiter({
+  name: 'chat-message',
+  windowMs: 60 * 1000,
+  max: 60,
+  message: 'تعداد پیام‌های ارسالی بیش از حد مجاز است؛ کمی بعد دوباره تلاش کنید',
+  keyGenerator: chatUserKey,
+  requireShared: chatLimiterRequiresRedis,
+});
+
+// Chat attachment uploads (images, PDF, Word).
+const chatUploadLimiter = jsonLimiter({
+  name: 'chat-upload',
+  windowMs: 5 * 60 * 1000,
+  max: 30,
+  message: 'تعداد بارگذاری فایل بیش از حد مجاز است؛ کمی بعد دوباره تلاش کنید',
+  keyGenerator: chatUserKey,
+  requireShared: chatLimiterRequiresRedis,
+});
+
+export {
+  globalLimiter,
+  authLimiter,
+  sessionLimiter,
+  paymentLimiter,
+  searchLimiter,
+  ocrLimiter,
+  safetyLimiter,
+  sellerProductWriteLimiter,
+  chatMessageLimiter,
+  chatUploadLimiter,
+};

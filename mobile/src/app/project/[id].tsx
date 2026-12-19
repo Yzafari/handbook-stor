@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Image,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
+import * as DocumentPicker from 'expo-document-picker';
 import {
   AlertCircle,
   BriefcaseBusiness,
@@ -17,6 +20,15 @@ import {
   ShieldCheck,
   Users,
 } from 'lucide-react-native';
+
+import { subscribeRealtime, subscribeRoom, unsubscribeRoom } from '../../core/realtime';
+import { getApiBaseUrl } from '../../core/network/api';
+import {
+  CHAT_TOPICS,
+  requestCurrentLocation,
+  uploadChatFile,
+} from '../../core/network/chat';
+import type { PickedChatFile } from '../../core/network/chat';
 
 import { AppScreen, Card, SectionTitle } from '../../features/common/AppScreen';
 import { useDesignTokens } from '../../core/theme/useDesignTokens';
@@ -102,6 +114,11 @@ export default function ProjectDetailScreen() {
     null,
   );
   const [hasMoreMessages, setHasMoreMessages] = useState(false);
+  const [conversationId, setConversationId] = useState('');
+  const [conversationClosed, setConversationClosed] = useState(false);
+  const [canSendByRole, setCanSendByRole] = useState(true);
+  const [attachments, setAttachments] = useState<PickedChatFile[]>([]);
+  const [selectedTopic, setSelectedTopic] = useState<string>('');
 
   const isMountedRef = useRef(true);
   const projectIdRef = useRef(projectId);
@@ -129,8 +146,9 @@ export default function ProjectDetailScreen() {
   const trimmedDraft = messageDraft.trim();
   const canSend =
     conversationStatus === 'ACTIVE' &&
+    canSendByRole &&
     !messageSending &&
-    trimmedDraft.length > 0;
+    (trimmedDraft.length > 0 || attachments.length > 0);
 
   const loadDetail = useCallback(async () => {
     if (!projectId) {
@@ -233,6 +251,9 @@ export default function ProjectDetailScreen() {
       }
 
       setConversationStatus(result.status);
+      setConversationId(result.conversationId || '');
+      setConversationClosed(Boolean(result.isClosed));
+      setCanSendByRole(result.canSend !== false);
 
       if (result.status === 'LEFT') {
         setMessages([]);
@@ -450,9 +471,9 @@ export default function ProjectDetailScreen() {
 
     const content = messageDraft.trim();
 
-    if (!content) {
+    if (!content && attachments.length === 0) {
       setConversationError(
-        'متن پیام خالی است. ابتدا پیام خود را بنویسید.',
+        'متن پیام خالی است. ابتدا پیام خود را بنویسید یا فایل پیوست کنید.',
       );
       return;
     }
@@ -472,7 +493,22 @@ export default function ProjectDetailScreen() {
     setConversationError('');
 
     try {
-      const message = await sendConversationMessage(requestedId, content);
+      const uploaded = [];
+      for (const file of attachments) {
+        uploaded.push(await uploadChatFile(file));
+      }
+      const payload: Record<string, any> = {
+        content: content || undefined,
+        topic: selectedTopic || undefined,
+        attachments: uploaded.length ? uploaded : undefined,
+      };
+      if (uploaded.length) {
+        payload.type = String(uploaded[0].mimeType || '').startsWith('image/')
+          ? 'IMAGE'
+          : 'FILE';
+      }
+
+      const message = await sendConversationMessage(requestedId, payload);
 
       if (isStale(requestedId)) return;
 
@@ -487,6 +523,7 @@ export default function ProjectDetailScreen() {
       });
 
       setMessageDraft('');
+      setAttachments([]);
     } catch (err) {
       if (isStale(requestedId)) return;
 
@@ -505,9 +542,83 @@ export default function ProjectDetailScreen() {
     projectId,
     conversationStatus,
     messageDraft,
+    attachments,
+    selectedTopic,
     messageSending,
     isStale,
   ]);
+
+  const handlePickProjectFiles = useCallback(async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: [
+          'image/*',
+          'application/pdf',
+          'application/msword',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        ],
+        multiple: true,
+        copyToCacheDirectory: true,
+      });
+      if (result.canceled) return;
+      const picked: PickedChatFile[] = result.assets.map((asset) => ({
+        uri: asset.uri,
+        name: asset.name || 'file',
+        type: asset.mimeType || 'application/octet-stream',
+        size: asset.size,
+        width: (asset as any).width,
+        height: (asset as any).height,
+      }));
+      for (const file of picked) {
+        if (!String(file.type).startsWith('image/') && file.size && file.size > 2 * 1024 * 1024) {
+          Alert.alert('حجم فایل زیاد است', 'حجم فایل نباید بیشتر از ۲ مگابایت باشد.');
+          return;
+        }
+      }
+      setAttachments((current) => [...current, ...picked].slice(0, 3));
+    } catch (err) {
+      Alert.alert('خطا', errorMessage(err, 'انتخاب فایل ناموفق بود.'));
+    }
+  }, []);
+
+  const handleSendProjectLocation = useCallback(async () => {
+    if (!projectId || conversationStatus !== 'ACTIVE' || !canSendByRole) return;
+    setMessageSending(true);
+    setConversationError('');
+    try {
+      // GPS is optional and recorded only after user permission.
+      const coords = await requestCurrentLocation();
+      if (!coords) {
+        Alert.alert('دسترسی به موقعیت', 'اجازه دسترسی به موقعیت داده نشد.');
+        return;
+      }
+      const message = await sendConversationMessage(projectId, {
+        type: 'LOCATION',
+        metadata: coords,
+        topic: selectedTopic || undefined,
+      });
+      if (isStale(projectId)) return;
+      shouldScrollToEndRef.current = true;
+      setMessages((current) =>
+        current.some((item) => item.id === message.id) ? current : [...current, message],
+      );
+    } catch (err) {
+      setConversationError(errorMessage(err, 'ارسال موقعیت ناموفق بود.'));
+    } finally {
+      if (!isStale(projectId)) setMessageSending(false);
+    }
+  }, [projectId, conversationStatus, canSendByRole, selectedTopic, isStale]);
+
+  const uploadUrl = useCallback((url: string) => {
+    if (!url) return url;
+    if (/^https?:\/\//i.test(url)) return url;
+    try {
+      const base = getApiBaseUrl();
+      return `${base.replace(/\/api\/v\d+\/?$/, '')}${url}`;
+    } catch {
+      return url;
+    }
+  }, []);
 
   useEffect(() => {
     setProject(null);
@@ -524,6 +635,11 @@ export default function ProjectDetailScreen() {
     setHasMoreMessages(false);
     setMessageSending(false);
     setOlderMessagesLoading(false);
+    setAttachments([]);
+    setSelectedTopic('');
+    setConversationId('');
+    setConversationClosed(false);
+    setCanSendByRole(true);
 
     void loadDetail();
     void loadConversationMembership();
@@ -535,6 +651,57 @@ export default function ProjectDetailScreen() {
       void loadConversationMessages();
     }
   }, [conversationStatus, loadConversationMessages]);
+
+  // همگام‌سازی زنده پیام‌های پروژه با WebSocket (وب و موبایل)
+  useEffect(() => {
+    if (!projectId || conversationStatus !== 'ACTIVE') return undefined;
+    const room = `project:${projectId}`;
+    subscribeRoom(room);
+    const unsubscribe = subscribeRealtime((event, payload) => {
+      if (event === 'realtime.reconnected') {
+        void loadConversationMessages();
+        return;
+      }
+      if (event === 'chat.conversation.updated' && payload?.projectId === projectId) {
+        void loadConversationMembership();
+        return;
+      }
+      if (event === 'chat.member.updated' && payload?.projectId === projectId) {
+        void loadConversationMembership();
+        return;
+      }
+      if (payload?.conversationId && conversationId && payload.conversationId !== conversationId) {
+        return;
+      }
+      if (event === 'chat.message.created' && payload?.message) {
+        shouldScrollToEndRef.current = true;
+        setMessages((current) =>
+          current.some((item) => item.id === payload.message.id)
+            ? current
+            : [...current, payload.message],
+        );
+      } else if (
+        (event === 'chat.message.updated' || event === 'chat.message.deleted') &&
+        payload?.message
+      ) {
+        setMessages((current) =>
+          current.map((item) =>
+            item.id === payload.message.id ? payload.message : item,
+          ),
+        );
+      }
+    });
+    return () => {
+      unsubscribe();
+      unsubscribeRoom(room);
+    };
+  }, [
+    projectId,
+    conversationStatus,
+    conversationId,
+    loadConversationMessages,
+    loadConversationMembership,
+  ]);
 
   return (
     <AppScreen
@@ -942,6 +1109,15 @@ export default function ProjectDetailScreen() {
                   </View>
                 ) : conversationStatus === 'ACTIVE' ? (
                   <>
+                    {conversationClosed && (
+                      <View style={[styles.conversationError, { backgroundColor: ui.accentSoft }]}>
+                        <Text style={{ color: ui.text, textAlign, fontWeight: '800', fontSize: 12 }}>
+                          {canSendByRole
+                            ? 'گفت‌وگوی این پروژه بسته است. شما به عنوان مدیر می‌توانید پیام بفرستید.'
+                            : 'گفت‌وگوی این پروژه توسط مدیر بسته شده است. شما فقط می‌توانید پیام‌ها را ببینید.'}
+                        </Text>
+                      </View>
+                    )}
                     {messagesLoading ? (
                       <View style={styles.center}>
                         <ActivityIndicator
@@ -1078,6 +1254,55 @@ export default function ProjectDetailScreen() {
                                     : message.content || ''}
                                 </Text>
 
+                                {!message.isDeleted && !message.deletedAt && message.topic ? (
+                                  <Text style={{ color: ui.accent, fontSize: 10, marginTop: 4, textAlign, fontWeight: '700' }}>
+                                    موضوع: {CHAT_TOPICS.find((item) => item.value === message.topic)?.label || message.topic}
+                                  </Text>
+                                ) : null}
+
+                                {!message.isDeleted && !message.deletedAt && Array.isArray(message.attachments)
+                                  ? message.attachments.map((file) =>
+                                      String(file.mimeType || '').startsWith('image/') ? (
+                                        <Pressable
+                                          key={file.url}
+                                          onPress={() => void Linking.openURL(uploadUrl(file.url))}
+                                        >
+                                          <Image
+                                            source={{ uri: uploadUrl(file.url) }}
+                                            style={styles.messageImage}
+                                            resizeMode="cover"
+                                          />
+                                        </Pressable>
+                                      ) : (
+                                        <Pressable
+                                          key={file.url}
+                                          onPress={() => void Linking.openURL(uploadUrl(file.url))}
+                                        >
+                                          <Text style={{ color: ui.accent, fontSize: 11, marginTop: 6, fontWeight: '700', textAlign }}>
+                                            📎 {file.name || 'فایل پیوست'}
+                                          </Text>
+                                        </Pressable>
+                                      ),
+                                    )
+                                  : null}
+
+                                {!message.isDeleted &&
+                                !message.deletedAt &&
+                                message.metadata?.latitude != null &&
+                                message.metadata?.longitude != null ? (
+                                  <Pressable
+                                    onPress={() =>
+                                      void Linking.openURL(
+                                        `https://www.google.com/maps?q=${message.metadata!.latitude},${message.metadata!.longitude}`,
+                                      )
+                                    }
+                                  >
+                                    <Text style={{ color: ui.accent, fontSize: 11, marginTop: 6 }}>
+                                      📍 مشاهده موقعیت روی نقشه
+                                    </Text>
+                                  </Pressable>
+                                ) : null}
+
                                 {!!message.editedAt && (
                                   <Text
                                     style={{
@@ -1134,6 +1359,46 @@ export default function ProjectDetailScreen() {
                       </Pressable>
                     </View>
 
+                    {canSendByRole && (
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }}>
+                        <View style={[styles.topicRow, { flexDirection: rowDirection }]}>
+                          {CHAT_TOPICS.map((item) => {
+                            const active = selectedTopic === item.value;
+                            return (
+                              <Pressable
+                                key={item.value}
+                                onPress={() => setSelectedTopic(active ? '' : item.value)}
+                                style={[
+                                  styles.topicChip,
+                                  { backgroundColor: active ? ui.accentSoft : ui.surface, borderColor: active ? ui.accent : ui.border },
+                                ]}
+                              >
+                                <Text style={{ color: active ? ui.accent : ui.muted, fontSize: 10, fontWeight: '700' }}>
+                                  {item.label}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      </ScrollView>
+                    )}
+
+                    {attachments.length > 0 && (
+                      <View style={[styles.topicRow, { flexDirection: rowDirection, marginTop: 8 }]}>
+                        {attachments.map((file, index) => (
+                          <Pressable
+                            key={`${file.uri}-${index}`}
+                            onPress={() => setAttachments((current) => current.filter((_, i) => i !== index))}
+                            style={[styles.topicChip, { backgroundColor: ui.surface, borderColor: ui.border }]}
+                          >
+                            <Text style={{ color: ui.muted, fontSize: 9.5 }} numberOfLines={1}>
+                              📎 {file.name} ✕
+                            </Text>
+                          </Pressable>
+                        ))}
+                      </View>
+                    )}
+
                     <View
                       style={[
                         styles.messageComposer,
@@ -1143,14 +1408,30 @@ export default function ProjectDetailScreen() {
                         },
                       ]}
                     >
+                      {canSendByRole && (
+                        <Pressable
+                          onPress={() => void handlePickProjectFiles()}
+                          style={[styles.topicChip, { backgroundColor: ui.surface, borderColor: ui.border, paddingVertical: 9 }]}
+                        >
+                          <Text style={{ fontSize: 14 }}>📎</Text>
+                        </Pressable>
+                      )}
+                      {canSendByRole && (
+                        <Pressable
+                          onPress={() => void handleSendProjectLocation()}
+                          style={[styles.topicChip, { backgroundColor: ui.surface, borderColor: ui.border, paddingVertical: 9 }]}
+                        >
+                          <Text style={{ fontSize: 14 }}>📍</Text>
+                        </Pressable>
+                      )}
                       <TextInput
                         value={messageDraft}
                         onChangeText={setMessageDraft}
-                        placeholder="پیام خود را بنویسید..."
+                        placeholder={canSendByRole ? 'پیام خود را بنویسید... برای منشن @نام‌اختصاری' : 'گفت‌وگو بسته است'}
                         placeholderTextColor={ui.muted}
                         multiline
                         maxLength={10000}
-                        editable={!messageSending}
+                        editable={!messageSending && canSendByRole}
                         textAlign={textAlign}
                         style={[
                           styles.messageInput,
@@ -1381,5 +1662,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 12,
+  },
+  messageImage: {
+    width: 180,
+    height: 140,
+    borderRadius: 10,
+    marginTop: 6,
+    backgroundColor: '#e5e7eb',
+  },
+  topicRow: {
+    flexWrap: 'nowrap',
+    gap: 6,
+  },
+  topicChip: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

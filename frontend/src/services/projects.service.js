@@ -46,10 +46,12 @@ export async function getConversationMessages(projectId, { cursor, limit = 30 } 
   };
 }
 
-export async function sendConversationMessage(projectId, content) {
+export async function sendConversationMessage(projectId, contentOrPayload) {
+  const payload =
+    typeof contentOrPayload === 'string' ? { content: contentOrPayload } : contentOrPayload;
   const response = await api.post(
     `/v1/projects/${encodeURIComponent(projectId)}/conversation/messages`,
-    { content },
+    payload,
   );
   return response?.data?.data;
 }
@@ -86,6 +88,27 @@ export async function leaveProjectConversation(projectId) {
 export async function rejoinProjectConversation(projectId) {
   const response = await api.post(
     `/v1/projects/${encodeURIComponent(projectId)}/conversation/rejoin`,
+  );
+  return response?.data?.data;
+}
+
+export async function removeProjectMember(projectId, userId) {
+  const response = await api.delete(
+    `/v1/projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(userId)}`,
+  );
+  return response?.data?.data;
+}
+
+export async function closeProjectConversation(projectId) {
+  const response = await api.post(
+    `/v1/projects/${encodeURIComponent(projectId)}/conversation/close`,
+  );
+  return response?.data?.data;
+}
+
+export async function openProjectConversation(projectId) {
+  const response = await api.post(
+    `/v1/projects/${encodeURIComponent(projectId)}/conversation/open`,
   );
   return response?.data?.data;
 }

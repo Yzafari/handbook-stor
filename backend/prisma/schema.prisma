@@ -30,6 +30,12 @@ enum ProjectMemberStatus {
 enum ConversationMemberStatus {
   ACTIVE
   LEFT
+  DISABLED
+}
+
+enum ConversationKind {
+  PROJECT
+  PUBLIC
 }
 
 enum SubscriptionStatus {
@@ -74,6 +80,8 @@ model User {
   phoneEncrypted   String?
   phoneHash        String?   @unique
   avatarUrl        String?
+  // Short display alias used for @mentions in colleague chat.
+  chatAlias        String?   @unique
 
   subscriptions      Subscription[]
   payments           Payment[]
@@ -475,15 +483,22 @@ model ProjectWorkspace {
 }
 
 model Conversation {
-  id        String   @id @default(cuid())
-  projectId String   @unique
-  title     String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id         String           @id @default(cuid())
+  projectId  String?          @unique
+  kind       ConversationKind @default(PROJECT)
+  title      String
+  // When true only the project manager/owner may send messages; others read.
+  isClosed   Boolean          @default(false)
+  closedById String?
+  closedAt   DateTime?
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
 
-  project  Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project  Project?              @relation(fields: [projectId], references: [id], onDelete: Cascade)
   members  ConversationMember[]
   messages ConversationMessage[]
+
+  @@index([kind])
 }
 
 model ConversationMember {
@@ -508,7 +523,17 @@ model ConversationMessage {
   id             String    @id @default(cuid())
   conversationId String
   senderId       String
-  content        String    @db.Text
+  content        String?   @db.Text
+  // TEXT | IMAGE | FILE | LOCATION | LINK
+  type           String    @default("TEXT")
+  // Project topic key (optional, project conversations only).
+  topic          String?
+  // Validated attachment metadata: { url, name, mimeType, size, width, height }
+  attachments    Json?
+  // User ids called out with @mention.
+  mentions       String[]  @default([])
+  // Extra payload such as coordinates or a link URL.
+  metadata       Json?
   editedAt       DateTime?
   deletedAt      DateTime?
   createdAt      DateTime  @default(now())

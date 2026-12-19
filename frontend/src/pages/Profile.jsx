@@ -14,6 +14,11 @@ import Pagination from '../components/common/Pagination';
 const profileSchema = z.object({
   fullName: z.string().min(2, 'نام کامل الزامی است'),
   phone: z.string().optional().or(z.literal('')),
+  chatAlias: z
+    .string()
+    .regex(/^[A-Za-z0-9_]*$/, 'نام اختصاری فقط حروف انگلیسی، عدد و _')
+    .optional()
+    .or(z.literal('')),
 });
 
 const passwordSchema = z.object({
@@ -82,6 +87,7 @@ export default function Profile() {
       resetProfile({
         fullName: currentUser?.fullName || '',
         phone: currentUser?.phone || '',
+        chatAlias: currentUser?.chatAlias || '',
       });
     } catch (err) {
       showToast(getErrorMessage(err), 'error');
@@ -313,6 +319,20 @@ export default function Profile() {
             <div>
               <label className="block text-sm font-medium text-gray-700">شماره تماس</label>
               <input type="text" {...registerProfile('phone')} className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-indigo-500 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700">
+                نام اختصاری (پانچ) برای صدا زدن در چت
+              </label>
+              <input
+                type="text"
+                dir="ltr"
+                placeholder="مثلاً ali_rahimi"
+                {...registerProfile('chatAlias')}
+                className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-indigo-500 focus:ring-indigo-500"
+              />
+              {profileErrors.chatAlias && <p className="text-xs text-red-600 mt-1">{profileErrors.chatAlias.message}</p>}
+              <p className="mt-1 text-xs text-gray-500">همکاران با نوشتن @نام‌اختصاری شما را در گفت‌وگو صدا می‌زنند.</p>
             </div>
             <button type="submit" disabled={profileSubmitting} className="px-4 py-2 bg-indigo-600 text-white text-sm rounded-lg hover:bg-indigo-700 disabled:opacity-50">
               {profileSubmitting ? 'در حال ذخیره...' : 'ذخیره تغییرات'}

@@ -67,6 +67,13 @@ async function refreshSession(): Promise<any> {
   return refreshPromise;
 }
 
+// Refresh the access token once. Used by the realtime socket to reconnect with
+// a fresh token after the old one expires.
+export async function refreshAccessToken(): Promise<string> {
+  const session = await refreshSession();
+  return session.accessToken;
+}
+
 export async function restoreSession(): Promise<any | null> {
   const existingRefreshToken = await readRefreshToken();
   if (!existingRefreshToken) { setAccessToken(null); await clearCachedUser(); return null; }

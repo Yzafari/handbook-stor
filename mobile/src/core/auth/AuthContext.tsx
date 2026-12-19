@@ -4,7 +4,8 @@ import type { AppStateStatus } from 'react-native';
 import { login as performLogin, logout as performLogout, register as performRegister, restoreAuthenticatedUser } from '../network/auth';
 import type { AuthUser, RegisterInput } from '../network/auth';
 import { startAutoSync } from '../sync/autoSync';
-import { api, restoreSession, setAuthExpiredHandler } from '../network/api';
+import { api, getAccessToken, restoreSession, setAuthExpiredHandler } from '../network/api';
+import { connectRealtime, disconnectRealtime } from '../realtime';
 import { readCachedUser, readRefreshToken, saveCachedUser } from '../security/secureTokens';
 import { clearLocalArtifacts } from '../database/clearLocalArtifacts';
 
@@ -48,6 +49,16 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (!sessionAuthenticated || !user?.id) {
+      disconnectRealtime();
+      return undefined;
+    }
+    const token = getAccessToken();
+    if (token) connectRealtime(token, user.id);
+    return () => disconnectRealtime();
+  }, [sessionAuthenticated, user?.id]);
 
   useEffect(() => {
     if (!sessionAuthenticated || !user?.id) return;

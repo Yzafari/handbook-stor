@@ -31,7 +31,7 @@ const isValidUser = (user) =>
     user &&
       typeof user === 'object' &&
       user.id &&
-      (user.email || user.phone) &&
+      (user.email || user.phone || user.phoneNumber) &&
       user.role,
   );
 

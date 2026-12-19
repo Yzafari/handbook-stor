@@ -3,6 +3,13 @@ import prisma from '../../config/database.js';
 import { AppError } from '../../utils/response.util.js';
 import { createNotification } from '../../services/notification.service.js';
 import logger from '../../utils/logger.util.js';
+import {
+  CHAT_MESSAGE_SELECT,
+  formatChatMessage,
+  validateMessagePayload,
+  validateTopic,
+  resolveMentions,
+} from '../chat/chat.shared.js';
 
 const PROJECT_SELECT = {
   id: true,
@@ -32,10 +39,17 @@ const PROJECT_SELECT = {
   updatedAt: true,
 };
 
+const CHAT_MEMBER_PERMISSIONS = [
+  'project:read',
+  'workspace:read',
+  'conversation:read',
+  'conversation:write',
+];
+
 const DEFAULT_PROJECT_ROLES = [
   {
     key: 'OWNER',
-    name: 'مالک پروژه',
+    name: 'مالک پروژه (مدیر)',
     permissions: [
       'project:read',
       'project:update',
@@ -45,11 +59,12 @@ const DEFAULT_PROJECT_ROLES = [
       'workspace:read',
       'conversation:read',
       'conversation:write',
+      'conversation:manage',
     ],
   },
   {
     key: 'MANAGER',
-    name: 'مدیر پروژه',
+    name: 'مدیر',
     permissions: [
       'project:read',
       'project:update',
@@ -57,17 +72,33 @@ const DEFAULT_PROJECT_ROLES = [
       'workspace:read',
       'conversation:read',
       'conversation:write',
+      'conversation:manage',
     ],
+  },
+  {
+    key: 'SUPERVISOR',
+    name: 'ناظر پروژه',
+    permissions: CHAT_MEMBER_PERMISSIONS,
+  },
+  {
+    key: 'DESIGNER',
+    name: 'طراح',
+    permissions: CHAT_MEMBER_PERMISSIONS,
+  },
+  {
+    key: 'TECHNICIAN',
+    name: 'تکنسین',
+    permissions: CHAT_MEMBER_PERMISSIONS,
+  },
+  {
+    key: 'USER',
+    name: 'یوزر عادی',
+    permissions: CHAT_MEMBER_PERMISSIONS,
   },
   {
     key: 'MEMBER',
     name: 'عضو پروژه',
-    permissions: [
-      'project:read',
-      'workspace:read',
-      'conversation:read',
-      'conversation:write',
-    ],
+    permissions: CHAT_MEMBER_PERMISSIONS,
   },
   {
     key: 'VIEWER',
@@ -91,8 +122,26 @@ export function canAssignProjectRole(actorRoleKey, targetRoleKey) {
 // role (for example a leftover ADMIN) can never be offered to clients.
 export const PROJECT_ROLE_KEYS = DEFAULT_PROJECT_ROLES.map((role) => role.key);
 export const MANAGER_ASSIGNABLE_ROLES = PROJECT_ROLE_KEYS.filter(
-  (key) => key === 'MEMBER' || key === 'VIEWER',
+  (key) => key !== 'OWNER' && key !== 'MANAGER',
 );
+
+function canManageConversation(roleKey, permissions = []) {
+  return roleKey === 'OWNER' || roleKey === 'MANAGER' || permissions.includes('conversation:manage');
+}
+
+async function publishRoomSafe(room, event, payload) {
+  try {
+    const { publishToRoom } = await import('../../services/realtime.service.js');
+    publishToRoom(room, event, payload);
+  } catch { /* realtime optional */ }
+}
+
+async function removeUserFromRoomSafe(userId, room) {
+  try {
+    const { removeUserFromRoom } = await import('../../services/realtime.service.js');
+    removeUserFromRoom(userId, room);
+  } catch { /* realtime optional */ }
+}
 
 function createProjectCode() {
   return `PRJ-${randomUUID().replaceAll('-', '').toUpperCase()}`;
@@ -436,6 +485,8 @@ export async function getProjectDetail({ projectId, userId }) {
         select: {
           id: true,
           title: true,
+          isClosed: true,
+          closedAt: true,
           createdAt: true,
         },
       },
@@ -497,7 +548,7 @@ export async function addProjectMember({
     );
   }
 
-  if (!['ADMIN', 'MANAGER', 'MEMBER', 'VIEWER'].includes(roleKey)) {
+  if (!PROJECT_ROLE_KEYS.includes(roleKey) || roleKey === 'OWNER') {
     throw new AppError(
       400,
       'INVALID_PROJECT_ROLE',
@@ -600,14 +651,17 @@ export async function addProjectMember({
       }
 
       if (existingMember) {
-        throw new AppError(
-          409,
-          'PROJECT_MEMBER_INACTIVE',
-          'برای این همکار سابقه عضویت غیرفعال وجود دارد. برای فعال‌سازی مجدد، با مالک پروژه تماس بگیرید.'
-        );
+        // Removed/suspended members can be re-added by a manager.
+        if (existingMember.status !== 'REMOVED' && existingMember.status !== 'SUSPENDED') {
+          throw new AppError(
+            409,
+            'PROJECT_MEMBER_INACTIVE',
+            'وضعیت عضویت این همکار اجازه افزودن مجدد را نمی‌دهد'
+          );
+        }
       }
 
-      const targetRole = await tx.projectRole.findUnique({
+      let targetRole = await tx.projectRole.findUnique({
         where: {
           projectId_key: {
             projectId,
@@ -622,6 +676,28 @@ export async function addProjectMember({
           },
         },
       });
+
+      if (!targetRole) {
+        // Older projects were seeded before newer roles existed; add the role
+        // definition on demand so old projects can use the new roles too.
+        const definition = DEFAULT_PROJECT_ROLES.find((item) => item.key === roleKey);
+        if (definition) {
+          const createdRole = await tx.projectRole.create({
+            data: { projectId, key: definition.key, name: definition.name, isSystem: true },
+            select: { id: true, key: true, name: true },
+          });
+          await tx.projectRolePermission.createMany({
+            data: definition.permissions.map((permission) => ({
+              projectRoleId: createdRole.id,
+              permission,
+            })),
+          });
+          targetRole = {
+            ...createdRole,
+            permissions: definition.permissions.map((permission) => ({ permission })),
+          };
+        }
+      }
 
       if (!targetRole) {
         throw new AppError(
@@ -655,37 +731,53 @@ export async function addProjectMember({
         );
       }
 
-      const membership = await tx.projectMember.create({
-        data: {
-          projectId,
-          userId: targetUser.id,
-          roleId: targetRole.id,
-          status: 'ACTIVE',
-        },
-        select: {
-          id: true,
-          projectId: true,
-          userId: true,
-          status: true,
-          joinedAt: true,
-          projectRole: {
+      const membership = existingMember
+        ? await tx.projectMember.update({
+            where: { id: existingMember.id },
+            data: { roleId: targetRole.id, status: 'ACTIVE' },
             select: {
               id: true,
-              key: true,
-              name: true,
+              projectId: true,
+              userId: true,
+              status: true,
+              joinedAt: true,
+              projectRole: { select: { id: true, key: true, name: true } },
+              user: {
+                select: { id: true, name: true, email: true, avatarUrl: true, jobRole: true },
+              },
             },
-          },
-          user: {
+          })
+        : await tx.projectMember.create({
+            data: {
+              projectId,
+              userId: targetUser.id,
+              roleId: targetRole.id,
+              status: 'ACTIVE',
+            },
             select: {
               id: true,
-              name: true,
-              email: true,
-              avatarUrl: true,
-              jobRole: true,
+              projectId: true,
+              userId: true,
+              status: true,
+              joinedAt: true,
+              projectRole: {
+                select: {
+                  id: true,
+                  key: true,
+                  name: true,
+                },
+              },
+              user: {
+                select: {
+                  id: true,
+                  name: true,
+                  email: true,
+                  avatarUrl: true,
+                  jobRole: true,
+                },
+              },
             },
-          },
-        },
-      });
+          });
 
       const conversation = await tx.conversation.findUnique({
         where: {
@@ -704,11 +796,22 @@ export async function addProjectMember({
         );
       }
 
-      await tx.conversationMember.create({
-        data: {
+      await tx.conversationMember.upsert({
+        where: {
+          conversationId_userId: {
+            conversationId: conversation.id,
+            userId: targetUser.id,
+          },
+        },
+        create: {
           conversationId: conversation.id,
           userId: targetUser.id,
           status: 'ACTIVE',
+        },
+        update: {
+          status: 'ACTIVE',
+          leftAt: null,
+          joinedAt: new Date(),
         },
       });
 
@@ -1060,21 +1163,41 @@ export async function getProjectConversationMembership({ projectId, userId }) {
     );
   }
 
-  const membership = await prisma.conversationMember.findUnique({
-    where: {
-      conversationId_userId: {
-        conversationId: project.conversation.id,
-        userId,
+  const [membership, projectMember, conversationState] = await Promise.all([
+    prisma.conversationMember.findUnique({
+      where: {
+        conversationId_userId: {
+          conversationId: project.conversation.id,
+          userId,
+        },
       },
-    },
-    select: {
-      status: true,
-      joinedAt: true,
-      leftAt: true,
-    },
-  });
+      select: {
+        status: true,
+        joinedAt: true,
+        leftAt: true,
+      },
+    }),
+    prisma.projectMember.findFirst({
+      where: { projectId, userId, status: 'ACTIVE' },
+      select: {
+        projectRole: {
+          select: { key: true, permissions: { select: { permission: true } } },
+        },
+      },
+    }),
+    prisma.conversation.findUnique({
+      where: { id: project.conversation.id },
+      select: { isClosed: true, closedAt: true },
+    }),
+  ]);
 
   const status = membership?.status ?? 'LEFT';
+  const roleKey = projectMember?.projectRole?.key ?? null;
+  const permissions = (projectMember?.projectRole?.permissions ?? []).map(
+    (item) => item.permission
+  );
+  const isClosed = Boolean(conversationState?.isClosed);
+  const canManage = canManageConversation(roleKey, permissions);
 
   return {
     projectId: project.id,
@@ -1084,6 +1207,10 @@ export async function getProjectConversationMembership({ projectId, userId }) {
     joinedAt: membership?.joinedAt ?? null,
     leftAt: membership?.leftAt ?? null,
     projectMembershipPreserved: true,
+    isClosed,
+    closedAt: conversationState?.closedAt ?? null,
+    canManage,
+    canSend: status === 'ACTIVE' && (!isClosed || canManage),
   };
 }
 
@@ -1115,9 +1242,22 @@ async function getActiveConversationAccess({ db, projectId, userId }) {
     },
     select: {
       id: true,
+      members: {
+        where: { userId, status: 'ACTIVE' },
+        take: 1,
+        select: {
+          projectRole: {
+            select: {
+              key: true,
+              permissions: { select: { permission: true } },
+            },
+          },
+        },
+      },
       conversation: {
         select: {
           id: true,
+          isClosed: true,
           members: {
             where: {
               userId,
@@ -1157,7 +1297,18 @@ async function getActiveConversationAccess({ db, projectId, userId }) {
     );
   }
 
-  return project.conversation.id;
+  const roleKey = project.members?.[0]?.projectRole?.key ?? null;
+  const permissions = (project.members?.[0]?.projectRole?.permissions ?? []).map(
+    (item) => item.permission
+  );
+
+  return {
+    conversationId: project.conversation.id,
+    isClosed: Boolean(project.conversation.isClosed),
+    roleKey,
+    permissions,
+    canManage: canManageConversation(roleKey, permissions),
+  };
 }
 
 
@@ -1165,85 +1316,81 @@ export async function sendConversationMessage({
   projectId,
   userId,
   content,
+  type,
+  topic,
+  attachments,
+  metadata,
+  mentionedUserIds,
 }) {
-  const normalizedContent = String(content ?? '').trim();
-
-  if (!normalizedContent || normalizedContent.length > 10000) {
-    throw new AppError(
-      400,
-      'INVALID_MESSAGE_CONTENT',
-      'متن پیام خالی یا بیش از حد طولانی است. پیام را اصلاح و دوباره ارسال کنید.'
-    );
-  }
+  const normalized = validateMessagePayload({ content, type, attachments, metadata });
+  const normalizedTopic = validateTopic(topic, { isProjectConversation: true });
 
   // مرحله اول: ثبت پیام در تراکنش مستقل
-  const message = await prisma.$transaction(async (tx) => {
-    const conversationId = await getActiveConversationAccess({
+  const { message, conversationId } = await prisma.$transaction(async (tx) => {
+    const context = await getActiveConversationAccess({
       db: tx,
       projectId,
       userId,
     });
 
-    return tx.conversationMessage.create({
-      data: {
-        conversationId,
-        senderId: userId,
-        content: normalizedContent,
-      },
-      select: {
-        id: true,
-        conversationId: true,
-        content: true,
-        createdAt: true,
-        editedAt: true,
-        deletedAt: true,
-        sender: {
-          select: {
-            id: true,
-            name: true,
-            avatarUrl: true,
-            jobRole: true,
-          },
-        },
-      },
+    if (context.isClosed && !context.canManage) {
+      throw new AppError(
+        403,
+        'CONVERSATION_CLOSED_READ_ONLY',
+        'گفت‌وگوی این پروژه توسط مدیر بسته شده است. فقط مدیر می‌تواند پیام ارسال کند.'
+      );
+    }
+
+    const mentions = await resolveMentions({
+      db: tx,
+      conversationId: context.conversationId,
+      content: normalized.content,
+      mentionedUserIds,
     });
+
+    const created = await tx.conversationMessage.create({
+      data: {
+        conversationId: context.conversationId,
+        senderId: userId,
+        content: normalized.content,
+        type: normalized.type,
+        topic: normalizedTopic,
+        attachments: normalized.attachments ?? undefined,
+        metadata: normalized.metadata ?? undefined,
+        mentions,
+      },
+      select: CHAT_MESSAGE_SELECT,
+    });
+
+    return { message: created, conversationId: context.conversationId, mentions };
   });
+
+  const formatted = formatChatMessage(message);
 
   // مرحله دوم: ارسال اعلان پس از موفقیت تراکنش پیام
   // شکست اعلان نباید باعث شکست ارسال پیام شود.
   try {
     const [project, recipients] = await Promise.all([
       prisma.project.findUnique({
-        where: {
-          id: projectId,
-        },
-        select: {
-          name: true,
-        },
+        where: { id: projectId },
+        select: { name: true },
       }),
 
       prisma.conversationMember.findMany({
         where: {
-          conversationId: message.conversationId,
+          conversationId,
           status: 'ACTIVE',
-          userId: {
-            not: userId,
-          },
+          userId: { not: userId },
           user: {
             is: {
               isActive: true,
               projectMemberships: {
-                some: {
-                  projectId,
-                  status: 'ACTIVE',
-                },
+                some: { projectId, status: 'ACTIVE' },
               },
             },
           },
         },
-        select: {
-          userId: true,
-        },
+        select: { userId: true },
       }),
     ]);
 
@@ -1251,14 +1398,19 @@ export async function sendConversationMessage({
       ? `پیام جدید در پروژه ${project.name}`
       : 'پیام جدید در گفت‌وگوی پروژه';
 
-    const body = `${message.sender.name || 'یکی از اعضای پروژه'} پیام جدیدی در گفت‌وگو ارسال کرد.`;
+    const senderName = message.sender?.name || 'یکی از اعضای پروژه';
+    const mentionList = message.mentions ?? [];
 
     for (const recipient of recipients) {
+      const isMentioned = mentionList.includes(recipient.userId);
       await createNotification({
         userId: recipient.userId,
-        type: 'PROJECT_MESSAGE',
-        title,
-        body,
+        type: isMentioned ? 'CHAT_MENTION' : 'PROJECT_MESSAGE',
+        title: isMentioned ? `${senderName} شما را در چت پروژه صدا زد` : title,
+        body: isMentioned
+          ? 'در گفت‌وگوی پروژه به شما اشاره شد.'
+          : `${senderName} پیام جدیدی در گفت‌وگو ارسال کرد.`,
+        link: `/projects/${projectId}`,
       });
     }
   } catch (error) {
@@ -1273,18 +1425,14 @@ export async function sendConversationMessage({
   }
 
   // Real-time: notify active conversation members in this project room.
-  try {
-    const { publishToRoom } = await import('../../services/realtime.service.js');
-    publishToRoom(`project:${projectId}`, 'chat.message.created', {
-      projectId,
-      conversationId: message.conversationId,
-      messageId: message.id,
-      senderId: message.sender?.id ?? userId,
-      createdAt: message.createdAt,
-    });
-  } catch { /* realtime optional */ }
+  await publishRoomSafe(`project:${projectId}`, 'chat.message.created', {
+    scope: 'project',
+    projectId,
+    conversationId,
+    message: formatted,
+  });
 
-  return message;
+  return formatted;
 }
 
 
@@ -1296,7 +1444,7 @@ export async function listConversationMessages({
 }) {
   const take = normalizeLimit(limit);
 
-  const conversationId = await getActiveConversationAccess({
+  const { conversationId } = await getActiveConversationAccess({
     db: prisma,
     projectId,
     userId,
@@ -1347,22 +1495,7 @@ export async function listConversationMessages({
       { id: 'desc' },
     ],
     take: take + 1,
-    select: {
-      id: true,
-      conversationId: true,
-      content: true,
-      createdAt: true,
-      editedAt: true,
-      deletedAt: true,
-      sender: {
-        select: {
-          id: true,
-          name: true,
-          avatarUrl: true,
-          jobRole: true,
-        },
-      },
-    },
+    select: CHAT_MESSAGE_SELECT,
   });
 
   const hasMore = messages.length > take;
@@ -1374,11 +1507,7 @@ export async function listConversationMessages({
   const items = page
     .slice()
     .reverse()
-    .map((message) => ({
-      ...message,
-      content: message.deletedAt ? null : message.content,
-      isDeleted: Boolean(message.deletedAt),
-    }));
+    .map(formatChatMessage);
 
   return { items, nextCursor, hasMore };
 } // <--- آکولاد بسته‌شده اضافه شد
@@ -1407,8 +1536,8 @@ export async function editConversationMessage({
     );
   }
 
-  return prisma.$transaction(async (tx) => {
-    const conversationId = await getActiveConversationAccess({
+  const updatedMessage = await prisma.$transaction(async (tx) => {
+    const { conversationId } = await getActiveConversationAccess({
       db: tx,
       projectId,
       userId,
@@ -1478,32 +1607,26 @@ export async function editConversationMessage({
         id: messageId,
         conversationId,
       },
-      select: {
-        id: true,
-        conversationId: true,
-        content: true,
-        createdAt: true,
-        editedAt: true,
-        deletedAt: true,
-        sender: {
-          select: {
-            id: true,
-            name: true,
-            avatarUrl: true,
-            jobRole: true,
-          },
-        },
-      },
+      select: CHAT_MESSAGE_SELECT,
     });
 
-    return updatedMessage;
+    return formatChatMessage(updatedMessage);
   });
+
+  await publishRoomSafe(`project:${projectId}`, 'chat.message.updated', {
+    scope: 'project',
+    projectId,
+    message: updatedMessage,
+  });
+
+  return updatedMessage;
 }
 
 export async function deleteConversationMessage({
   projectId,
   userId,
   messageId,
+  canModerate = false,
 }) {
   if (!messageId) {
     throw new AppError(
@@ -1513,8 +1636,8 @@ export async function deleteConversationMessage({
     );
   }
 
-  return prisma.$transaction(async (tx) => {
-    const conversationId = await getActiveConversationAccess({
+  const deleted = await prisma.$transaction(async (tx) => {
+    const { conversationId } = await getActiveConversationAccess({
       db: tx,
       projectId,
       userId,
@@ -1540,12 +1663,12 @@ export async function deleteConversationMessage({
       );
     }
 
-    // کنترل دسترسی: فقط نویسنده پیام مجاز به حذف است
-    if (message.senderId !== userId) {
+    // کنترل دسترسی: نویسنده پیام یا مدیر گفت‌وگو مجاز به حذف است
+    if (message.senderId !== userId && !canModerate) {
       throw new AppError(
         403,
         'MESSAGE_DELETE_FORBIDDEN',
-        'فقط نویسنده پیام می‌تواند آن را حذف کند.'
+        'فقط نویسنده پیام یا مدیر گفت‌وگو می‌تواند آن را حذف کند.'
       );
     }
 
@@ -1564,7 +1687,7 @@ export async function deleteConversationMessage({
       where: {
         id: messageId,
         conversationId,
-        senderId: userId,
+        ...(canModerate && message.senderId !== userId ? {} : { senderId: userId }),
         deletedAt: null,
       },
       data: {
@@ -1585,29 +1708,142 @@ export async function deleteConversationMessage({
         id: messageId,
         conversationId,
       },
-      select: {
-        id: true,
-        conversationId: true,
-        content: true,
-        createdAt: true,
-        editedAt: true,
-        deletedAt: true,
-        sender: {
-          select: {
-            id: true,
-            name: true,
-            avatarUrl: true,
-            jobRole: true,
-          },
-        },
-      },
+      select: CHAT_MESSAGE_SELECT,
     });
 
+    return formatChatMessage(deletedMessage);
+  });
+
+  await publishRoomSafe(`project:${projectId}`, 'chat.message.deleted', {
+    scope: 'project',
+    projectId,
+    message: deleted,
+  });
+
+  return deleted;
+}
+
+export async function removeProjectMember({ projectId, targetUserId, actor }) {
+  if (!actor?.permissions?.includes('project:manage_members')) {
+    throw new AppError(
+      403,
+      'PROJECT_PERMISSION_DENIED',
+      'شما مجوز حذف عضو از این پروژه را ندارید'
+    );
+  }
+
+  if (!targetUserId) {
+    throw new AppError(400, 'MEMBER_USER_REQUIRED', 'شناسه عضو برای حذف ارسال نشده است');
+  }
+
+  const result = await prisma.$transaction(async (tx) => {
+    const project = await tx.project.findFirst({
+      where: { id: projectId, archivedAt: null },
+      select: { id: true, conversation: { select: { id: true } } },
+    });
+    if (!project) {
+      throw new AppError(404, 'PROJECT_NOT_FOUND', 'پروژه موردنظر یافت نشد');
+    }
+
+    const member = await tx.projectMember.findUnique({
+      where: { projectId_userId: { projectId, userId: targetUserId } },
+      select: {
+        id: true,
+        status: true,
+        projectRole: { select: { key: true } },
+      },
+    });
+    if (!member || member.status !== 'ACTIVE') {
+      throw new AppError(404, 'PROJECT_MEMBER_NOT_FOUND', 'این کاربر عضو فعال پروژه نیست');
+    }
+    if (member.projectRole?.key === 'OWNER' || targetUserId === actor.userId) {
+      throw new AppError(
+        400,
+        'PROJECT_MEMBER_REMOVE_FORBIDDEN',
+        'امکان حذف مالک پروژه یا خودتان وجود ندارد'
+      );
+    }
+
+    await tx.projectMember.update({
+      where: { id: member.id },
+      data: { status: 'REMOVED' },
+    });
+
+    if (project.conversation) {
+      await tx.conversationMember.upsert({
+        where: {
+          conversationId_userId: { conversationId: project.conversation.id, userId: targetUserId },
+        },
+        create: {
+          conversationId: project.conversation.id,
+          userId: targetUserId,
+          status: 'LEFT',
+          leftAt: new Date(),
+        },
+        update: { status: 'LEFT', leftAt: new Date() },
+      });
+    }
+
     return {
-      ...deletedMessage,
-      content: null,
-      isDeleted: true,
+      projectId,
+      userId: targetUserId,
+      removed: true,
+      conversationId: project.conversation?.id ?? null,
     };
   });
+
+  await removeUserFromRoomSafe(targetUserId, `project:${projectId}`);
+  await publishRoomSafe(`project:${projectId}`, 'chat.member.updated', {
+    projectId,
+    userId: targetUserId,
+    status: 'REMOVED',
+  });
+
+  return result;
 }
-// <--- آکولاد اضافی انتهای فایل حذف شد
+
+export async function setProjectConversationClosed({ projectId, actor, closed }) {
+  if (
+    !actor?.permissions?.includes('project:manage_members') &&
+    actor?.roleKey !== 'OWNER' &&
+    actor?.roleKey !== 'MANAGER'
+  ) {
+    throw new AppError(
+      403,
+      'PROJECT_PERMISSION_DENIED',
+      'فقط مدیر یا مالک پروژه می‌تواند وضعیت گفت‌وگو را تغییر دهد'
+    );
+  }
+
+  const project = await prisma.project.findFirst({
+    where: { id: projectId, archivedAt: null },
+    select: { id: true, conversation: { select: { id: true } } },
+  });
+  if (!project) {
+    throw new AppError(404, 'PROJECT_NOT_FOUND', 'پروژه موردنظر یافت نشد');
+  }
+  if (!project.conversation) {
+    throw new AppError(409, 'PROJECT_CONVERSATION_NOT_FOUND', 'اتاق گفت‌وگوی این پروژه پیدا نشد');
+  }
+
+  const updated = await prisma.conversation.update({
+    where: { id: project.conversation.id },
+    data: {
+      isClosed: Boolean(closed),
+      closedById: closed ? actor.userId : null,
+      closedAt: closed ? new Date() : null,
+    },
+    select: { id: true, isClosed: true, closedAt: true, closedById: true },
+  });
+
+  await publishRoomSafe(`project:${projectId}`, 'chat.conversation.updated', {
+    scope: 'project',
+    projectId,
+    conversationId: updated.id,
+    isClosed: updated.isClosed,
+    closedAt: updated.closedAt,
+  });
+
+  return updated;
+}
+

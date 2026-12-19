@@ -33,6 +33,7 @@ import ProjectDetail from '../pages/ProjectDetail.jsx';
 import Notebook from '../pages/Notebook.jsx';
 import UsefulLinks from '../pages/UsefulLinks.jsx';
 import Safety from '../pages/Safety.jsx';
+import ColleagueChat from '../pages/ColleagueChat.jsx';
 import BillPayment from '../pages/BillPayment.jsx';
 import Market from '../pages/Market.jsx';
 import MarketProduct from '../pages/MarketProduct.jsx';
@@ -65,6 +66,7 @@ import MarketOrders from '../pages/admin/MarketOrders.jsx';
 import MarketSettings from '../pages/admin/MarketSettings.jsx';
 import Services from '../pages/admin/Services.jsx';
 import SafetyMessages from '../pages/admin/SafetyMessages.jsx';
+import PublicChatMembers from '../pages/admin/PublicChatMembers.jsx';
 import Tickets from '../pages/admin/Tickets.jsx';
 
 const ADMIN_ROLES = ['ADMIN', 'SUPER_ADMIN'];
@@ -107,6 +109,7 @@ export function AppRoutes() {
           <Route path="/opportunities" element={<Opportunities />} />
           <Route path="/departments" element={<Departments />} />
           <Route path="/safety" element={<Safety />} />
+          <Route path="/chat" element={<ColleagueChat />} />
           <Route path="/bill-payment" element={<BillPayment />} />
 
           <Route path="/market" element={<Market />} />
@@ -143,6 +146,7 @@ export function AppRoutes() {
           <Route path="/seller/settlements" element={<SellerSettlements />} />
           <Route path="/admin/settings" element={<MarketSettings />} />
           <Route path="/admin/safety-messages" element={<SafetyMessages />} />
+          <Route path="/admin/chat-members" element={<PublicChatMembers />} />
           <Route path="/admin/tickets" element={<Tickets />} />
           <Route path="/admin/services" element={<Services />} />
         </Route>

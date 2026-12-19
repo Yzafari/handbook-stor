@@ -1,0 +1,11 @@
+{
+  "enabled": true,
+  "name": "chat",
+  "version": "1.0.0",
+  "basePath": "/chat",
+  "dependencies": [],
+  "requires": [
+    "auth",
+    "postgresql"
+  ]
+}

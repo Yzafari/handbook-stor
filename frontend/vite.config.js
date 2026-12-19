@@ -32,6 +32,12 @@ export default defineConfig({
       '/uploads': {
         target: 'http://localhost:3000',
         changeOrigin: true,
+      },
+      // WebSocket chat/realtime endpoint.
+      '/ws': {
+        target: 'ws://localhost:3000',
+        ws: true,
+        changeOrigin: true,
       }
     }
   },

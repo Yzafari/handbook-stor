@@ -147,6 +147,11 @@ export type ConversationMessage = {
   id: string;
   conversationId: string;
   content: string | null;
+  type?: string;
+  topic?: string | null;
+  attachments?: { url: string; name?: string; mimeType?: string; size?: number }[] | null;
+  mentions?: string[];
+  metadata?: { url?: string; latitude?: number; longitude?: number; address?: string } | null;
   createdAt: string;
   editedAt: string | null;
   deletedAt: string | null;
@@ -156,6 +161,7 @@ export type ConversationMessage = {
     name: string | null;
     avatarUrl: string | null;
     jobRole: string | null;
+    chatAlias?: string | null;
   };
 };
 
@@ -176,6 +182,9 @@ export type ConversationMembership = {
   joinedAt: string | null;
   leftAt: string | null;
   projectMembershipPreserved: boolean;
+  isClosed?: boolean;
+  canManage?: boolean;
+  canSend?: boolean;
 };
 
 export async function getConversationMessages(
@@ -221,23 +230,24 @@ export async function getConversationMessages(
 
 export async function sendConversationMessage(
   projectId: string,
-  content: string
+  contentOrPayload: string | Record<string, any>
 ): Promise<ConversationMessage> {
-  const normalizedContent = content.trim();
+  const payload =
+    typeof contentOrPayload === 'string'
+      ? { content: contentOrPayload.trim() }
+      : contentOrPayload;
 
-  if (!normalizedContent) {
-    throw new Error('متن پیام نمی‌تواند خالی باشد.');
-  }
-
-  if (normalizedContent.length > 10000) {
-    throw new Error('متن پیام نباید بیشتر از ۱۰۰۰۰ کاراکتر باشد.');
+  if (payload.content !== undefined) {
+    const normalizedContent = String(payload.content ?? '').trim();
+    if (normalizedContent.length > 10000) {
+      throw new Error('متن پیام نباید بیشتر از ۱۰۰۰۰ کاراکتر باشد.');
+    }
+    payload.content = normalizedContent || undefined;
   }
 
   const response = await api.post(
     `/projects/${encodeURIComponent(projectId)}/conversation/messages`,
-    {
-      content: normalizedContent,
-    }
+    payload
   );
 
   const message = response.data?.data;

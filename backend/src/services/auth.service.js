@@ -47,6 +47,8 @@ export function toPublicUser(dbUser) {
     role: dbUser.role,
     jobRole: dbUser.jobRole ?? null,
     province: dbUser.province ?? null,
+    chatAlias: dbUser.chatAlias ?? null,
+    avatarUrl: dbUser.avatarUrl ?? null,
     createdAt: dbUser.createdAt,
   };
 }

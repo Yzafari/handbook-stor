@@ -24,4 +24,12 @@ if [ -z "$BACKEND_ORIGIN" ]; then
   BACKEND_ORIGIN="http://backend:3000"
 fi
 
+# CSP connect-src needs the WebSocket origin that matches the API origin.
+case "$BACKEND_ORIGIN" in
+  https://*) BACKEND_WS_ORIGIN="wss://${BACKEND_ORIGIN#https://}" ;;
+  http://*) BACKEND_WS_ORIGIN="ws://${BACKEND_ORIGIN#http://}" ;;
+  *) BACKEND_WS_ORIGIN="" ;;
+esac
+
 export BACKEND_ORIGIN
+export BACKEND_WS_ORIGIN

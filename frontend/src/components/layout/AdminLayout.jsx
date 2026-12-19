@@ -19,6 +19,7 @@ import {
   ShoppingCart,
   Store,
   Link2,
+  MessageCircle,
   Ticket,
   Users,
   X
@@ -100,6 +101,11 @@ const ADMIN_NAVIGATION = [
     to: '/admin/safety-messages',
     label: 'پیام‌های ایمنی',
     icon: ShieldAlert
+  },
+  {
+    to: '/admin/chat-members',
+    label: 'اعضای گفت‌وگوی عمومی',
+    icon: MessageCircle
   },
   {
     to: '/admin/tickets',

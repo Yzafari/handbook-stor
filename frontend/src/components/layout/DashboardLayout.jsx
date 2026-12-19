@@ -4,6 +4,7 @@ import {
   Bell,
   Briefcase,
   Building2,
+  MessageCircle,
   Package,
   ChevronDown,
   CreditCard,
@@ -34,6 +35,7 @@ import api from '../../utils/api.js';
 import { fetchNotifications } from '../../services/notifications.service.js';
 import { fetchMySubscription } from '../../services/subscription.service.js';
 import { formatJalaliDate, toPersianDigits } from '../../utils/format.js';
+import { subscribeRealtime, subscribeRoom, unsubscribeRoom } from '../../utils/realtime.js';
 
 const ADMIN_ROLES = ['ADMIN', 'SUPER_ADMIN'];
 
@@ -61,6 +63,7 @@ const NAV_GROUPS = [
       { to: '/projects', label: 'پروژه‌های من', icon: Folder },
       { to: '/useful-links', label: 'لینک‌های مفید', icon: Link2 },
       { to: '/safety', label: 'پیام‌ها و اصول ایمنی', icon: ShieldCheck },
+      { to: '/chat', label: 'گفت‌وگوی همکاران', icon: MessageCircle },
       { to: '/bill-payment', label: 'پرداخت قبض', icon: ReceiptText },
       { to: '/opportunities', label: 'فرصت‌های شغلی / مزایده', icon: Briefcase },
       { to: '/departments', label: 'دپارتمان‌ها', icon: Building2, badge: 'به‌زودی' },
@@ -218,6 +221,25 @@ export default function DashboardLayout() {
       active = false;
     };
   }, [location.pathname]);
+
+  useEffect(() => {
+    if (!user?.id) return undefined;
+    const room = `user:${user.id}`;
+    subscribeRoom(room);
+    const unsubscribe = subscribeRealtime((event, payload) => {
+      if (event === 'notification.created') {
+        setUnreadCount((current) => current + 1);
+        const title = payload?.title || 'اعلان جدید';
+        if (['PUBLIC_CHAT_MESSAGE', 'CHAT_MENTION', 'PROJECT_MESSAGE'].includes(payload?.type)) {
+          toast.info(title);
+        }
+      }
+    });
+    return () => {
+      unsubscribe();
+      unsubscribeRoom(room);
+    };
+  }, [user?.id, toast]);
 
   useEffect(() => {
     const handleClick = (event) => {

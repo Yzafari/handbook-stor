@@ -1,12 +1,14 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate } from '../../middlewares/auth.middleware.js';
+import { chatMessageLimiter } from '../../middlewares/rateLimit.middleware.js';
 import { requireFeature } from '../../middlewares/feature-access.middleware.js';
 import { FEATURES } from '../../config/plan-features.js';
 import { validate } from '../../middlewares/validation.middleware.js';
 import * as controller from './projects.controller.js';
 import { requireProjectPermission } from './access.js';
 import { PROJECT_ROLE_KEYS } from './projects.service.js';
+import { CHAT_MESSAGE_TYPES, CHAT_TOPIC_KEYS } from '../chat/chat.shared.js';
 
 const router = Router();
 
@@ -73,11 +75,31 @@ const conversationMessageParamsSchema = z.object({
   messageId: z.string().trim().min(1).max(128),
 });
 
+const attachmentSchema = z.object({
+  url: z.string().trim().min(1).max(500),
+  name: z.string().trim().max(255).optional(),
+  mimeType: z.string().trim().max(120).optional(),
+  size: z.coerce.number().int().positive().max(2 * 1024 * 1024),
+  width: z.coerce.number().int().positive().optional(),
+  height: z.coerce.number().int().positive().optional(),
+});
+
 const sendConversationMessageSchema = z.object({
-  content: z.string()
-    .trim()
-    .min(1, 'متن پیام نمی‌تواند خالی باشد')
-    .max(10000, 'متن پیام نمی‌تواند بیشتر از ۱۰۰۰۰ کاراکتر باشد'),
+  content: z.string().trim().max(10000, 'متن پیام نمی‌تواند بیشتر از ۱۰۰۰۰ کاراکتر باشد').optional().nullable(),
+  type: z.enum(CHAT_MESSAGE_TYPES).optional(),
+  topic: z.enum(CHAT_TOPIC_KEYS).optional().nullable(),
+  attachments: z.union([attachmentSchema, z.array(attachmentSchema).max(3)]).optional().nullable(),
+  metadata: z
+    .object({
+      url: z.string().trim().max(2000).optional().nullable(),
+      latitude: z.coerce.number().min(-90).max(90).optional().nullable(),
+      longitude: z.coerce.number().min(-180).max(180).optional().nullable(),
+      address: z.string().trim().max(500).optional().nullable(),
+      label: z.string().trim().max(200).optional().nullable(),
+    })
+    .optional()
+    .nullable(),
+  mentionedUserIds: z.array(z.string().trim().min(1)).max(50).optional(),
 });
 
 const editConversationMessageSchema = z.object({
@@ -148,6 +170,32 @@ router.get(
   controller.listMembers
 );
 
+router.delete(
+  '/:id/members/:userId',
+  validate({
+    params: z.object({
+      id: z.string().trim().min(1).max(128),
+      userId: z.string().trim().min(1).max(128),
+    }),
+  }),
+  requireProjectPermission('project:manage_members'),
+  controller.removeMember
+);
+
+router.post(
+  '/:id/conversation/close',
+  validate({ params: idParamsSchema }),
+  requireProjectPermission('project:manage_members'),
+  controller.closeConversation
+);
+
+router.post(
+  '/:id/conversation/open',
+  validate({ params: idParamsSchema }),
+  requireProjectPermission('project:manage_members'),
+  controller.openConversation
+);
+
 router.post(
   '/:id/conversation/leave',
   validate({ params: idParamsSchema }),
@@ -172,6 +220,7 @@ router.get(
 
 router.post(
   '/:id/conversation/messages',
+  chatMessageLimiter,
   validate({
     params: idParamsSchema,
     body: sendConversationMessageSchema,
@@ -193,6 +242,7 @@ router.get(
 // ویرایش پیام گفت‌وگو (مطابق با داکیومنت عکس)
 router.patch(
   '/:id/conversation/messages/:messageId',
+  chatMessageLimiter,
   validate({
     params: conversationMessageParamsSchema,
     body: editConversationMessageSchema,
@@ -204,6 +254,7 @@ router.patch(
 // حذف منطقی پیام گفت‌وگو (مطابق با داکیومنت عکس)
 router.delete(
   '/:id/conversation/messages/:messageId',
+  chatMessageLimiter,
   validate({
     params: conversationMessageParamsSchema,
   }),

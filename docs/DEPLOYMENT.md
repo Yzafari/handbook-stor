@@ -31,12 +31,27 @@ Compose از تصاویر `backend/Dockerfile` و `frontend/Dockerfile` ساخت
 - از `.env.example` در Production استفاده نکنید؛ همه secretها باید تصادفی، منحصربه‌فرد و خارج از مخزن نگهداری شوند.
 - TLS، CORS allowlist، `COOKIE_SAME_SITE`، backup، log retention و مانیتورینگ را قبل از انتشار تنظیم کنید. اگر فرانت‌اند و API واقعاً cross-site هستند، `COOKIE_SAME_SITE=none` و HTTPS برای هر دو cookie لازم است؛ استقرار هم‌مبدأ پشت reverse proxy ترجیح دارد.
 - دیتاسنتر فایل و Search Engine را روی منابع جدا از API اصلی مستقر کنید. در Production، `DATACENTER_PUBLIC_URL` را به HTTPS storage host تنظیم کنید و `DATACENTER_SIGNING_SECRET` مستقل و حداقل ۳۲ کاراکتری را بین API و storage به‌صورت امن هماهنگ کنید؛ لینک‌های فایل با HMAC و عمر ۱۲۰ ثانیه صادر می‌شوند و دانلود مستقیماً از Storage انجام می‌شود. در توسعه، خالی‌گذاشتن `DATACENTER_PUBLIC_URL` باعث استفاده از API proxy می‌شود. در Production، TLS و احراز هویت OpenSearch را فعال کنید؛ تنظیمات compose این بسته برای توسعه/شبکه خصوصی است.
-- Redis را فقط به شبکه خصوصی متصل کنید؛ در Production متغیر `REDIS_URL` باید `rediss://` باشد. Redis برای cache و شمارندهٔ مشترک rate limit بین چند API replica استفاده می‌شود؛ هنگام قطعی Redis، fallback محلی فقط در همان replica اعمال می‌شود. Redis cache است و نباید تنها محل نگهداری داده باشد.
+- Redis را فقط به شبکه خصوصی متصل کنید؛ در Production متغیر `REDIS_URL` باید `rediss://` باشد. Redis برای cache، شمارندهٔ مشترک rate limit بین چند API replica و pub/sub اتاق‌های WebSocket استفاده می‌شود. در Production، محدودکننده‌های چت (`chat-message` و `chat-upload`) هنگام قطعی Redis به‌جای fallback محلی با خطای `503 RATE_LIMIT_STORE_UNAVAILABLE` شکست می‌خورند تا قطعی سرویس پنهان نماند؛ سایر محدودکننده‌ها fallback محلی همان replica را دارند. Redis cache است و نباید تنها محل نگهداری داده باشد.
 - شبکهٔ مشترک `handbook_datacenter_net` را استک اصلی می‌سازد. پس اول `docker compose up -d` را اجرا کنید و بعد سرویس‌های دیتاسنتر را بالا بیاورید؛ وگرنه آن فایل با خطای «network not found» متوقف می‌شود.
 - برای اجرای محلی سرویس‌های دیتاسنتر: `docker compose --env-file backend/.env -f docker-compose.datacenter.yml up -d opensearch redis document-storage`. برای Workerهای جداگانهٔ ایندکس و OCR، `WORKER_DATABASE_URL` را در `backend/.env` تنظیم و `docker compose --env-file backend/.env -f docker-compose.datacenter.yml up -d document-index-worker ocr-worker` را اجرا کنید. برای استقرار واقعی، Storage و OpenSearch را روی میزبان‌های جدا با دیسک پایدار، Snapshot و Backup مستقل مستقر کنید.
 - قبل از هر Migration نسخه پشتیبان و برنامه بازگشت داشته باشید.
 - فایل‌های `/uploads` (آواتار و پیوست‌ها) روی دیسک خود کانتینر نوشته می‌شوند. در compose این مسیر یک volume است. روی میزبانی که دیسک پایدار ندارد، با هر ری‌استارت یا دیپلوی پاک می‌شود؛ برای نگه‌داشتن آن‌ها یک دیسک پایدار روی مسیر `UPLOAD_DIR` مانت کنید.
 - استقرار روی سرور production در `docs/SERVER.md` توضیح داده شده است.
+
+## Nginx، WebSocket و آپلود چت
+
+پنل (`frontend/nginx.conf`) این مسیرها را به `BACKEND_ORIGIN` پروکسی می‌کند و باید بعد از هر تغییر در reverse proxy بازبینی شود:
+
+- `/api/` و مسیرهای آپلود سنگین مثل `/api/v1/documents` (سقف `client_max_body_size` هر location جداست).
+- `/api/v1/chat/uploads` با `client_max_body_size 3m`؛ سقف واقعی اپ برای هر فایل پیوست ۲ مگابایت است و ۳ مگابایت فقط فضای multipart را پوشش می‌دهد.
+- `/uploads/` برای نمایش تصویر/فایل پیوست‌های چت و آواتارها روی همان دامنهٔ پنل.
+- `/ws` با `proxy_http_version 1.1`، هدرهای `Upgrade` و `Connection "upgrade"` و `proxy_read_timeout`/`proxy_send_timeout` برابر `3600s` تا اتصال WebSocket چت وسط درخواست قطع نشود.
+
+CSP پنل باید در `connect-src` هم `'self'`، هم `${BACKEND_ORIGIN}` و هم `${BACKEND_WS_ORIGIN}` را داشته باشد (`img-src` از قبل `blob:` را برای پیش‌نمایش تصویر چت دارد). اسکریپت `frontend/docker-entrypoint.d/10-backend-origin.sh` مقدار `BACKEND_WS_ORIGIN` را از `BACKEND_ORIGIN` می‌سازد (`https://` → `wss://` و `http://` → `ws://`) و ایمیج پیش‌فرض `ws://backend:3000` دارد؛ فقط اگر دامنهٔ WebSocket با دامنهٔ API فرق دارد آن را دستی تنظیم کنید.
+
+اگر TLS را جدا با `deploy/nginx/api.conf.example` تمام می‌کنید، همان locationهای `/ws` (با هدرهای Upgrade و timeout ۳۶۰۰ ثانیه) و `/api/v1/chat/uploads` (با `client_max_body_size 3m`) و `connect-src 'self' wss://api.example.com` را در سرور API اضافه کنید.
+
+اجرای چند instance از API: هر instance با کانال Redis `handbook:realtime:events` (قابل تغییر با `REALTIME_PUBSUB_CHANNEL`) رویدادهای چت را بین خودشان همگام می‌کنند. برای غیرفعال‌کردن pub/sub در توسعه/تست `REALTIME_PUBSUB=off` بگذارید؛ در این حالت فقط سوکت‌های همان instance رویداد را می‌گیرند.
 
 ## OpenSearch: رمز admin و TLS
 

@@ -1,3 +1,5 @@
+import { getAccessToken, refreshAccessToken } from './api.js';
+
 let socket = null;
 let reconnectTimer = null;
 let reconnectAttempt = 0;
@@ -32,7 +34,7 @@ function notifySubscribers(event, payload, raw) {
 
 export function connectRealtime(token) {
   if (!token) return;
-  if (socket && socket.readyState === 1 && currentToken === token) return;
+  if (socket && socket.readyState <= 1 && currentToken === token) return;
   currentToken = token;
   teardownSocket();
   const url = wsUrl(token);
@@ -59,8 +61,15 @@ export function connectRealtime(token) {
     if (msg?.type !== 'event') return;
     notifySubscribers(msg.event, msg.payload || {}, msg);
   };
-  socket.onclose = () => {
+  socket.onclose = (ev) => {
     socket = null;
+    // 4401: the access token was rejected. Refresh it once, then reconnect.
+    if (ev?.code === 4401 && currentToken) {
+      refreshAccessToken()
+        .then((token) => { if (currentToken) connectRealtime(token); })
+        .catch(() => { scheduleReconnect(); });
+      return;
+    }
     scheduleReconnect();
   };
   socket.onerror = () => {
@@ -90,7 +99,8 @@ function scheduleReconnect() {
   reconnectAttempt += 1;
   reconnectTimer = setTimeout(() => {
     reconnectTimer = null;
-    if (currentToken) connectRealtime(currentToken);
+    const latestToken = getAccessToken() || currentToken;
+    if (latestToken) connectRealtime(latestToken);
   }, delay);
 }
 

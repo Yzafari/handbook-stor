@@ -1,4 +1,4 @@
-import { getAccessToken } from './network/api';
+import { getAccessToken, refreshAccessToken } from './network/api';
 import { runSync } from './sync/transport';
 
 type Listener = (event: string, payload: any) => void;
@@ -27,7 +27,7 @@ function wsUrl(token: string): string {
 
 export function connectRealtime(token: string, userId: string) {
   if (!token || !userId) return;
-  if (socket && socket.readyState === 1 && currentToken === token) return;
+  if (socket && socket.readyState <= 1 && currentToken === token) return;
   currentToken = token;
   currentUserId = userId;
   teardown();
@@ -58,7 +58,18 @@ export function connectRealtime(token: string, userId: string) {
       runSync(currentUserId).catch(() => {});
     }
   };
-  socket.onclose = () => { socket = null; scheduleReconnect(); };
+  socket.onclose = (ev: any) => {
+    socket = null;
+    // 4401 means the access token was rejected (for example after expiry).
+    // Refresh it once, then reconnect with the new token.
+    if (ev?.code === 4401 && currentToken) {
+      refreshAccessToken()
+        .then((token) => { if (currentToken && currentUserId) connectRealtime(token, currentUserId); })
+        .catch(() => { scheduleReconnect(); });
+      return;
+    }
+    scheduleReconnect();
+  };
   socket.onerror = () => { try { socket?.close(); } catch {} };
 }
 
@@ -80,7 +91,11 @@ function scheduleReconnect() {
   if (reconnectTimer) return;
   const delay = Math.min(30000, 1000 * (2 ** Math.min(reconnectAttempt, 5)));
   reconnectAttempt += 1;
-  reconnectTimer = setTimeout(() => { reconnectTimer = null; if (currentToken && currentUserId) connectRealtime(currentToken, currentUserId); }, delay);
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    const latestToken = getAccessToken() || currentToken;
+    if (latestToken && currentUserId) connectRealtime(latestToken, currentUserId);
+  }, delay);
 }
 
 export function subscribeRealtime(cb: Listener) {
@@ -93,5 +108,13 @@ export function subscribeRoom(room: string) {
   subscribedRooms.add(room);
   if (socket && socket.readyState === 1) {
     try { socket.send(JSON.stringify({ type: 'subscribe', room })); } catch {}
+  }
+}
+
+export function unsubscribeRoom(room: string) {
+  if (!room) return;
+  subscribedRooms.delete(room);
+  if (socket && socket.readyState === 1) {
+    try { socket.send(JSON.stringify({ type: 'unsubscribe', room })); } catch {}
   }
 }

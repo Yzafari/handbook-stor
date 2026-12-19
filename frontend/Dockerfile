@@ -16,6 +16,7 @@ FROM nginx:1.27-alpine AS runner
 # Default keeps the compose topology. A PaaS host overrides it with the API's
 # public origin. nginx.conf never contains a domain of its own.
 ENV BACKEND_ORIGIN=http://backend:3000
+ENV BACKEND_WS_ORIGIN=ws://backend:3000
 COPY --from=build /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/templates/default.conf.template
 COPY docker-entrypoint.d/ /docker-entrypoint.d/

@@ -49,15 +49,26 @@ export async function updateMe(userId, data) {
   }
   if (data.jobRole !== undefined) { updateData.jobRole = data.jobRole; if (data.jobRole !== existing.jobRole) updateData.tokenVersion = { increment: 1 }; }
   if (data.province !== undefined) updateData.province = data.province;
+  if (data.chatAlias !== undefined) {
+    updateData.chatAlias = data.chatAlias ? data.chatAlias : null;
+  }
 
   if (Object.keys(updateData).length === 0) {
     return getMe(userId);
   }
 
-  const updatedUser = await prisma.user.update({
-    where: { id: userId },
-    data: updateData,
-  });
+  let updatedUser;
+  try {
+    updatedUser = await prisma.user.update({
+      where: { id: userId },
+      data: updateData,
+    });
+  } catch (error) {
+    if (error?.code === 'P2002') {
+      throw new AppError(409, 'CHAT_ALIAS_TAKEN', 'این نام اختصاری قبلاً توسط کاربر دیگری ثبت شده است');
+    }
+    throw error;
+  }
   await deleteCachedJson(`auth:user:${userId}`);
 
   return getMe(updatedUser.id);

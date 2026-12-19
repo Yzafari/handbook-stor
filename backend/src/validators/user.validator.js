@@ -5,6 +5,14 @@ export const updateProfileSchema = z.object({
   fullName: z.string().trim().min(2).max(120).optional(),
   phone: z.string().trim().regex(/^\+?[0-9]{7,15}$/).optional().or(z.literal('')),
   province: z.enum(PROVINCE_VALUES).optional(),
+  jobRole: z.string().trim().max(50).optional(),
+  // Short alias used for @mentions in colleague chat (ASCII letters, digits, _).
+  chatAlias: z
+    .string()
+    .trim()
+    .max(32)
+    .regex(/^[A-Za-z0-9_]*$/, 'نام اختصاری فقط می‌تواند شامل حروف انگلیسی، عدد و _ باشد')
+    .optional(),
 }).strict();
 
 export const paginationQuerySchema = z.object({

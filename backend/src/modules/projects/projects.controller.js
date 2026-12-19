@@ -122,6 +122,11 @@ export const sendConversationMessage = asyncHandler(async (req, res) => {
     projectId: req.params.id,
     userId: req.user.id,
     content: req.body.content,
+    type: req.body.type,
+    topic: req.body.topic,
+    attachments: req.body.attachments,
+    metadata: req.body.metadata,
+    mentionedUserIds: req.body.mentionedUserIds,
   });
 
   return created(
@@ -182,10 +187,16 @@ export const editConversationMessage = asyncHandler(async (req, res) => {
 
 // حذف منطقی پیام گفت‌وگو (مطابق با داکیومنت عکس)
 export const deleteConversationMessage = asyncHandler(async (req, res) => {
+  const access = req.projectAccess || {};
+  const canModerate =
+    access.roleKey === 'OWNER' ||
+    access.roleKey === 'MANAGER' ||
+    (access.permissions || []).includes('conversation:manage');
   const message = await service.deleteConversationMessage({
     projectId: req.params.id,
     userId: req.user.id,
     messageId: req.params.messageId,
+    canModerate,
   });
 
   return ok(
@@ -193,4 +204,47 @@ export const deleteConversationMessage = asyncHandler(async (req, res) => {
     message,
     'پیام شما با موفقیت حذف شد'
   );
+});
+
+export const removeMember = asyncHandler(async (req, res) => {
+  const result = await service.removeProjectMember({
+    projectId: req.params.id,
+    targetUserId: req.params.userId,
+    actor: {
+      userId: req.user.id,
+      roleKey: req.projectAccess.roleKey,
+      permissions: req.projectAccess.permissions,
+    },
+  });
+  return ok(res, result, 'همکار از پروژه و گفت‌وگوی آن حذف شد');
+});
+
+export const closeConversation = asyncHandler(async (req, res) => {
+  const result = await service.setProjectConversationClosed({
+    projectId: req.params.id,
+    actor: {
+      userId: req.user.id,
+      roleKey: req.projectAccess.roleKey,
+      permissions: req.projectAccess.permissions,
+    },
+    closed: true,
+  });
+  return ok(
+    res,
+    result,
+    'گفت‌وگوی پروژه بسته شد. از این پس فقط مدیر می‌تواند پیام ارسال کند.'
+  );
+});
+
+export const openConversation = asyncHandler(async (req, res) => {
+  const result = await service.setProjectConversationClosed({
+    projectId: req.params.id,
+    actor: {
+      userId: req.user.id,
+      roleKey: req.projectAccess.roleKey,
+      permissions: req.projectAccess.permissions,
+    },
+    closed: false,
+  });
+  return ok(res, result, 'گفت‌وگوی پروژه باز شد و همه اعضا می‌توانند پیام ارسال کنند.');
 });
