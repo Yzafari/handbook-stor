@@ -35,5 +35,5 @@
   "exclude": [
     "node_modules"
   ],
-  "extends": "expo/tsconfig.base.json"
+  "extends": "expo/tsconfig.base"
 }
