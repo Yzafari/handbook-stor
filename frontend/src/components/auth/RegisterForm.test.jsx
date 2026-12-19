@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import RegisterForm, { getPasswordStrength } from './RegisterForm';
 
@@ -102,9 +102,11 @@ describe('RegisterForm', () => {
   it('does not submit when password strength is too low', async () => {
     renderForm();
     await fillValidForm({ password: 'abcdefgh', confirmPassword: 'abcdefgh' });
-    fireEvent.click(screen.getByRole('button', { name: 'ثبت‌نام' }));
-
-    await new Promise((r) => setTimeout(r, 50));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'ثبت‌نام' }));
+      // Let async validation settle inside act so React state updates are flushed.
+      await new Promise((r) => setTimeout(r, 50));
+    });
     expect(registerMock).not.toHaveBeenCalled();
   });
 

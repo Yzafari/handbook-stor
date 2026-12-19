@@ -77,6 +77,7 @@ function AppNavigator() {
         behavior={Platform.OS === 'android' ? 'padding' : undefined}
       >
         <Stack
+          id="root"
           screenOptions={{
             headerShown: false,
             contentStyle: { backgroundColor: isDark ? '#121212' : '#F5F7F8' },

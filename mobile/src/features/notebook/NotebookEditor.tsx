@@ -487,7 +487,7 @@ const styles = StyleSheet.create({
   footer: { borderTopWidth: 1, paddingHorizontal: 14, paddingTop: 10, gap: 10 },
   footerCancel: { flex: 1, borderWidth: 1, borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
   footerSave: { flex: 1.4, borderRadius: 12, paddingVertical: 12, alignItems: 'center', justifyContent: 'center' },
-  cameraOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: '#000000', zIndex: 20 },
+  cameraOverlay: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: '#000000', zIndex: 20 },
   cameraPermission: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
   cameraPermissionTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '800', textAlign: 'center' },
   cameraPermissionText: { color: '#C9DAEA', fontSize: 12, textAlign: 'center' },

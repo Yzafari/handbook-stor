@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { act, render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import Checkout from '../Checkout';
 import * as planService from '../../services/plan.service';
@@ -32,11 +32,17 @@ function renderCheckout() {
   );
 }
 
+async function clickConfirm() {
+  await act(async () => {
+    fireEvent.click(screen.getByText('تأیید و پرداخت'));
+  });
+}
+
 async function openModalAndSubmit() {
   await waitFor(() => expect(screen.getByText('حرفه‌ای')).toBeInTheDocument());
   fireEvent.click(screen.getByText('ادامه و پرداخت'));
   await waitFor(() => expect(screen.getByText('تأیید و پرداخت')).toBeInTheDocument());
-  fireEvent.click(screen.getByText('تأیید و پرداخت'));
+  await clickConfirm();
 }
 
 describe('Checkout idempotency key lifecycle', () => {
@@ -63,8 +69,10 @@ describe('Checkout idempotency key lifecycle', () => {
     // The outcome is unknown (the gateway may have received it), so the button
     // must stay usable with the same key.
     await waitFor(() => expect(mockToast.error).toHaveBeenCalled());
-    fireEvent.click(screen.getByText('تأیید و پرداخت'));
+    await clickConfirm();
     await waitFor(() => expect(paymentService.requestPayment).toHaveBeenCalledTimes(2));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'تأیید و پرداخت' })).toBeEnabled());
 
     const firstKey = paymentService.requestPayment.mock.calls[0][0].idempotencyKey;
     const secondKey = paymentService.requestPayment.mock.calls[1][0].idempotencyKey;
@@ -80,8 +88,9 @@ describe('Checkout idempotency key lifecycle', () => {
     renderCheckout();
     await openModalAndSubmit();
     await waitFor(() => expect(paymentService.requestPayment).toHaveBeenCalledTimes(1));
-    fireEvent.click(screen.getByText('تأیید و پرداخت'));
+    await clickConfirm();
     await waitFor(() => expect(paymentService.requestPayment).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'تأیید و پرداخت' })).toBeEnabled());
 
     expect(paymentService.requestPayment.mock.calls[1][0].idempotencyKey).toBe(
       paymentService.requestPayment.mock.calls[0][0].idempotencyKey,
@@ -99,8 +108,9 @@ describe('Checkout idempotency key lifecycle', () => {
     await waitFor(() => expect(paymentService.requestPayment).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull());
 
-    fireEvent.click(screen.getByText('تأیید و پرداخت'));
+    await clickConfirm();
     await waitFor(() => expect(paymentService.requestPayment).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'تأیید و پرداخت' })).toBeEnabled());
 
     expect(paymentService.requestPayment.mock.calls[1][0].idempotencyKey).not.toBe(
       paymentService.requestPayment.mock.calls[0][0].idempotencyKey,
@@ -131,6 +141,7 @@ describe('Checkout idempotency key lifecycle', () => {
       expect(typeof key).toBe('string');
       expect(key.length).toBeGreaterThanOrEqual(8);
       await waitFor(() => expect(assignMock).toHaveBeenCalledWith('https://gateway.example/pay/1'));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'تأیید و پرداخت' })).toBeEnabled());
     } finally {
       window.location = originalLocation;
     }

@@ -1,8 +1,20 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
 
-import { AuthProvider } from '../../context/AuthContext.jsx';
+// The history service always saves locally first and only then calls the shared
+// API as a bonus. Mock the API call so the test never opens a real network
+// connection from jsdom.
+vi.mock('../../services/calculation-history.service.js', () => ({
+  saveCalculationHistory: vi.fn(async () => null),
+}));
+
 import { ToastProvider } from '../../context/ToastContext.jsx';
+
+// The real AuthProvider restores the session on mount, which opens a network
+// request in jsdom. Mock the auth hook so the smoke render stays offline.
+vi.mock('../../hooks/useAuth.js', () => ({
+  useAuth: () => ({ user: { id: 1, roles: [] }, hasRole: () => false, hasAnyRole: () => false }),
+}));
 
 import { PoleMechanicalTool } from './PoleMechanicalTool.jsx';
 import { NetworkWeightsTool } from './NetworkWeightsTool.jsx';
@@ -19,23 +31,21 @@ import { calculatePoleMechanics } from './engine/pole-mechanical.service.ts';
 describe('advanced tools smoke render', () => {
   it('renders pole-check tool without crashing', () => {
     render(
-      <AuthProvider value={{ user: { id: 1, roles: [] }, hasRole: () => false }}>
-        <ToastProvider>
-          <PoleMechanicalTool />
-        </ToastProvider>
-      </AuthProvider>
+      <ToastProvider>
+        <PoleMechanicalTool />
+      </ToastProvider>
     );
     expect(screen.getByText(/محاسبات ردیف ۴۶ تا ۵۲/)).toBeInTheDocument();
   });
 
-  it('renders network-weights tool without crashing', () => {
-    render(
-      <AuthProvider value={{ user: { id: 1, roles: [] }, hasRole: () => false }}>
+  it('renders network-weights tool without crashing', async () => {
+    await act(async () => {
+      render(
         <ToastProvider>
           <NetworkWeightsTool />
         </ToastProvider>
-      </AuthProvider>
-    );
+      );
+    });
     expect(screen.getByText(/وزن و حجم همهٔ متعلقات/)).toBeInTheDocument();
   });
 });

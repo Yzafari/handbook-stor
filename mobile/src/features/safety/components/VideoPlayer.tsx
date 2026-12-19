@@ -1,10 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { WebView } from 'react-native-webview';
+import { WebView, type WebViewProps } from 'react-native-webview';
 import { AlertCircle, Film, Play, RotateCcw } from 'lucide-react-native';
 import type { SafetyVideo } from '../safetyTypes';
 import { buildVideoHtml, isHttpUrl } from '../safetyVideoSource';
 import { useSafetyTheme } from '../useSafetyTheme';
+
+// react-native-webview 14 declares `WebView<P = undefined> extends Component<WebViewProps & P>`.
+// With TypeScript 6, `WebViewProps & undefined` collapses to `undefined`, so the
+// component rejects every prop. Re-type it with the real prop shape.
+const RNWebView = WebView as unknown as React.ComponentType<
+  WebViewProps & React.RefAttributes<WebView>
+>;
 
 type Props = {
   video: SafetyVideo;
@@ -205,7 +212,7 @@ function VideoSurface({ url, poster, title, webRef, videoRef, onPlaying, onError
   }
 
   return (
-    <WebView
+    <RNWebView
       key={url}
       ref={webRef}
       source={{ html: buildVideoHtml(url, poster) }}
@@ -226,8 +233,8 @@ const styles = StyleSheet.create({
   frame: { width: '100%', aspectRatio: 16 / 9, borderRadius: 14, overflow: 'hidden', backgroundColor: '#000' },
   webview: { flex: 1, backgroundColor: '#000' },
   posterFallback: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#0b1118' },
-  scrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.28)' },
-  center: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
+  scrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(0,0,0,0.28)' },
+  center: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' },
   playButton: {
     width: 76,
     height: 76,

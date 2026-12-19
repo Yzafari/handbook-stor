@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View, type AppStateStatus } from 'react-native';
-import { WebView, type WebViewMessageEvent } from 'react-native-webview';
+import { WebView, type WebViewMessageEvent, type WebViewProps } from 'react-native-webview';
 import { Asset } from 'expo-asset';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,6 +9,13 @@ import { useAuth } from '../../core/auth/AuthContext';
 import { useDesignTokens } from '../../core/theme/useDesignTokens';
 import { buildHostConfig, hostCall, parseHostMessage } from './linemanBridge';
 import { fetchLinemanProfile, saveLinemanProfile } from './linemanProfile';
+
+// react-native-webview 14 declares `WebView<P = undefined> extends Component<WebViewProps & P>`.
+// With TypeScript 6, `WebViewProps & undefined` collapses to `undefined`, so the
+// component rejects every prop. Re-type it with the real prop shape.
+const RNWebView = WebView as unknown as React.ComponentType<
+  WebViewProps & React.RefAttributes<WebView>
+>;
 
 const GAME_ASSET = require('../../../assets/lineman/gameLineman.html');
 const STAGE_COLOR = '#05070f';
@@ -127,7 +134,7 @@ export function LinemanGame() {
           </View>
         ) : uri ? (
           <>
-            <WebView
+            <RNWebView
               key={attempt}
               ref={webRef}
               source={{ uri }}
@@ -169,7 +176,7 @@ const styles = StyleSheet.create({
   title: { flex: 1, textAlign: 'center', color: '#ffe9a8', fontSize: 16, fontWeight: '800' },
   stage: { flex: 1 },
   web: { flex: 1, backgroundColor: STAGE_COLOR },
-  loading: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', backgroundColor: STAGE_COLOR },
+  loading: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: STAGE_COLOR },
   fallback: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
   fallbackTitle: { color: '#ffe9a8', fontSize: 18, fontWeight: '800' },
   fallbackText: { color: '#c4d4f4', fontSize: 14, lineHeight: 22, textAlign: 'center' },

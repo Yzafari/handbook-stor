@@ -4,7 +4,11 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   plugins: [react()],
   esbuild: {
-    tsconfigRaw: {
+    // Pass tsconfigRaw as a JSON string so Vite does not walk up to
+    // mobile/tsconfig.json (which extends expo/tsconfig.base) when tests import
+    // shared engine files from ../mobile. The mobile package is not installed
+    // in the frontend CI job, so that lookup would fail with TSConfckParseError.
+    tsconfigRaw: JSON.stringify({
       compilerOptions: {
         target: 'ES2022',
         module: 'ESNext',
@@ -17,7 +21,7 @@ export default defineConfig({
         isolatedModules: true,
         skipLibCheck: true,
       },
-    },
+    }),
   },
   optimizeDeps: {
     esbuildOptions: {

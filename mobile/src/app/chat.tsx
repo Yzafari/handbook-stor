@@ -10,6 +10,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  type ScrollViewInstance,
   TextInput,
   View,
 } from 'react-native';
@@ -82,7 +83,7 @@ export default function ChatScreen() {
   const [projectsLoading, setProjectsLoading] = useState(false);
   const [projectsError, setProjectsError] = useState('');
 
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
 
   const loadInfo = useCallback(async () => {
     setInfoLoading(true);

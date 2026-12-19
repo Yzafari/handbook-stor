@@ -8,6 +8,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  type ScrollViewInstance,
   TextInput,
   View,
 } from 'react-native';
@@ -122,7 +123,7 @@ export default function ProjectDetailScreen() {
 
   const isMountedRef = useRef(true);
   const projectIdRef = useRef(projectId);
-  const messagesScrollRef = useRef<ScrollView>(null);
+  const messagesScrollRef = useRef<ScrollViewInstance>(null);
   const shouldScrollToEndRef = useRef(false);
 
   useEffect(() => {
