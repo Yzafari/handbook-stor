@@ -43,9 +43,18 @@ async function getTestUser() {
   if (!user) {
     user = await prisma.user.findFirst();
   }
+  if (!user) {
+    user = await prisma.user.create({
+      data: {
+        email: `test-admin-${Date.now()}@example.com`,
+        password: 'not-a-real-hash',
+        name: 'Test Admin',
+        role: 'SUPER_ADMIN',
+      },
+    });
+  }
   return user;
 }
-
 async function cleanup() {
   await prisma.marketTransaction.deleteMany({});
   await prisma.marketSettlement.deleteMany({});
