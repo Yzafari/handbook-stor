@@ -4,6 +4,7 @@ import {
   Activity,
   ArrowLeft,
   BarChart3,
+  Briefcase,
   CalendarClock,
   CreditCard,
   FileSearch,
@@ -101,6 +102,11 @@ const ADMIN_NAVIGATION = [
     to: '/admin/safety-messages',
     label: 'پیام‌های ایمنی',
     icon: ShieldAlert
+  },
+  {
+    to: '/admin/job-ads',
+    label: 'آگهی‌های کاری',
+    icon: Briefcase
   },
   {
     to: '/admin/chat-members',

@@ -3,15 +3,17 @@ import { Link } from 'react-router-dom';
 import { History, Search } from 'lucide-react';
 
 import { CATEGORY_LABELS, TOOLS, TOOL_CATEGORIES } from '../features/technical-tools/registry.js';
+import FloatingCalculator from '../features/technical-tools/FloatingCalculator.tsx';
 
 export default function TechnicalTools() {
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState('all');
+  const [category, setCategory] = useState('electrical');
+
+  const categoryTools = useMemo(() => TOOLS.filter((tool) => tool.category === category), [category]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return TOOLS.filter((tool) => {
-      if (category !== 'all' && tool.category !== category) return false;
+    return categoryTools.filter((tool) => {
       if (!q) return true;
       return (
         tool.name.toLowerCase().includes(q) ||
@@ -19,15 +21,15 @@ export default function TechnicalTools() {
         tool.id.toLowerCase().includes(q)
       );
     });
-  }, [query, category]);
+  }, [query, categoryTools]);
 
   return (
-    <div className="space-y-6">
+    <div className="tools-scale space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-black text-slate-900 dark:text-white">ابزارها و محاسبات فنی</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            محاسبات مهندسی شبکه توزیع با همان موتور محاسباتی نسخه موبایل.
+            محاسبات مهندسی، فنی و مالی با همان موتور محاسباتی نسخه موبایل.
           </p>
         </div>
         <Link
@@ -44,25 +46,28 @@ export default function TechnicalTools() {
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="جستجوی ابزار..."
+            placeholder={`جستجو در ابزارهای ${CATEGORY_LABELS[category]}...`}
             className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pe-3 ps-10 text-sm outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20 dark:border-slate-700 dark:bg-slate-950"
           />
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
-          {TOOL_CATEGORIES.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              onClick={() => setCategory(item.key)}
-              className={`rounded-full px-4 py-1.5 text-xs font-bold transition ${
-                category === item.key
-                  ? 'bg-violet-600 text-white'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
+          {TOOL_CATEGORIES.map((item) => {
+            const count = TOOLS.filter((tool) => tool.category === item.key).length;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setCategory(item.key)}
+                className={`rounded-full px-4 py-1.5 text-sm font-bold transition ${
+                  category === item.key
+                    ? 'bg-violet-600 text-white'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
+                }`}
+              >
+                {item.label} ({new Intl.NumberFormat('fa-IR').format(count)})
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -108,6 +113,8 @@ export default function TechnicalTools() {
           ابزاری با این مشخصات یافت نشد.
         </p>
       )}
+
+      <FloatingCalculator />
     </div>
   );
 }

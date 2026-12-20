@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, RefreshCw } from 'lucide-react';
+import { ArrowRight, FileDown, RefreshCw } from 'lucide-react';
 
 import Button from '../components/ui/Button.jsx';
 import { EmptyState, ErrorState, LoadingState } from '../components/common/PageState.jsx';
 import { listCalculationHistory } from '../services/calculation-history.service.js';
 import { getErrorMessage } from '../utils/api.js';
+import FloatingCalculator from '../features/technical-tools/FloatingCalculator.tsx';
+import { printElementToPdf } from '../features/technical-tools/utils/printElement.ts';
 import { formatJalaliDate, toPersianDigits } from '../utils/format.js';
 
 export default function ToolHistory() {
@@ -36,21 +38,31 @@ export default function ToolHistory() {
   }, [load]);
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="tools-scale space-y-5">
+      <div className="no-print flex flex-wrap items-center justify-between gap-3">
+        <Link to="/tools" className="inline-flex items-center gap-1.5 text-sm font-semibold text-violet-600">
+          <ArrowRight className="size-4" /> فهرست ابزارها
+        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" variant="outline" onClick={() => load()}>
+            <RefreshCw className="size-4" /> بروزرسانی
+          </Button>
+          <button
+            type="button"
+            onClick={() => printElementToPdf(document.getElementById('tool-print-root'), 'تاریخچه محاسبات')}
+            className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2 text-sm font-bold text-white hover:bg-violet-700"
+          >
+            <FileDown className="size-4" /> دریافت PDF
+          </button>
+        </div>
+      </div>
+      <div id="tool-print-root" className="space-y-5">
         <div>
-          <Link to="/tools" className="inline-flex items-center gap-1.5 text-sm font-semibold text-violet-600">
-            <ArrowRight className="size-4" /> فهرست ابزارها
-          </Link>
-          <h1 className="mt-2 text-2xl font-black text-slate-900 dark:text-white">تاریخچه محاسبات</h1>
+          <h1 className="text-2xl font-black text-slate-900 dark:text-white">تاریخچه محاسبات</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             محاسبات ذخیره‌شده برای حساب شما در سرور.
           </p>
         </div>
-        <Button type="button" variant="outline" onClick={() => load()}>
-          <RefreshCw className="size-4" /> بروزرسانی
-        </Button>
-      </div>
 
       {loading ? (
         <LoadingState label="در حال دریافت تاریخچه محاسبات..." />
@@ -95,6 +107,8 @@ export default function ToolHistory() {
           )}
         </>
       )}
+      </div>
+      <FloatingCalculator />
     </div>
   );
 }

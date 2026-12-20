@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, FileDown } from 'lucide-react';
 
 import { findTool } from '../features/technical-tools/registry.js';
 import {
@@ -17,6 +17,24 @@ import {
 } from '../features/technical-tools/ToolPanels.jsx';
 import { PoleMechanicalTool } from '../features/technical-tools/PoleMechanicalTool.jsx';
 import { NetworkWeightsTool } from '../features/technical-tools/NetworkWeightsTool.jsx';
+import {
+  AdvanceDepreciationTool,
+  AdvancePaymentTool,
+  ClearanceTool,
+  ContractAdjustmentTool,
+  ContractCalculatorTool,
+  ContractDeadlinesTool,
+  ContractPercentTool,
+  EidiSenavatTool,
+  InsuranceTool,
+  LeaveBalanceTool,
+  ObligationsCalendarTool,
+  PercentAnalysisTool,
+  PettyCashTool,
+  WarehouseTool,
+} from '../features/technical-tools/financial/FinancialTools.jsx';
+import FloatingCalculator from '../features/technical-tools/FloatingCalculator.tsx';
+import { printElementToPdf } from '../features/technical-tools/utils/printElement.ts';
 import { EmptyState } from '../components/common/PageState.jsx';
 
 const DYNAMIC_PANELS = {
@@ -30,6 +48,20 @@ const DYNAMIC_PANELS = {
   'mechanical.network-weights': NetworkWeightsTool,
   'mechanical.sag-tension': SagTensionTool,
   'civil.pit-volume': PitVolumeTool,
+  'financial.contract-percent': ContractPercentTool,
+  'financial.insurance': InsuranceTool,
+  'financial.clearance': ClearanceTool,
+  'financial.petty-cash': PettyCashTool,
+  'financial.contract-deadlines': ContractDeadlinesTool,
+  'financial.obligations-calendar': ObligationsCalendarTool,
+  'financial.contract-calculator': ContractCalculatorTool,
+  'financial.percent-analysis': PercentAnalysisTool,
+  'financial.warehouse': WarehouseTool,
+  'financial.contract-adjustment': ContractAdjustmentTool,
+  'financial.advance-payment': AdvancePaymentTool,
+  'financial.advance-depreciation': AdvanceDepreciationTool,
+  'financial.eidi-senavat': EidiSenavatTool,
+  'financial.leave-balance': LeaveBalanceTool,
 };
 
 export default function ToolDetail() {
@@ -49,30 +81,52 @@ export default function ToolDetail() {
   const Panel = DYNAMIC_PANELS[id];
   const staticData = STATIC_TOOL_DATA[id];
 
+  const handlePrint = () => {
+    try {
+      printElementToPdf(document.getElementById('tool-print-root'), tool.name);
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'تهیه فایل PDF ناموفق بود.');
+    }
+  };
+
   return (
-    <div className="space-y-5">
-      <div>
+    <div className="tools-scale space-y-5">
+      <div className="no-print flex flex-wrap items-center justify-between gap-3">
         <Link to="/tools" className="inline-flex items-center gap-1.5 text-sm font-semibold text-violet-600">
           <ArrowRight className="size-4" /> فهرست ابزارها
         </Link>
-        <h1 className="mt-2 text-2xl font-black text-slate-900 dark:text-white">{tool.name}</h1>
-        <p className="mt-1 text-sm leading-6 text-slate-500 dark:text-slate-400">{tool.description}</p>
+        <button
+          type="button"
+          onClick={handlePrint}
+          className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-violet-700"
+        >
+          <FileDown className="size-4" /> دریافت PDF
+        </button>
       </div>
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 sm:p-6">
-        {id === 'civil.pole-codes' ? (
-          <PoleCodesTool />
-        ) : Panel ? (
-          <Panel />
-        ) : staticData ? (
-          <StaticTableTool data={staticData} />
-        ) : (
-          <EmptyState
-            title="این ابزار در نسخه وب فعال نیست"
-            description="موتور این ابزار در نسخه وب پیاده‌سازی نشده است. برای مشاهده قابلیت‌های فعال به فهرست ابزارها برگردید."
-          />
-        )}
+      <div id="tool-print-root" className="space-y-5">
+        <div>
+          <h1 className="text-2xl font-black text-slate-900 dark:text-white">{tool.name}</h1>
+          <p className="mt-1 text-sm leading-6 text-slate-500 dark:text-slate-400">{tool.description}</p>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 sm:p-6">
+          {id === 'civil.pole-codes' ? (
+            <PoleCodesTool />
+          ) : Panel ? (
+            <Panel />
+          ) : staticData ? (
+            <StaticTableTool data={staticData} />
+          ) : (
+            <EmptyState
+              title="این ابزار در نسخه وب فعال نیست"
+              description="موتور این ابزار در نسخه وب پیاده‌سازی نشده است. برای مشاهده قابلیت‌های فعال به فهرست ابزارها برگردید."
+            />
+          )}
+        </div>
       </div>
+
+      <FloatingCalculator />
     </div>
   );
 }

@@ -1,12 +1,30 @@
 import * as SQLite from 'expo-sqlite';
 import * as SecureStore from 'expo-secure-store';
 import { getRandomBytesAsync } from 'expo-crypto';
+import { Platform } from 'react-native';
 
 const DATABASE_NAME = 'handbook-distribution.db';
 const DATABASE_KEY_NAME = 'handbook.sqlite-key.v1';
 let databasePromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
 async function getOrCreateDatabaseKey(): Promise<string> {
+  // expo-secure-store has no web implementation. Web is only a testing target,
+  // so keep the generated key in localStorage there instead of crashing.
+  if (Platform.OS === 'web') {
+    const storage = typeof window !== 'undefined' ? window.localStorage : null;
+    let webKey = storage?.getItem(DATABASE_KEY_NAME) ?? null;
+    if (!webKey) {
+      const bytes = await getRandomBytesAsync(32);
+      webKey = Array.from(bytes, (byte: number) => byte.toString(16).padStart(2, '0')).join('');
+      try {
+        storage?.setItem(DATABASE_KEY_NAME, webKey);
+      } catch {
+        // Storage may be blocked; the key then lives for this session only.
+      }
+    }
+    return webKey;
+  }
+
   let key = await SecureStore.getItemAsync(DATABASE_KEY_NAME);
   if (!key) {
     const bytes = await getRandomBytesAsync(32);

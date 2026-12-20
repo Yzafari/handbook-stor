@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 
 import { useAuth } from '../hooks/useAuth';
+import { OpportunitiesSection } from '../features/opportunities/OpportunitiesSection.jsx';
 
 const MODULES = [
   { id: 'bill-payment', label: 'پرداخت قبض', to: '/bill-payment', icon: CreditCard, tint: '#3B9EFF', grad: 'from-[#0B3D91] to-[#1D6FE0]' },
@@ -161,22 +162,8 @@ export default function Home() {
           </Link>
         </div>
 
-        {/* Opportunities */}
-        <Link
-          to="/opportunities"
-          className="mt-5 block rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
-        >
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-300">
-              <Zap className="h-5 w-5" />
-            </div>
-            <div className="flex-1">
-              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">فرصت‌های شغلی</h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">مشاهده و ثبت فرصت‌ها</p>
-            </div>
-            <Chevron className="h-5 w-5 text-slate-400" />
-          </div>
-        </Link>
+        {/* Auctions and job ads */}
+        <OpportunitiesSection />
 
         <p className="mt-8 text-center text-xs text-slate-400">
           {isAuthenticated ? 'نسخه وب هندبوک توزیع' : 'برای دسترسی کامل وارد شوید'}

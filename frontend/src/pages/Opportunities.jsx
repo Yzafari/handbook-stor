@@ -94,18 +94,38 @@ export default function Opportunities() {
               <EmptyState title="فرصت شغلی فعالی وجود ندارد" description="به‌زودی فرصت‌های جدید اعلام می‌شود." />
             ) : (
               <div className="grid gap-3 md:grid-cols-2">
-                {jobs.map((job) => (
+                {jobs.map((job) => {
+                  const isJobAd = job.kind === 'JOB_SEEKER' || job.kind === 'CREDENTIAL_RENT';
+                  const kindLabel = job.kind === 'JOB_SEEKER' ? 'درخواست کار' : 'اجاره مدرک و سابقه کار';
+                  return (
                   <article key={job.id} className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-                    <p className="font-bold text-slate-900 dark:text-white">{job.title}</p>
-                    <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{job.organization}</p>
-                    <div className="mt-3 flex flex-wrap gap-3 text-xs text-slate-500 dark:text-slate-400">
-                      {job.location && (
-                        <span className="inline-flex items-center gap-1"><MapPin className="size-3.5" /> {job.location}</span>
-                      )}
-                      <span>انتشار: {formatJalaliDate(job.createdAt)}</span>
-                    </div>
+                    {isJobAd ? (
+                      <>
+                        <span className="inline-flex rounded-full bg-violet-50 px-2.5 py-1 text-xs font-semibold text-violet-700 dark:bg-violet-950/40 dark:text-violet-300">{kindLabel}</span>
+                        <p className="mt-2 font-bold text-slate-900 dark:text-white">{job.fullName} · {job.age} سال · {job.city}</p>
+                        <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{job.education}{job.technicalCert ? ` · ${job.technicalCert}` : ''}</p>
+                        <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">سابقه شغلی: {job.workExperience}</p>
+                        <div className="mt-3 flex flex-wrap gap-3 text-xs text-slate-500 dark:text-slate-400">
+                          {job.minSalary != null && <span>حداقل حقوق: {formatToman(job.minSalary)}</span>}
+                          {job.minPrice != null && <span>حداقل قیمت: {formatToman(job.minPrice)}</span>}
+                          <span>انتشار: {formatJalaliDate(job.createdAt)}</span>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <p className="font-bold text-slate-900 dark:text-white">{job.title}</p>
+                        <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{job.organization}</p>
+                        <div className="mt-3 flex flex-wrap gap-3 text-xs text-slate-500 dark:text-slate-400">
+                          {job.location && (
+                            <span className="inline-flex items-center gap-1"><MapPin className="size-3.5" /> {job.location}</span>
+                          )}
+                          <span>انتشار: {formatJalaliDate(job.createdAt)}</span>
+                        </div>
+                      </>
+                    )}
                   </article>
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>

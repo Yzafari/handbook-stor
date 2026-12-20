@@ -66,6 +66,7 @@ import MarketOrders from '../pages/admin/MarketOrders.jsx';
 import MarketSettings from '../pages/admin/MarketSettings.jsx';
 import Services from '../pages/admin/Services.jsx';
 import SafetyMessages from '../pages/admin/SafetyMessages.jsx';
+import JobAds from '../pages/admin/JobAds.jsx';
 import PublicChatMembers from '../pages/admin/PublicChatMembers.jsx';
 import Tickets from '../pages/admin/Tickets.jsx';
 
@@ -146,6 +147,7 @@ export function AppRoutes() {
           <Route path="/seller/settlements" element={<SellerSettlements />} />
           <Route path="/admin/settings" element={<MarketSettings />} />
           <Route path="/admin/safety-messages" element={<SafetyMessages />} />
+          <Route path="/admin/job-ads" element={<JobAds />} />
           <Route path="/admin/chat-members" element={<PublicChatMembers />} />
           <Route path="/admin/tickets" element={<Tickets />} />
           <Route path="/admin/services" element={<Services />} />

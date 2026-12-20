@@ -420,11 +420,39 @@ export type MarketAuction = {
   isActive: boolean;
 };
 
+export type JobAdKind = 'JOB_SEEKER' | 'CREDENTIAL_RENT';
+
 export type MarketJob = {
   id: string;
-  title: string;
+  kind?: JobAdKind | 'LEGACY';
+  title?: string;
+  organization?: string;
+  location?: string;
+  fullName?: string;
+  age?: number;
+  city?: string;
+  education?: string;
+  technicalCert?: string | null;
+  workExperience?: string;
+  minSalary?: string | null;
+  minPrice?: string | null;
+  status?: 'PENDING' | 'APPROVED' | 'REJECTED';
+  reviewNote?: string | null;
   createdAt: string;
-  isActive: boolean;
+  isActive?: boolean;
+};
+
+export type JobAdInput = {
+  kind: JobAdKind;
+  fullName: string;
+  age: number;
+  city: string;
+  education: string;
+  technicalCert?: string;
+  workExperience: string;
+  minSalary?: number;
+  minPrice?: number;
+  phone: string;
 };
 
 export async function listMarketAuctions(): Promise<MarketAuction[]> {
@@ -435,6 +463,18 @@ export async function listMarketAuctions(): Promise<MarketAuction[]> {
 export async function listMarketJobs(): Promise<MarketJob[]> {
   const response = await api.get('/market/jobs');
   return response.data?.data as MarketJob[];
+}
+
+/** The signed-in user's submitted ads with their review status (no phone). */
+export async function listMyJobAds(): Promise<MarketJob[]> {
+  const response = await api.get('/market/job-ads/mine');
+  return response.data?.data as MarketJob[];
+}
+
+/** Submits a job-seeker or credential-rental ad. It is published after admin approval. */
+export async function createJobAd(input: JobAdInput): Promise<{ id: string; status: string }> {
+  const response = await api.post('/market/job-ads', input);
+  return response.data?.data as { id: string; status: string };
 }
 
 export type MarketStoreDetail = {

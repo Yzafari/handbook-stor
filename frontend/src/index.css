@@ -445,3 +445,20 @@ select:focus-visible {
     @apply mt-8 flex flex-wrap justify-center gap-3;
   }
 }
+/* ------------------------------------------------------------------------- *
+ * Tools section: two steps larger text on every tools/calculations page.
+ * Tailwind's text-* classes set rem font sizes, so the whole subtree is bumped
+ * one class up per step (xs -> sm, sm -> base, ...).
+ * ------------------------------------------------------------------------- */
+.tools-scale .text-\[10px\] { font-size: 12px; }
+.tools-scale .text-\[11px\] { font-size: 13px; }
+.tools-scale .text-xs { font-size: 0.875rem; line-height: 1.35rem; }
+.tools-scale .text-sm { font-size: 1rem; line-height: 1.65rem; }
+.tools-scale .text-base { font-size: 1.125rem; line-height: 1.85rem; }
+.tools-scale .text-lg { font-size: 1.3rem; line-height: 1.95rem; }
+.tools-scale .text-xl { font-size: 1.55rem; line-height: 2.1rem; }
+.tools-scale .text-2xl { font-size: 1.9rem; line-height: 2.4rem; }
+.tools-scale .text-3xl { font-size: 2.25rem; line-height: 2.6rem; }
+.tools-scale input,
+.tools-scale select,
+.tools-scale button { font-size: 1rem; }

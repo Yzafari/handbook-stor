@@ -1071,6 +1071,41 @@ model MarketJob {
   createdAt    DateTime @default(now())
 }
 
+enum JobAdKind {
+  JOB_SEEKER
+  CREDENTIAL_RENT
+}
+
+enum JobAdStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model MarketJobAd {
+  id             String      @id @default(cuid())
+  kind           JobAdKind
+  fullName       String
+  age            Int
+  city           String
+  education      String
+  technicalCert  String?
+  workExperience String
+  minSalary      Decimal?    @db.Decimal(18, 0)
+  minPrice       Decimal?    @db.Decimal(18, 0)
+  phone          String
+  status         JobAdStatus @default(PENDING)
+  reviewNote     String?
+  reviewedById   String?
+  reviewedAt     DateTime?
+  userId         String?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  @@index([status, createdAt])
+  @@index([kind, status, createdAt])
+}
+
 model CronLease {
   name        String    @id
   owner       String?

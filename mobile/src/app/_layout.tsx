@@ -109,7 +109,8 @@ export default function RootLayout() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, direction: 'ltr' },
+  // `direction` is a Yoga-only style; react-native-web rejects it.
+  root: { flex: 1, ...(Platform.OS === 'web' ? {} : { direction: 'ltr' as const }) },
   configError: {
     flex: 1,
     alignItems: 'center',
