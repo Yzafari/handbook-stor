@@ -3,6 +3,7 @@ import { api } from '../../core/network/api';
 import {
   extractSubscription,
   normalizePlans,
+  withDefaultPlans,
   type MySubscription,
   type SubscriptionPlan,
 } from './subscriptionPlans';
@@ -16,7 +17,7 @@ export type PaymentRequestResult = {
 /** Active plans from `GET /plans`, ordered from the shortest to the longest. */
 export async function fetchSubscriptionPlans(): Promise<SubscriptionPlan[]> {
   const response = await api.get('/plans');
-  return normalizePlans(response.data?.data ?? response.data);
+  return withDefaultPlans(normalizePlans(response.data?.data ?? response.data));
 }
 
 /** The signed-in user's active subscription, or null when none is active. */

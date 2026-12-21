@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Calculator, ChevronDown, Delete, History, RefreshCw, X } from 'lucide-react';
+import { Calculator, ChevronDown, Delete, X } from 'lucide-react';
 import { Line, LineChart, ResponsiveContainer, XAxis, YAxis } from 'recharts';
 
 import { evaluateExpression, formatCalculatorResult } from './calculatorExpression.js';
@@ -8,11 +8,10 @@ type CalcTab = 'Calc' | 'Complex' | 'Convert' | 'Graph';
 const TAB_LABELS: Record<CalcTab, string> = { Graph: 'نمودار', Convert: 'تبدیل واحد', Complex: 'مختلط', Calc: 'محاسبه' };
 const TAB_ORDER: CalcTab[] = ['Graph', 'Convert', 'Complex', 'Calc'];
 
+// Same eight-column, two-row scientific keys as the mobile calculator.
 const FUNCTION_ROWS = [
-  ['sin(', 'cos(', 'tan(', 'sqrt('],
-  ['asin(', 'acos(', 'atan(', 'log('],
-  ['ln(', 'abs(', 'pi', 'e'],
-  ['^', '*', '/', '−'],
+  ['sin(', 'cos(', 'tan(', 'sqrt(', 'asin(', 'acos(', 'atan(', 'log('],
+  ['ln(', 'abs(', 'pi', 'e', '^', '*', '/', '−'],
 ];
 
 const KEYPAD_ROWS = [
@@ -26,7 +25,6 @@ const KEYPAD_ROWS = [
 const KEY_TO_EXPRESSION = { '×': '*', '÷': '/', '−': '-', ',': '.' };
 const GRAPH_COLORS = ['#18D68C', '#3B9EFF', '#FFC21A', '#FF7A9A', '#B79CFF'];
 const GRAPH_SAMPLES = 120;
-const HISTORY_KEY = 'gridhand.calculator.history';
 
 const fromFa = (value) => value.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
 const toFa = (v) => v.replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]).replace(/\./g, '٫');
@@ -86,16 +84,6 @@ function operateComplex(a, b, op) {
   return { re: cleanNumber(result.re), im: cleanNumber(result.im) };
 }
 
-function loadHistory() {
-  try {
-    const raw = window.localStorage.getItem(HISTORY_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed.slice(0, 8) : [];
-  } catch {
-    return [];
-  }
-}
-
 function readAngleAndNotation() {
   try {
     const raw = window.localStorage.getItem('gridhand.calculator.settings');
@@ -117,7 +105,6 @@ export default function FloatingCalculator() {
   const [expression, setExpression] = useState('');
   const [result, setResult] = useState<string | null>(null);
   const [error, setError] = useState('');
-  const [history, setHistory] = useState(loadHistory);
   const initial = useMemo(readAngleAndNotation, []);
   const [angleMode, setAngleMode] = useState<'DEG' | 'RAD'>(initial.angleMode);
   const [notation, setNotation] = useState<'ENG' | 'SCI' | 'FIX'>(initial.notation);
@@ -191,16 +178,6 @@ export default function FloatingCalculator() {
       const shown = formatDisplay(value);
       setResult(shown);
       setError('');
-      const entry = { id: `${Date.now()}`, expression, result: shown };
-      setHistory((list) => {
-        const next = [entry, ...list].slice(0, 8);
-        try {
-          window.localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
-        } catch {
-          // ignore storage errors
-        }
-        return next;
-      });
     } catch (caught) {
       setResult(null);
       setError(caught instanceof Error ? caught.message : 'محاسبه ناموفق بود');
@@ -315,7 +292,7 @@ export default function FloatingCalculator() {
 
           {tab === 'Calc' && (
             <>
-              <div className="rounded-3xl border border-[#16304F] bg-gradient-to-br from-[#0B2F63] to-[#06152B] p-4">
+              <div className="flex min-h-36 flex-col justify-end rounded-3xl border border-[#16304F] bg-gradient-to-br from-[#0B2F63] to-[#06152B] p-4">
                 <div className="mb-3 flex flex-wrap gap-2">
                   <button
                     type="button"
@@ -344,108 +321,75 @@ export default function FloatingCalculator() {
                     {toFa(String(fixDigits))}
                   </button>
                 </div>
-                <div className="min-h-24 text-right" dir="ltr">
-                  <div className="break-all text-xl text-[#8FB3D9]">{expression ? pretty(expression) : toFa('0')}</div>
-                  <div className={`mt-1.5 truncate text-3xl font-extrabold tabular-nums ${result === null ? 'text-[#5FE3A1]/55' : 'text-[#5FE3A1]'}`}>
+                <div className="min-h-24 flex-1 text-right" dir="ltr">
+                  <div className="break-all text-2xl text-[#8FB3D9]">{expression ? pretty(expression) : toFa('0')}</div>
+                  <div className={`mt-1.5 truncate text-4xl font-extrabold tabular-nums ${result === null ? 'text-[#5FE3A1]/55' : 'text-[#5FE3A1]'}`}>
                     {shown ? `= ${toFa(shown)}` : ' '}
                   </div>
                   {error && <div className="mt-2 text-xs text-[#FFB4AB]">{error}</div>}
                 </div>
               </div>
 
-              <div className="space-y-2">
-                {FUNCTION_ROWS.map((row, index) => (
-                  <div key={index} className="grid grid-cols-4 gap-2">
-                    {row.map((key) => (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => appendKey(key)}
-                        className="h-10 rounded-xl border border-[#D3E4FA] bg-[#E7F1FF] text-xs font-bold text-[#0B3B6F] dark:border-slate-700 dark:bg-slate-800 dark:text-sky-200"
-                        dir="ltr"
-                      >
-                        {key}
-                      </button>
-                    ))}
-                  </div>
-                ))}
-              </div>
-
-              <div className="space-y-2">
-                {KEYPAD_ROWS.map((row, index) => (
-                  <div key={index} className="grid grid-cols-4 gap-2">
-                    {row.map((key) => {
-                      const isClear = key === 'C';
-                      const isDel = key === 'DEL';
-                      const isOperator = ['÷', '×', '−', '+'].includes(key);
-                      return (
+              <div className="rounded-2xl border border-slate-200 bg-[#E4EDF6] p-2 dark:border-slate-700 dark:bg-[#0B1C30]">
+                <div className="space-y-1.5">
+                  {FUNCTION_ROWS.map((row, index) => (
+                    <div key={index} className="grid grid-cols-8 gap-1.5" dir="ltr">
+                      {row.map((key) => (
                         <button
                           key={key}
                           type="button"
-                          onClick={() => pressKey(key)}
-                          aria-label={isDel ? 'حذف' : key}
-                          className={`flex h-14 items-center justify-center rounded-2xl border text-2xl font-extrabold transition active:scale-95 ${
-                            isOperator
-                              ? 'border-[#278F5D] bg-[#2FA36B] text-white'
-                              : isClear
-                                ? 'border-[#FFD0D0] bg-[#FFE5E5] text-[#D32F2F]'
-                                : isDel
-                                  ? 'border-[#E3EAF2] bg-[#EEF2F7] text-[#43536A]'
-                                  : key === '%'
-                                    ? 'border-[#DDE4EC] bg-[#E9EDF3] text-[#3A4A5E]'
-                                    : 'border-slate-200 bg-white text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white'
-                          }`}
+                          onClick={() => appendKey(key)}
+                          className="h-8 rounded-lg border border-[#B9D2F0] bg-[#E7F1FF] px-0 text-[10px] font-bold text-[#0B3B6F] dark:border-slate-600 dark:bg-slate-800 dark:text-sky-200"
+                          dir="ltr"
                         >
-                          {isDel ? <Delete className="size-6" /> : key}
+                          {key}
                         </button>
-                      );
-                    })}
-                  </div>
-                ))}
+                      ))}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="mt-3 space-y-2">
+                  {KEYPAD_ROWS.map((row, index) => (
+                    <div key={index} className="grid grid-cols-4 gap-2" dir="ltr">
+                      {row.map((key) => {
+                        const isClear = key === 'C';
+                        const isDel = key === 'DEL';
+                        const isOperator = ['÷', '×', '−', '+'].includes(key);
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => pressKey(key)}
+                            aria-label={isDel ? 'حذف' : key}
+                            className={`flex h-14 items-center justify-center rounded-2xl border-[1.5px] text-2xl font-extrabold transition active:scale-95 ${
+                              isOperator
+                                ? 'border-[#1E7A4F] bg-[#2FA36B] text-white'
+                                : isClear
+                                  ? 'border-[#F3B8B8] bg-[#FFE5E5] text-[#D32F2F]'
+                                  : isDel
+                                    ? 'border-[#C9D6E4] bg-[#EEF2F7] text-[#43536A]'
+                                    : key === '%'
+                                      ? 'border-[#C4D0DE] bg-[#E9EDF3] text-[#3A4A5E]'
+                                      : 'border-[#B9CCE0] bg-white text-slate-900 dark:border-[#3A6699] dark:bg-slate-800 dark:text-white'
+                            }`}
+                          >
+                            {isDel ? <Delete className="size-6" /> : key}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
               </div>
 
               <button
                 type="button"
                 onClick={calculate}
-                className="h-14 w-full rounded-2xl bg-[#1E9E63] text-lg font-extrabold text-white transition hover:bg-[#178552]"
+                className="h-14 w-full rounded-2xl border-[1.5px] border-[#167A4C] bg-[#1E9E63] text-lg font-extrabold text-white transition hover:bg-[#178552]"
               >
                 = محاسبه
               </button>
-
-              <div className="pt-2">
-                <div className="mb-2 flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
-                    <History className="size-4 text-emerald-600" /> محاسبات اخیر
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setHistory(loadHistory())}
-                    className="flex items-center gap-1 text-[11px] font-bold text-sky-600"
-                  >
-                    <RefreshCw className="size-3.5" /> بروزرسانی
-                  </button>
-                </div>
-                {history.length === 0 ? (
-                  <p className="py-3 text-center text-xs text-slate-400">تاریخچه‌ای ثبت نشده است</p>
-                ) : (
-                  history.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        setExpression(item.expression);
-                        setResult(item.result);
-                        setError('');
-                      }}
-                      className="mb-2 flex w-full items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-3 py-2.5 text-left dark:border-slate-700 dark:bg-slate-800"
-                    >
-                      <span className="flex-1 truncate text-xs text-slate-500" dir="ltr">{pretty(item.expression)}</span>
-                      <span className="text-base font-extrabold text-emerald-600">{item.result}</span>
-                    </button>
-                  ))
-                )}
-                <p className="mt-1 text-center text-[10px] text-slate-400">تاریخچه روی همین دستگاه ذخیره می‌شود.</p>
-              </div>
             </>
           )}
 

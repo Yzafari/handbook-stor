@@ -45,7 +45,6 @@ import UserTransactions from '../pages/UserTransactions.jsx';
 import MarketPaymentResult from '../pages/MarketPaymentResult.jsx';
 import Notifications from '../pages/Notifications.jsx';
 import Subscription from '../pages/Subscription.jsx';
-import Settings from '../pages/Settings.jsx';
 
 import AdminDashboard from '../pages/admin/AdminDashboard.jsx';
 import Users from '../pages/admin/Users.jsx';
@@ -123,7 +122,7 @@ export function AppRoutes() {
 
           <Route path="/notifications" element={<Notifications />} />
           <Route path="/subscription" element={<Subscription />} />
-          <Route path="/settings" element={<Settings />} />
+          <Route path="/settings" element={<Navigate to="/profile" replace />} />
         </Route>
       </Route>
 

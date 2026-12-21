@@ -6,6 +6,7 @@ import logger from './utils/logger.util.js';
 import { env } from './config/env.js';
 import { closeRedisCache } from './services/cache/redis-cache.js';
 import { attachRealtime } from './services/realtime.service.js';
+import { ensureDefaultPlans } from './services/plan.service.js';
 
 const port = env.PORT;
 const SHUTDOWN_TIMEOUT_MS = 10_000;
@@ -13,6 +14,11 @@ const SHUTDOWN_TIMEOUT_MS = 10_000;
 const server = app.listen(port, () => {
   try { attachRealtime(server); } catch (e) { logger.error('realtime attach failed', { message: e?.message }); }
   logger.info(`Server listening on port ${port}`);
+  // Make sure the one-month, six-month and one-year plans exist so their
+  // purchase flow works even when the seed script was never run.
+  ensureDefaultPlans().catch((error) => {
+    logger.error('Failed to ensure default plans:', { message: error?.message });
+  });
   // A scheduler that fails to start must not take the API down with it: the
   // request path is already serving at this point.
   try {

@@ -152,7 +152,7 @@ export default function CalculatorScreen() {
   const { t } = useAppSettings();
   const { isDark, rowDirection, textAlign } = useDesignTokens();
   const ui = getUi(isDark);
-  const s = useMemo(() => createStyles(ui, rowDirection, textAlign), [ui, rowDirection, textAlign]);
+  const s = useMemo(() => createStyles(ui, rowDirection, textAlign, isDark), [ui, rowDirection, textAlign, isDark]);
 
   const [tab, setTab] = useState<Tab>('Calc');
   const [expression, setExpression] = useState('');
@@ -297,7 +297,7 @@ export default function CalculatorScreen() {
         </Pressable>
       </View>
 
-      <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <ScrollView style={s.scroll} contentContainerStyle={[s.content, tab === 'Calc' && s.calcContent]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <View style={s.tabs}>
           {TAB_ORDER.map(item => (
                           <Pressable key={item} onPress={() => { setTab(item); setError(''); }} style={[s.tab, tab === item && s.tabActive]}
@@ -336,6 +336,7 @@ export default function CalculatorScreen() {
             </LinearGradient>
 
             <View style={s.gridWrap}>
+              <View style={s.keypadPanel}>
               <View style={s.functionRows}>
                 {FUNCTION_ROWS.map((row, index) => (
                   <View key={index} style={[s.functionRow, ltrRow]}>
@@ -395,6 +396,7 @@ export default function CalculatorScreen() {
                     })}
                   </View>
                 ))}
+              </View>
               </View>
             </View>
 
@@ -596,55 +598,62 @@ function GraphChart({ series, gridColor, axisColor, background }: {
   );
 }
 
-const createStyles = (ui: Ui, row: 'row' | 'row-reverse', align: 'left' | 'right') => StyleSheet.create({
+const createStyles = (ui: Ui, row: 'row' | 'row-reverse', align: 'left' | 'right', isDark: boolean) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: ui.bg },
   header: { height: 54, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
   heading: { color: ui.text, fontSize: 18, fontWeight: '800' },
   backBtn: { position: 'absolute', right: 16, width: 40, height: 40, borderRadius: 13, backgroundColor: ui.surface, borderWidth: 1, borderColor: ui.border, alignItems: 'center', justifyContent: 'center' },
+  scroll: { flex: 1 },
   content: { padding: 16, paddingBottom: 40 },
+  // On the calculator tab the content grows to fill the screen so the display
+  // takes the free space and the keypad sits at the bottom.
+  calcContent: { flexGrow: 1, paddingBottom: 20 },
   tabs: { flexDirection: 'row-reverse', justifyContent: 'space-between', marginBottom: 14 },
   tab: { width: KEY_WIDTH, minWidth: 0, minHeight: 44, paddingVertical: 10, paddingHorizontal: 4, borderRadius: 14, backgroundColor: ui.surface, borderWidth: 1, borderColor: ui.border, alignItems: 'center', justifyContent: 'center' },
   tabActive: { backgroundColor: ui.accentSoft, borderColor: ui.accent },
   tabText: { color: ui.muted, fontSize: 14, fontWeight: '700' },
   tabTextActive: { color: ui.accent },
 
-  // Display: dark navy block with the small mode keys on top.
-  display: { borderRadius: 22, padding: 18, minHeight: 208, borderWidth: 1, borderColor: '#16304F' },
+  // Display: dark navy block with the small mode keys on top. It grows to
+  // take the empty space above the keypad.
+  display: { flex: 1, borderRadius: 22, padding: 18, minHeight: 170, borderWidth: 1, borderColor: '#16304F' },
   settingsRow: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 7, marginBottom: 14 },
   settingPill: { minWidth: 40, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 8, backgroundColor: '#2FA36B', alignItems: 'center', justifyContent: 'center' },
   settingSelected: { backgroundColor: '#4BD396' },
   settingDigits: { backgroundColor: '#1E7A4F' },
   settingText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
   displayBody: { flex: 1, alignSelf: 'stretch', justifyContent: 'flex-end' },
-  expression: { color: '#8FB3D9', fontSize: 22, lineHeight: 32, textAlign: 'right', minHeight: 34, fontVariant: ['tabular-nums'], writingDirection: 'ltr' },
-  result: { color: '#5FE3A1', fontSize: 34, lineHeight: 46, fontWeight: '800', textAlign: 'right', alignSelf: 'stretch', marginTop: 6, fontVariant: ['tabular-nums'], writingDirection: 'ltr' },
+  expression: { color: '#8FB3D9', fontSize: 24, lineHeight: 34, textAlign: 'right', minHeight: 36, fontVariant: ['tabular-nums'], writingDirection: 'ltr' },
+  result: { color: '#5FE3A1', fontSize: 38, lineHeight: 50, fontWeight: '800', textAlign: 'right', alignSelf: 'stretch', marginTop: 6, fontVariant: ['tabular-nums'], writingDirection: 'ltr' },
   resultPreview: { color: 'rgba(95,227,161,0.55)' },
   error: { color: '#FFB4AB', fontSize: 12, lineHeight: 18, marginTop: 8, textAlign: align },
 
   // Keypad grid: every row holds four fixed-width key columns with no
   // horizontal gap and no flex-grow, so keys can never shrink into each other.
   gridWrap: { marginTop: 14, alignSelf: 'stretch' },
+  // Framed panel around both key groups so every key has a visible border.
+  keypadPanel: { backgroundColor: isDark ? '#0B1C30' : '#E4EDF6', borderRadius: 20, borderWidth: 1, borderColor: ui.border, padding: 8 },
 
   // Scientific keys: eight compact keys per row, very light blue with dark blue text.
   functionRows: { gap: 6 },
   functionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'stretch' },
-  functionKey: { width: FUNCTION_KEY_WIDTH, flexShrink: 0, height: 32, borderRadius: 9, backgroundColor: '#E7F1FF', borderWidth: 1, borderColor: '#D3E4FA', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 0 },
+  functionKey: { width: FUNCTION_KEY_WIDTH, flexShrink: 0, height: 32, borderRadius: 9, backgroundColor: '#E7F1FF', borderWidth: 1, borderColor: '#B9D2F0', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 0 },
   functionText: { color: '#0B3B6F', fontSize: 10, fontWeight: '700', textAlign: 'center', writingDirection: 'ltr' },
 
   // Main keypad.
-  keypad: { marginTop: 14, gap: KEY_GAP },
+  keypad: { marginTop: 12, gap: KEY_GAP },
   keyRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'stretch' },
-  key: { width: KEY_WIDTH, flexShrink: 0, height: 62, borderRadius: 16, backgroundColor: ui.surface, borderWidth: 1, borderColor: ui.border, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 0 },
-  keyOp: { backgroundColor: '#2FA36B', borderColor: '#278F5D' },
-  keyClear: { backgroundColor: '#FFE5E5', borderColor: '#FFD0D0' },
-  keyDel: { backgroundColor: '#EEF2F7', borderColor: '#E3EAF2' },
-  keyPercent: { backgroundColor: '#E9EDF3', borderColor: '#DDE4EC' },
+  key: { width: KEY_WIDTH, flexShrink: 0, height: 56, borderRadius: 15, backgroundColor: ui.surface, borderWidth: 1.5, borderColor: isDark ? '#3A6699' : '#B9CCE0', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 0 },
+  keyOp: { backgroundColor: '#2FA36B', borderColor: '#1E7A4F' },
+  keyClear: { backgroundColor: '#FFE5E5', borderColor: '#F3B8B8' },
+  keyDel: { backgroundColor: '#EEF2F7', borderColor: '#C9D6E4' },
+  keyPercent: { backgroundColor: '#E9EDF3', borderColor: '#C4D0DE' },
   keyPressed: { opacity: 0.75, transform: [{ scale: 0.97 }] },
   keyText: { color: ui.text, fontSize: 23, fontWeight: '800', textAlign: 'center', writingDirection: 'ltr' },
   keyTextOp: { color: '#FFFFFF', fontSize: 24 },
   keyTextClear: { color: '#D32F2F' },
   keyTextPercent: { color: '#3A4A5E' },
-  equals: { height: 62, borderRadius: 16, backgroundColor: '#1E9E63', alignItems: 'center', justifyContent: 'center', marginTop: 14 },
+  equals: { height: 56, borderRadius: 15, backgroundColor: '#1E9E63', borderWidth: 1.5, borderColor: '#167A4C', alignItems: 'center', justifyContent: 'center', marginTop: 12 },
   equalsText: { color: '#FFFFFF', fontSize: 17, fontWeight: '800' },
 
   panel: { backgroundColor: ui.surface, borderWidth: 1, borderColor: ui.border, borderRadius: 20, padding: 16, gap: 11 },

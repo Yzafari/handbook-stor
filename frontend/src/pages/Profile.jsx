@@ -10,6 +10,9 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../hooks/useToast';
 import StatusBadge from '../components/common/StatusBadge';
 import Pagination from '../components/common/Pagination';
+import ConnectionTestCard from '../components/common/ConnectionTestCard.jsx';
+import { ThemeToggle } from '../components/common/ThemeToggle.jsx';
+import { useNotificationsEnabled } from '../hooks/useNotificationsEnabled.js';
 
 const profileSchema = z.object({
   fullName: z.string().min(2, 'نام کامل الزامی است'),
@@ -42,7 +45,9 @@ const getInitials = (value) => {
 export default function Profile() {
   const navigate = useNavigate();
   const toast = useToast();
-  const { logout, setUser: setAuthUser } = useAuth();
+  const { logout, setUser: setAuthUser, hasAnyRole } = useAuth();
+  const [notificationsEnabled, setNotificationsEnabled] = useNotificationsEnabled();
+  const isAdmin = hasAnyRole('ADMIN', 'SUPER_ADMIN');
 
   const [activeTab, setActiveTab] = useState('profile');
   const [user, setUser] = useState(null);
@@ -229,7 +234,8 @@ export default function Profile() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6" dir="rtl">
-      <h1 className="text-2xl font-bold text-gray-900">تنظیمات پروفایل و حساب</h1>
+      <h1 className="text-2xl font-bold text-gray-900">پروفایل و تنظیمات</h1>
+      <p className="text-sm text-gray-500">اطلاعات حساب، تنظیمات برنامه و اعلان‌ها</p>
 
       {/* Tabs */}
       <div className="border-b border-gray-200">
@@ -251,6 +257,12 @@ export default function Profile() {
             className={`py-4 px-1 border-b-2 font-medium text-sm ${activeTab === 'payments' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}`}
           >
             پرداخت‌ها
+          </button>
+          <button
+            onClick={() => setActiveTab('settings')}
+            className={`py-4 px-1 border-b-2 font-medium text-sm ${activeTab === 'settings' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}`}
+          >
+            تنظیمات برنامه
           </button>
         </nav>
       </div>
@@ -423,6 +435,73 @@ export default function Profile() {
               <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
             </>
           )}
+        </div>
+      )}
+
+      {/* Tab 4: App settings (merged from the old Settings page) */}
+      {activeTab === 'settings' && (
+        <div className="space-y-6">
+          <section className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+            <h2 className="text-lg font-medium text-gray-900 mb-4">نمایش و پوسته</h2>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-gray-600">پوستهٔ فعلی برنامه را عوض کنید.</p>
+              <ThemeToggle />
+            </div>
+          </section>
+
+          <section className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+            <h2 className="text-lg font-medium text-gray-900 mb-4">اعلان‌ها</h2>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <p className="text-sm font-bold text-gray-900">اعلان‌ها</p>
+                <p className="mt-1 text-xs leading-5 text-gray-500">
+                  {notificationsEnabled
+                    ? 'اعلان‌ها فعال است و زنگ اعلان در صفحهٔ اصلی نمایش داده می‌شود.'
+                    : 'اعلان‌ها غیرفعال است.'}
+                </p>
+              </div>
+              <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-bold text-gray-700">
+                <input
+                  type="checkbox"
+                  checked={notificationsEnabled}
+                  onChange={(event) => setNotificationsEnabled(event.target.checked)}
+                  aria-label="فعال یا غیرفعال کردن اعلان‌ها"
+                  className="size-5 accent-indigo-600"
+                />
+                {notificationsEnabled ? 'فعال' : 'غیرفعال'}
+              </label>
+            </div>
+          </section>
+
+          <section className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 space-y-4">
+            <h2 className="text-lg font-medium text-gray-900">اشتراک و حساب</h2>
+            <div className="flex flex-wrap gap-3">
+              <button
+                type="button"
+                onClick={() => navigate('/subscription')}
+                className="px-4 py-2 bg-indigo-600 text-white text-sm rounded-lg hover:bg-indigo-700"
+              >
+                خرید و وضعیت اشتراک
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/pricing')}
+                className="px-4 py-2 border border-gray-300 text-sm rounded-lg hover:bg-gray-50"
+              >
+                پلن‌های اشتراک
+              </button>
+              <button
+                type="button"
+                onClick={async () => { await logout(); navigate('/login', { replace: true }); }}
+                className="px-4 py-2 bg-red-50 text-red-700 text-sm rounded-lg hover:bg-red-100"
+              >
+                خروج از حساب
+              </button>
+            </div>
+          </section>
+
+          {/* Server connection test is visible to admins and super admins only. */}
+          {isAdmin && <ConnectionTestCard />}
         </div>
       )}
     </div>

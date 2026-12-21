@@ -9,10 +9,12 @@ import { EmptyState, ErrorState, LoadingState } from '../components/common/PageS
 import { fetchNotifications, markNotificationRead } from '../services/notifications.service.js';
 import { getErrorMessage } from '../utils/api.js';
 import { formatJalaliDate, toPersianDigits } from '../utils/format.js';
+import { useNotificationsEnabled } from '../hooks/useNotificationsEnabled.js';
 
 export default function Notifications() {
   const toast = useToast();
   const { user } = useAuth();
+  const [notificationsEnabled] = useNotificationsEnabled();
   const [items, setItems] = useState([]);
   const [meta, setMeta] = useState({ page: 1, limit: 20, total: 0, totalPages: 1 });
   const [page, setPage] = useState(1);
@@ -79,6 +81,12 @@ export default function Notifications() {
           <RefreshCw className="size-4" /> بروزرسانی
         </Button>
       </div>
+
+      {!notificationsEnabled && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-bold text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+          اعلان‌ها غیرفعال است. برای فعال‌کردن، به پروفایل و تنظیمات بروید.
+        </div>
+      )}
 
       {loading ? (
         <LoadingState label="در حال دریافت اعلان‌ها..." />

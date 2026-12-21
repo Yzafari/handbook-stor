@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { CreditCard, RefreshCw } from 'lucide-react';
 
 import Button from '../components/ui/Button.jsx';
+import PlanCards from '../components/common/PlanCards.jsx';
 import StatusBadge from '../components/common/StatusBadge.jsx';
 import { EmptyState, ErrorState, LoadingState } from '../components/common/PageState.jsx';
 import { fetchMySubscription } from '../services/subscription.service.js';
@@ -103,6 +104,14 @@ export default function Subscription() {
           </div>
         </section>
       )}
+
+      <section className="space-y-3">
+        <div>
+          <h2 className="text-lg font-black text-slate-900 dark:text-white">پلن‌های اشتراک</h2>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">پلن یک‌ماهه، شش‌ماهه یا یک‌ساله را انتخاب و خریداری کنید.</p>
+        </div>
+        <PlanCards />
+      </section>
     </div>
   );
 }

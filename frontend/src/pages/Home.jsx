@@ -1,11 +1,12 @@
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  Bell, Calculator, Camera, ChevronLeft, ChevronRight, ClipboardList,
+  Bell, BellOff, Calculator, Camera, ChevronLeft, ChevronRight, ClipboardList,
   CreditCard, Gamepad2, Link2, MessageCircle, Receipt, Search, ShieldCheck, Store,
   Users, Zap,
 } from 'lucide-react';
 
 import { useAuth } from '../hooks/useAuth';
+import { useNotificationsEnabled } from '../hooks/useNotificationsEnabled.js';
 import { OpportunitiesSection } from '../features/opportunities/OpportunitiesSection.jsx';
 
 const MODULES = [
@@ -20,6 +21,7 @@ const MODULES = [
 export default function Home() {
   const { user, isAuthenticated } = useAuth();
   const navigate = useNavigate();
+  const [notificationsEnabled] = useNotificationsEnabled();
   const isRTL = true;
   const Chevron = isRTL ? ChevronLeft : ChevronRight;
   const headline = user?.name || user?.fullName
@@ -51,7 +53,7 @@ export default function Home() {
                   className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/30 bg-white/15"
                   aria-label="اعلان‌ها"
                 >
-                  <Bell className="h-5 w-5 text-white" />
+                  {notificationsEnabled ? <Bell className="h-5 w-5 text-white" /> : <BellOff className="h-5 w-5 text-white/70" />}
                 </Link>
               )}
               <Link

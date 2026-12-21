@@ -61,6 +61,30 @@ export function formatToman(value: unknown): string {
 }
 
 /**
+ * Standard plans that the purchase page must always offer: one month, six
+ * months and one year. They use the ids seeded by the backend so payment
+ * requests match the server plans.
+ */
+export const DEFAULT_PLANS: SubscriptionPlan[] = [
+  { id: 'default-plan-1', name: 'اشتراک ماهانه', description: 'دسترسی یک ماهه', price: 100000, priceToman: 100000, durationDays: 30, features: [] },
+  { id: 'default-plan-2', name: 'اشتراک شش‌ماهه', description: 'دسترسی شش ماهه', price: 500000, priceToman: 500000, durationDays: 180, features: [] },
+  { id: 'default-plan-3', name: 'اشتراک سالانه', description: 'دسترسی یک ساله', price: 900000, priceToman: 900000, durationDays: 365, features: [] },
+];
+
+/**
+ * Adds any missing standard plan (one month, six months, one year) to the
+ * plans returned by the server, so the purchase page always offers all three.
+ */
+export function withDefaultPlans(plans: SubscriptionPlan[]): SubscriptionPlan[] {
+  const result = [...plans];
+  for (const fallback of DEFAULT_PLANS) {
+    const covered = result.some(plan => plan.id === fallback.id || plan.durationDays === fallback.durationDays);
+    if (!covered) result.push(fallback);
+  }
+  return result.sort((a, b) => a.durationDays - b.durationDays);
+}
+
+/**
  * Accepts the `/plans` response in any of its shapes (array, `{ data: [] }`
  * or `{ items: [] }`), drops rows without an id or a positive duration, fills
  * missing fields and orders plans from the shortest to the longest.

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { getPlans } from '../../services/plan.service';
 import { formatToman } from '../../utils/format';
+import { planDurationLabel } from '../../features/subscription/subscriptionPlans.js';
 import Skeleton from './Skeleton';
 
 export default function PlanCards() {
@@ -74,7 +75,7 @@ export default function PlanCards() {
             {plan.description && <p className="plan-card__desc">{plan.description}</p>}
             <div className="plan-card__price">
               <span className="plan-card__amount">{formatToman(plan.priceToman)}</span>
-              <span className="plan-card__duration">/ {plan.durationDays} روز</span>
+              <span className="plan-card__duration">/ {planDurationLabel(plan.durationDays)} · {plan.durationDays} روز</span>
             </div>
             <ul className="plan-card__features">
               {(plan.features || []).map((f, fi) => (
