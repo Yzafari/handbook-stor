@@ -90,12 +90,14 @@ const translations = {
 interface AppSettingsContextValue {
   language: AppLanguage;
   theme: AppTheme;
+  notificationsEnabled: boolean;
   direction: 'rtl' | 'ltr';
   isDark: boolean;
   ready: boolean;
   t: (key: TranslationKey, params?: TranslationParams) => string;
   setLanguage: (value: AppLanguage) => Promise<void>;
   setTheme: (value: AppTheme) => Promise<void>;
+  setNotificationsEnabled: (value: boolean) => Promise<void>;
 }
 
 const AppSettingsContext = createContext<AppSettingsContextValue | null>(null);
@@ -104,16 +106,22 @@ export function AppSettingsProvider({ children }: { children: React.ReactNode })
   const systemScheme = useColorScheme();
   const [language, setLanguageState] = useState<AppLanguage>('fa');
   const [theme, setThemeState] = useState<AppTheme>('auto');
+  const [notificationsEnabled, setNotificationsEnabledState] = useState(true);
   const [localHour, setLocalHour] = useState(() => new Date().getHours());
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     let active = true;
-    Promise.all([readSetting<AppLanguage>('language', 'fa'), readSetting<AppTheme>('theme', 'auto')])
-      .then(([storedLanguage, storedTheme]) => {
+    Promise.all([
+      readSetting<AppLanguage>('language', 'fa'),
+      readSetting<AppTheme>('theme', 'auto'),
+      readSetting<boolean>('notificationsEnabled', true),
+    ])
+      .then(([storedLanguage, storedTheme, storedNotifications]) => {
         if (!active) return;
         setLanguageState(['fa', 'ku', 'en'].includes(storedLanguage) ? storedLanguage : 'fa');
         setThemeState(['system', 'light', 'dark', 'auto'].includes(storedTheme) ? storedTheme : 'auto');
+        setNotificationsEnabledState(typeof storedNotifications === 'boolean' ? storedNotifications : true);
       })
       .catch(() => {})
       .finally(() => { if (active) setReady(true); });
@@ -128,15 +136,16 @@ export function AppSettingsProvider({ children }: { children: React.ReactNode })
 
   const setLanguage = useCallback(async (value: AppLanguage) => { setLanguageState(value); await writeSetting('language', value); }, []);
   const setTheme = useCallback(async (value: AppTheme) => { setThemeState(value); await writeSetting('theme', value); }, []);
+  const setNotificationsEnabled = useCallback(async (value: boolean) => { setNotificationsEnabledState(value); await writeSetting('notificationsEnabled', value); }, []);
   const value = useMemo<AppSettingsContextValue>(() => ({
-    language, theme, direction: language === 'en' ? 'ltr' : 'rtl', isDark: theme === 'dark' || (theme === 'system' && systemScheme === 'dark') || (theme === 'auto' && (localHour >= 18 || localHour < 6)), ready,
+    language, theme, notificationsEnabled, direction: language === 'en' ? 'ltr' : 'rtl', isDark: theme === 'dark' || (theme === 'system' && systemScheme === 'dark') || (theme === 'auto' && (localHour >= 18 || localHour < 6)), ready,
     t: (key, params) => {
       const template: string = translations[language][key] || translations.fa[key];
       if (!params) return template;
       return template.replace(/\{(\w+)\}/g, (match, name: string) => (name in params ? String(params[name]) : match));
     },
-    setLanguage, setTheme,
-  }), [language, theme, systemScheme, localHour, ready, setLanguage, setTheme]);
+    setLanguage, setTheme, setNotificationsEnabled,
+  }), [language, theme, notificationsEnabled, systemScheme, localHour, ready, setLanguage, setTheme, setNotificationsEnabled]);
 
   return <AppSettingsContext.Provider value={value}>{children}</AppSettingsContext.Provider>;
 }

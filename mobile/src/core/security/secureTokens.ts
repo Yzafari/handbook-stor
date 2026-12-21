@@ -82,6 +82,7 @@ export type CachedUser = {
   role: 'USER' | 'ADMIN' | 'SUPER_ADMIN';
   jobRole: string | null;
   province: string | null;
+  avatarUrl?: string | null;
 };
 
 export async function saveCachedUser(user: CachedUser): Promise<void> {
@@ -101,6 +102,7 @@ export async function readCachedUser(): Promise<CachedUser | null> {
       phoneNumber: typeof user.phoneNumber === 'string' ? user.phoneNumber : null,
       jobRole: typeof user.jobRole === 'string' ? user.jobRole : null,
       province: typeof user.province === 'string' ? user.province : null,
+      avatarUrl: typeof user.avatarUrl === 'string' ? user.avatarUrl : null,
     };
   } catch { return null; }
 }

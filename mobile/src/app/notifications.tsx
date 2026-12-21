@@ -46,7 +46,7 @@ function formatNotificationDate(value: string, language: string): string {
 }
 
 export default function NotificationsScreen() {
-  const { t, language } = useAppSettings();
+  const { t, language, notificationsEnabled } = useAppSettings();
   const { isDark, textAlign, rowDirection } = useDesignTokens();
   const ui = getUi(isDark);
 
@@ -248,6 +248,13 @@ export default function NotificationsScreen() {
       scroll={false}
       contentStyle={styles.screenContent}
     >
+      {!notificationsEnabled && (
+        <View style={[styles.disabledCard, { backgroundColor: ui.surfaceAlt, borderColor: ui.border }]}>
+          <Text style={[styles.disabledText, { color: ui.muted, textAlign }]}>
+            اعلان‌ها غیرفعال است. برای فعال‌سازی به «پروفایل و تنظیمات» بروید.
+          </Text>
+        </View>
+      )}
       <View style={styles.summaryCard}>
         <View style={[styles.summaryRow, { flexDirection: rowDirection }]}>
           <View style={styles.summaryIcon}>
@@ -389,6 +396,16 @@ const createStyles = (
     screenContent: {
       flex: 1,
       paddingBottom: 8,
+    },
+    disabledCard: {
+      borderWidth: 1,
+      borderRadius: 14,
+      padding: 12,
+      marginBottom: 10,
+    },
+    disabledText: {
+      fontSize: 11,
+      lineHeight: 19,
     },
     summaryCard: {
       backgroundColor: ui.surface,

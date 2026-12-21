@@ -4,7 +4,7 @@ import { useGuestAccess } from './GuestAccessContext';
 
 // After the 7-day guest window, these routes stay open. Home is the launcher:
 // it shows the lock notice and the way to the market.
-const GUEST_ALLOWED_PATHS = ['/market', '/login', '/signup', '/guest-locked', '/settings', '/connection-test'];
+const GUEST_ALLOWED_PATHS = ['/market', '/login', '/signup', '/guest-locked', '/profile', '/settings'];
 
 export function isGuestAllowedPath(pathname: string): boolean {
   const path = (pathname || '/').split('?')[0];

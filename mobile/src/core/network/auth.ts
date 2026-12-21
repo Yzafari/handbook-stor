@@ -10,6 +10,7 @@ export type AuthUser = {
   role: 'USER' | 'ADMIN' | 'SUPER_ADMIN';
   jobRole: string | null;
   province: string | null;
+  avatarUrl?: string | null;
 };
 export type AuthResponse = { accessToken: string; refreshToken: string; user: AuthUser };
 

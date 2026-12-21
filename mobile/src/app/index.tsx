@@ -1,13 +1,15 @@
 import React, { useMemo } from 'react';
-import { ImageBackground, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { Image, ImageBackground, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  Bell, Calculator, Camera, ChevronLeft, ChevronRight, ClipboardList, CreditCard,
+  Bell, BellOff, Calculator, Camera, ChevronLeft, ChevronRight, ClipboardList, CreditCard,
   Gamepad2, Link2, MessageCircle, Receipt, Search, ShieldCheck, Store, Users, Zap,
   type LucideIcon,
 } from 'lucide-react-native';
+import { getApiBaseUrl } from '../core/network/api';
+import { resolveAvatarUrl } from '../features/profile/profile';
 import { getHomeModules, type AppModule } from '../core/modules/registry';
 import { useAppSettings } from '../core/settings/AppSettingsContext';
 import { useDesignTokens } from '../core/theme/useDesignTokens';
@@ -44,7 +46,7 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { locked: guestLocked } = useGuestAccess();
-  const { t } = useAppSettings();
+  const { t, notificationsEnabled } = useAppSettings();
   const { isDark, isRTL, rowDirection, textAlign } = useDesignTokens();
   const ui = getUi(isDark);
   const s = useMemo(() => createStyles(ui, rowDirection, textAlign, isRTL), [ui, rowDirection, textAlign, isRTL]);
@@ -60,6 +62,9 @@ export default function HomeScreen() {
   const sorted = [...modules].sort((a, b) => Number(isLive(b)) - Number(isLive(a)));
   const headline = user?.name ? t('greetingWithName', { name: user.name }) : t('greeting');
   const Chevron = isRTL ? ChevronLeft : ChevronRight;
+  const avatarSource = useMemo(() => {
+    try { return resolveAvatarUrl(user?.avatarUrl, getApiBaseUrl()); } catch { return null; }
+  }, [user?.avatarUrl]);
 
   return (
     <View style={s.root}>
@@ -86,12 +91,14 @@ export default function HomeScreen() {
 				  accessibilityLabel={t('notifications')}
 				  hitSlop={6}
 				>
-				  <Bell size={18} color="#FFFFFF" />
+				  {notificationsEnabled ? <Bell size={18} color="#FFFFFF" /> : <BellOff size={18} color="rgba(255,255,255,0.7)" />}
 				</Pressable>
 			  )}
 
 			  <Pressable style={s.avatar} onPress={() => router.push('/profile')} accessibilityRole="button" accessibilityLabel={t('profile')}>
-				<Text style={s.avatarText}>{getJobRoleAvatar(user?.jobRole)}</Text>
+				{avatarSource
+				  ? <Image source={{ uri: avatarSource }} style={s.avatarImage} resizeMode="cover" />
+				  : <Text style={s.avatarText}>{getJobRoleAvatar(user?.jobRole)}</Text>}
 			  </Pressable>
 			</View>
           </View>
@@ -215,7 +222,8 @@ const createStyles = (ui: Ui, row: 'row' | 'row-reverse', align: 'left' | 'right
   brandRow: { flexDirection: row, alignItems: 'center', gap: 10 },
   brandChip: { width: 34, height: 34, borderRadius: 11, backgroundColor: '#FFC21A', alignItems: 'center', justifyContent: 'center' },
   brandName: { color: '#FFFFFF', fontSize: 20, fontWeight: '800' },
-  avatar: { width: 46, height: 46, borderRadius: 23, backgroundColor: 'rgba(255,255,255,0.16)', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.5)', alignItems: 'center', justifyContent: 'center' },
+  avatar: { width: 46, height: 46, borderRadius: 23, backgroundColor: 'rgba(255,255,255,0.16)', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.5)', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  avatarImage: { width: 46, height: 46, borderRadius: 23 },
   avatarText: { fontSize: 24 },
   headline: { color: '#FFFFFF', fontSize: 24, lineHeight: 34, fontWeight: '800', marginTop: 26, textAlign: align },
   search: { flexDirection: row, alignItems: 'center', gap: 10, marginTop: -26, marginHorizontal: 16, paddingHorizontal: 14, minHeight: 54, borderRadius: 18, backgroundColor: ui.surface, borderWidth: 1, borderColor: ui.border, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 6 },

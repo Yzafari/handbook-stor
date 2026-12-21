@@ -1,13 +1,20 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { Redirect } from 'expo-router';
 import { AppScreen } from '../features/common/AppScreen';
 import { ConnectionTestCard } from '../features/diagnostics/ConnectionTestCard';
+import { useAuth } from '../core/auth/AuthContext';
+import { canUseConnectionTest } from '../features/profile/profile';
 import { useDesignTokens } from '../core/theme/useDesignTokens';
 import { getUi } from '../core/theme/gridhandUi';
 
 export default function ConnectionTestScreen() {
+  const { user } = useAuth();
   const { isDark, textAlign } = useDesignTokens();
   const ui = getUi(isDark);
+
+  // Only admins and super admins can see or run the server connection test.
+  if (!canUseConnectionTest(user)) return <Redirect href="/profile" />;
 
   return (
     <AppScreen title="تست اتصال به سرور" subtitle="آدرس API و پاسخ /api/v1/health">

@@ -20,7 +20,8 @@ type AuthContextValue = {
   login: (phoneNumber: string, password: string) => Promise<void>;
   register: (input: RegisterInput) => Promise<void>;
   logout: () => Promise<void>;
-  updateProfile: (patch: { province?: string; jobRole?: string }) => Promise<void>;
+  updateProfile: (patch: { fullName?: string; phone?: string; province?: string; jobRole?: string }) => Promise<void>;
+  applyAvatar: (avatarUrl: string) => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -122,7 +123,7 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
     setSessionAuthenticated(true);
   }, []);
 
-  const updateProfile = useCallback(async (patch: { province?: string; jobRole?: string }) => {
+  const updateProfile = useCallback(async (patch: { fullName?: string; phone?: string; province?: string; jobRole?: string }) => {
     const response = await api.patch('/users/me', patch);
     const updated = response.data?.data?.user as AuthUser | undefined;
     if (!updated) return;
@@ -151,6 +152,14 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
     await saveCachedUser(current);
   }, []);
 
+  const applyAvatar = useCallback(async (avatarUrl: string) => {
+    const current = userRef.current;
+    if (!current) return;
+    const next = { ...current, avatarUrl };
+    setUser(next);
+    await saveCachedUser(next);
+  }, []);
+
   const logout = useCallback(async () => {
     const userId = userRef.current?.id;
     try { await performLogout(); }
@@ -170,8 +179,8 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
         : 'offline-unverified';
 
   const value = useMemo(
-    () => ({ user, loading, status, login, register, logout, updateProfile }),
-    [user, loading, status, login, register, logout, updateProfile],
+    () => ({ user, loading, status, login, register, logout, updateProfile, applyAvatar }),
+    [user, loading, status, login, register, logout, updateProfile, applyAvatar],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

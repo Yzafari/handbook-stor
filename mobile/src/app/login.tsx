@@ -3,7 +3,7 @@ import { ActivityIndicator, ImageBackground, KeyboardAvoidingView, Platform, Pre
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Wifi, Zap } from 'lucide-react-native';
+import { Zap } from 'lucide-react-native';
 import { useAuth } from '../core/auth/AuthContext';
 import { useAppSettings } from '../core/settings/AppSettingsContext';
 import { apiErrorMessage } from '../core/network/errors';
@@ -59,10 +59,6 @@ export default function LoginScreen() {
             <Pressable style={styles.secondary} onPress={() => router.replace('/signup')}>
               <Text style={styles.secondaryText}>حساب ندارید؟ ثبت‌نام کنید</Text>
             </Pressable>
-            <Pressable style={styles.diagnostic} onPress={() => router.push('/connection-test')}>
-              <Wifi size={15} color="#8CC8FF" />
-              <Text style={styles.diagnosticText}>تست اتصال به سرور (آدرس API و سلامت)</Text>
-            </Pressable>
             <Pressable style={styles.secondary} onPress={() => router.replace('/')}><Text style={styles.guestText}>{t('continueGuest')}</Text></Pressable>
           </ScrollView>
         </KeyboardAvoidingView>
@@ -87,7 +83,5 @@ const styles = StyleSheet.create({
   primaryText: { color: '#04140E', fontWeight: '800', fontSize: 16 },
   secondary: { padding: 12, alignItems: 'center' },
   secondaryText: { color: '#8CC8FF', fontWeight: '700' },
-  diagnostic: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 6, padding: 10 },
-  diagnosticText: { color: '#8CC8FF', fontSize: 11, fontWeight: '600' },
   guestText: { color: 'rgba(255,255,255,0.7)', fontWeight: '600' },
 });
