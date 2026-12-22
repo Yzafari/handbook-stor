@@ -36,7 +36,7 @@ export function StaticTableViewer({ data }: StaticTableViewerProps) {
   return (
     <View className="gap-3">
       <View className="gap-1">
-        <Text className="text-right text-sm font-bold text-gray-900 dark:text-white">
+        <Text className="text-right text-base font-bold text-gray-900 dark:text-white">
           {title}
         </Text>
         {unit ? (
@@ -59,7 +59,7 @@ export function StaticTableViewer({ data }: StaticTableViewerProps) {
                     : 'justify-center px-3 py-3'
                 }
               >
-                <Text className="text-right text-xs font-bold text-gray-900 dark:text-white">
+                <Text className="text-right text-sm font-bold text-gray-900 dark:text-white">
                   {column.label}
                 </Text>
               </View>

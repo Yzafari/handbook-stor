@@ -244,7 +244,7 @@ export default function FeederScreen() {
           <ArrowRight size={20} color={isDark ? '#E5E7EB' : '#111827'} />
         </TouchableOpacity>
 
-        <Text className="text-lg font-bold text-gray-900 dark:text-white">تحلیل فیدر</Text>
+        <Text className="text-xl font-bold text-gray-900 dark:text-white">تحلیل فیدر</Text>
 
         <View className="h-10 w-10" />
       </View>
@@ -252,7 +252,7 @@ export default function FeederScreen() {
       <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView className="flex-1" contentContainerClassName="gap-4 px-4 py-4 pb-12" keyboardShouldPersistTaps="handled">
           <View className="rounded-2xl border border-blue-200 bg-blue-50 p-3 dark:border-blue-900 dark:bg-blue-950">
-            <Text className="text-right text-[11px] leading-5 text-blue-800 dark:text-blue-200">
+            <Text className="text-right text-[11px] leading-6 text-blue-800 dark:text-blue-200">
               مدل مقدماتی پخش بار فیدر شعاعی سه‌فاز متعادل با مسیر اصلی واحد: جریان هر قطعه، پروفیل ولتاژ،
               تلفات اهمی و برداشت‌های مهندسی. نتایج جایگزین پخش بار معتبر نیست.
             </Text>
@@ -270,7 +270,7 @@ export default function FeederScreen() {
 
           <View className="gap-3">
             <View className="flex-row items-center justify-between">
-              <Text className="text-sm font-bold text-gray-900 dark:text-white">قطعات خط</Text>
+              <Text className="text-base font-bold text-gray-900 dark:text-white">قطعات خط</Text>
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel="افزودن قطعه خط"
@@ -291,7 +291,7 @@ export default function FeederScreen() {
                 className="gap-2 rounded-2xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900"
               >
                 <View className="flex-row items-center justify-between">
-                  <Text className="text-xs font-bold text-gray-700 dark:text-gray-200">قطعه {index + 1}</Text>
+                  <Text className="text-sm font-bold text-gray-700 dark:text-gray-200">قطعه {index + 1}</Text>
                   <TouchableOpacity
                     accessibilityRole="button"
                     accessibilityLabel={`حذف قطعه ${index + 1}`}
@@ -334,7 +334,7 @@ export default function FeederScreen() {
 
           <View className="gap-3">
             <View className="flex-row items-center justify-between">
-              <Text className="text-sm font-bold text-gray-900 dark:text-white">بارهای متصل</Text>
+              <Text className="text-base font-bold text-gray-900 dark:text-white">بارهای متصل</Text>
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel="افزودن بار"
@@ -361,7 +361,7 @@ export default function FeederScreen() {
                 className="gap-2 rounded-2xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900"
               >
                 <View className="flex-row items-center justify-between">
-                  <Text className="text-xs font-bold text-gray-700 dark:text-gray-200">بار {index + 1}</Text>
+                  <Text className="text-sm font-bold text-gray-700 dark:text-gray-200">بار {index + 1}</Text>
                   <TouchableOpacity
                     accessibilityRole="button"
                     accessibilityLabel={`حذف بار ${index + 1}`}
@@ -410,17 +410,17 @@ export default function FeederScreen() {
             className="flex-row items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-3.5"
           >
             <Zap size={18} color="#FFFFFF" />
-            <Text className="text-base font-bold text-white">تحلیل فیدر</Text>
+            <Text className="text-lg font-bold text-white">تحلیل فیدر</Text>
           </TouchableOpacity>
 
           {!!error ? (
-            <Text className="text-right text-xs leading-5 text-red-600 dark:text-red-400">{error}</Text>
+            <Text className="text-right text-sm leading-6 text-red-600 dark:text-red-400">{error}</Text>
           ) : null}
 
           {result ? (
             <View className="gap-3">
               <View className="gap-1 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
-                <Text className="mb-1 text-right text-sm font-bold text-gray-900 dark:text-white">جمع‌بندی</Text>
+                <Text className="mb-1 text-right text-base font-bold text-gray-900 dark:text-white">جمع‌بندی</Text>
                 <SummaryRow label="توان اکتیو کل" value={`${formatNumber(result.totalPKW, 2)} kW`} />
                 <SummaryRow label="توان راکتیو کل" value={`${formatNumber(result.totalQKvar, 2)} kvar`} />
                 <SummaryRow label="ولتاژ انتهای فیدر" value={`${formatNumber(result.endVoltageKV, 4)} kV`} />
@@ -441,7 +441,7 @@ export default function FeederScreen() {
               </View>
 
               <View className="gap-2 rounded-2xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
-                <Text className="text-right text-sm font-bold text-gray-900 dark:text-white">پروفیل ولتاژ</Text>
+                <Text className="text-right text-base font-bold text-gray-900 dark:text-white">پروفیل ولتاژ</Text>
                 <FeederVoltageChart
                   points={result.voltagePoints}
                   min={minVoltage}
@@ -456,7 +456,7 @@ export default function FeederScreen() {
               </View>
 
               <View className="gap-2 rounded-2xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
-                <Text className="text-right text-sm font-bold text-gray-900 dark:text-white">جدول قطعات</Text>
+                <Text className="text-right text-base font-bold text-gray-900 dark:text-white">جدول قطعات</Text>
                 {result.sectionResults.map((section) => (
                   <View
                     key={section.section}
@@ -482,7 +482,7 @@ export default function FeederScreen() {
               </View>
 
               <View className="gap-2 rounded-2xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
-                <Text className="text-right text-sm font-bold text-gray-900 dark:text-white">برداشت مهندسی مقدماتی</Text>
+                <Text className="text-right text-base font-bold text-gray-900 dark:text-white">برداشت مهندسی مقدماتی</Text>
                 {result.observations.map((observation) => (
                   <View key={observation.title} className="gap-1">
                     <View className="flex-row items-center justify-between">
@@ -502,7 +502,7 @@ export default function FeederScreen() {
                         }
                       />
                     </View>
-                    <Text className="text-right text-[10px] leading-5 text-gray-500 dark:text-gray-400">
+                    <Text className="text-right text-[10px] leading-6 text-gray-500 dark:text-gray-400">
                       {observation.text}
                     </Text>
                   </View>
@@ -510,9 +510,9 @@ export default function FeederScreen() {
               </View>
 
               <View className="gap-1 rounded-2xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
-                <Text className="text-right text-xs font-bold text-gray-900 dark:text-white">محدودیت‌های مدل</Text>
+                <Text className="text-right text-sm font-bold text-gray-900 dark:text-white">محدودیت‌های مدل</Text>
                 {FEEDER_LIMITATIONS.map((item) => (
-                  <Text key={item} className="text-right text-[10px] leading-5 text-gray-500 dark:text-gray-400">
+                  <Text key={item} className="text-right text-[10px] leading-6 text-gray-500 dark:text-gray-400">
                     · {item}
                   </Text>
                 ))}
@@ -528,7 +528,7 @@ export default function FeederScreen() {
                 className="flex-row items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3.5"
               >
                 <FileDown size={18} color="#FFFFFF" />
-                <Text className="text-sm font-bold text-white">پرینت / دریافت PDF گزارش</Text>
+                <Text className="text-base font-bold text-white">پرینت / دریافت PDF گزارش</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -541,7 +541,7 @@ export default function FeederScreen() {
                 style={{ opacity: csvBusy ? 0.6 : 1 }}
               >
                 <Table size={18} color="#FFFFFF" />
-                <Text className="text-sm font-bold text-white">خروجی اکسل (CSV)</Text>
+                <Text className="text-base font-bold text-white">خروجی اکسل (CSV)</Text>
               </TouchableOpacity>
             </View>
           ) : null}

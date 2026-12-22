@@ -17,6 +17,8 @@ import OhmLawScreen from '../../features/technical-tools/tools/electrical/ohm-la
 import TransformerScreen from '../../features/technical-tools/tools/electrical/transformer/TransformerScreen';
 import VoltageDropScreen from '../../features/technical-tools/tools/electrical/voltage-drop/VoltageDropScreen';
 import { PhotoReferenceScreen } from '../../features/technical-tools/components/PhotoReferenceScreen';
+import FloatingCalculator from '../../features/technical-tools/components/FloatingCalculator';
+import FinancialToolScreen from '../../features/technical-tools/tools/financial/FinancialToolScreen';
 import { REFERENCE_PHOTOS } from '../../features/technical-tools/data/referencePhotos';
 import { useDesignTokens } from '../../core/theme/useDesignTokens';
 import { getUi } from '../../core/theme/gridhandUi';
@@ -52,13 +54,25 @@ export default function ToolRoute() {
   // Photo-only reference tools share one screen; their content is the image.
   const photo = id ? REFERENCE_PHOTOS[id] : undefined;
 
+  if (id?.startsWith('financial.')) {
+    return (
+      <View style={styles.wrap}>
+        <FinancialToolScreen toolId={id} />
+        <FloatingCalculator />
+      </View>
+    );
+  }
+
   if (photo) {
     return (
-      <PhotoReferenceScreen
-        title={photo.title}
-        source={photo.source}
-        fileName={photo.fileName}
-      />
+      <View style={styles.wrap}>
+        <PhotoReferenceScreen
+          title={photo.title}
+          source={photo.source}
+          fileName={photo.fileName}
+        />
+        <FloatingCalculator />
+      </View>
     );
   }
 
@@ -72,9 +86,15 @@ export default function ToolRoute() {
     );
   }
 
-  return <Screen />;
+  return (
+    <View style={styles.wrap}>
+      <Screen />
+      <FloatingCalculator />
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
+  wrap: { flex: 1 },
   empty: { borderWidth: 1, borderRadius: 16, padding: 18 },
 });

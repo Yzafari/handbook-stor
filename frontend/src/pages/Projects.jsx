@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BookOpen, BriefcaseBusiness, Plus } from 'lucide-react';
+import { BookOpen, BriefcaseBusiness, MessageCircle, Plus } from 'lucide-react';
 
 import Notebook from './Notebook.jsx';
 
@@ -21,6 +21,33 @@ const STATUS_LABELS = {
 
 const inputClass =
   'w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20 dark:border-slate-700 dark:bg-slate-950';
+
+const TABS = [
+  { key: 'projects', label: 'پروژه‌های من', Icon: null },
+  { key: 'chat', label: 'چت پروژه‌های من', Icon: MessageCircle },
+  { key: 'notebook', label: 'دفترچه فنی', Icon: BookOpen },
+];
+
+function TabBar({ tab, onChange }) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {TABS.map(({ key, label, Icon }) => (
+        <button
+          key={key}
+          type="button"
+          onClick={() => onChange(key)}
+          className={`inline-flex items-center gap-1 rounded-full px-4 py-1.5 text-xs font-bold ${
+            tab === key
+              ? 'bg-violet-600 text-white'
+              : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
+          }`}
+        >
+          {Icon && <Icon className="size-3.5" />} {label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export default function Projects() {
   const toast = useToast();
@@ -87,22 +114,51 @@ export default function Projects() {
   if (tab === 'notebook') {
     return (
       <div className="space-y-6">
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => setTab('projects')}
-            className="rounded-full px-4 py-1.5 text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
-          >
-            پروژه‌های من
-          </button>
-          <button
-            type="button"
-            className="rounded-full px-4 py-1.5 text-xs font-bold bg-violet-600 text-white"
-          >
-            دفترچه فنی
-          </button>
-        </div>
+        <TabBar tab={tab} onChange={setTab} />
         <Notebook />
+      </div>
+    );
+  }
+
+  if (tab === 'chat') {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h1 className="text-2xl font-black text-slate-900 dark:text-white">چت پروژه‌های من</h1>
+          <p className="mt-1 text-base leading-7 text-slate-500 dark:text-slate-400">
+            گفت‌وگوی اختصاصی هر پروژه را که عضو فعال آن هستید، از همین‌جا باز کنید.
+          </p>
+        </div>
+        <TabBar tab={tab} onChange={setTab} />
+        {loading ? (
+          <LoadingState label="در حال دریافت پروژه‌ها..." />
+        ) : error ? (
+          <ErrorState message={error} onRetry={() => load()} />
+        ) : projects.length === 0 ? (
+          <EmptyState
+            icon={MessageCircle}
+            title="هنوز عضو هیچ پروژه‌ای نیستید"
+            description="پس از عضویت در پروژه، گفت‌وگوی اختصاصی آن همین‌جا در دسترس است."
+          />
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2">
+            {projects.map((project) => (
+              <Link
+                key={project.id}
+                to={`/projects/${encodeURIComponent(project.id)}#project-chat`}
+                className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-5 transition hover:-translate-y-0.5 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+              >
+                <MessageCircle className="size-5 text-violet-600 dark:text-violet-300" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-base font-bold text-slate-900 dark:text-white">{project.name}</p>
+                  <p className="mt-1 truncate text-xs text-slate-500 dark:text-slate-400" dir="ltr">
+                    {project.code}
+                  </p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
       </div>
     );
   }
@@ -116,29 +172,8 @@ export default function Projects() {
             پروژه‌هایی که عضو فعال آن‌ها هستید. دسترسی‌ها در سرور کنترل می‌شود.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setTab('projects')}
-            className={`rounded-full px-4 py-1.5 text-xs font-bold ${
-              tab === 'projects'
-                ? 'bg-violet-600 text-white'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
-            }`}
-          >
-            پروژه‌های من
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('notebook')}
-            className={`rounded-full px-4 py-1.5 text-xs font-bold ${
-              tab === 'notebook'
-                ? 'bg-violet-600 text-white'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
-            }`}
-          >
-            <BookOpen className="inline size-3.5 me-1" /> دفترچه فنی
-          </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <TabBar tab={tab} onChange={setTab} />
           <Button type="button" onClick={() => setShowForm((value) => !value)}>
             <Plus className="size-4" /> {showForm ? 'بستن فرم' : 'پروژه جدید'}
           </Button>

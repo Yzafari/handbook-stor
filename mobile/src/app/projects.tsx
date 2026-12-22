@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 
-import { BriefcaseBusiness, BookOpen, Plus } from 'lucide-react-native';
+import { BriefcaseBusiness, BookOpen, MessageCircle, Plus } from 'lucide-react-native';
 import NotebookScreen from './notebook';
 import { AppScreen } from '../features/common/AppScreen';
 import { useAuth } from '../core/auth/AuthContext';
@@ -76,7 +76,7 @@ export default function ProjectsScreen() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState('');
-  const [tab, setTab] = useState<'projects' | 'notebook'>('projects');
+  const [tab, setTab] = useState<'projects' | 'chat' | 'notebook'>('projects');
 
   const persistCache = useCallback(
     async (next: Project[]) => {
@@ -177,6 +177,10 @@ export default function ProjectsScreen() {
       <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
         <Pressable onPress={() => setTab('projects')} style={[styles.tabBtn, { backgroundColor: tab === 'projects' ? ui.accent : ui.surface, borderColor: ui.border }]}>
           <Text style={{ color: tab === 'projects' ? '#FFFFFF' : ui.text, fontWeight: '800', fontSize: 12 }}>پروژه‌های من</Text>
+        </Pressable>
+        <Pressable onPress={() => setTab('chat')} style={[styles.tabBtn, { backgroundColor: tab === 'chat' ? ui.accent : ui.surface, borderColor: ui.border }]}>
+          <MessageCircle size={14} color={tab === 'chat' ? '#FFFFFF' : ui.text} />
+          <Text style={{ color: tab === 'chat' ? '#FFFFFF' : ui.text, fontWeight: '800', fontSize: 12, marginStart: 4 }}>چت پروژه‌های من</Text>
         </Pressable>
         <Pressable onPress={() => setTab('notebook')} style={[styles.tabBtn, { backgroundColor: tab === 'notebook' ? ui.accent : ui.surface, borderColor: ui.border }]}>
           <BookOpen size={14} color={tab === 'notebook' ? '#FFFFFF' : ui.text} />
@@ -438,6 +442,40 @@ export default function ProjectsScreen() {
           </View>
         </Pressable>
       ))}
+        </>
+      ) : tab === 'chat' ? (
+        <>
+          {loading ? (
+            <View style={styles.loading}>
+              <ActivityIndicator color={ui.accent} />
+              <Text style={{ color: ui.muted, fontSize: 12 }}>در حال دریافت پروژه‌ها...</Text>
+            </View>
+          ) : projects.length === 0 ? (
+            <Text style={{ color: ui.muted, textAlign, fontSize: 12, marginTop: 12, lineHeight: 22 }}>
+              هنوز عضو هیچ پروژه‌ای نیستید. پس از عضویت در پروژه، گفت‌وگوی اختصاصی آن همین‌جا در دسترس است.
+            </Text>
+          ) : (
+            projects.map((project) => (
+              <Pressable
+                key={project.id}
+                onPress={() =>
+                  router.push({
+                    pathname: '/project/[id]',
+                    params: { id: project.id },
+                  })
+                }
+                style={[styles.card, { backgroundColor: ui.surface, borderColor: ui.border, flexDirection: rowDirection, alignItems: 'center', gap: 10 }]}
+              >
+                <MessageCircle size={18} color={ui.accent} />
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.title, { color: ui.text, textAlign }]}>{project.name}</Text>
+                  <Text style={{ color: ui.muted, fontSize: 10, marginTop: 3, textAlign, writingDirection: 'ltr' }}>
+                    {project.code}
+                  </Text>
+                </View>
+              </Pressable>
+            ))
+          )}
         </>
       ) : (
         <NotebookScreen embedded onBack={() => setTab('projects')} />

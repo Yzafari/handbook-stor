@@ -63,7 +63,8 @@ export function printElementToPdf(element: HTMLElement | null, title = 'گزار
     #print-root * { max-height: none !important; overflow: visible !important; }
     #print-root .overflow-x-auto, #print-root .overflow-auto { overflow: visible !important; }
     #print-root table { width: 100%; page-break-inside: auto; }
-    #print-root tr { page-break-inside: avoid; }
+    #print-root tr, #print-root article, #print-root li { page-break-inside: avoid; break-inside: avoid; }
+    #print-root pre { white-space: pre-wrap; word-break: break-word; }
     #print-root input, #print-root select, #print-root textarea {
       border-color: #cbd5e1 !important;
       background: #ffffff !important;

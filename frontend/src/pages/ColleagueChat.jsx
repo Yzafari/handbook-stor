@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MessageCirclePlus, ShieldCheck, Users } from 'lucide-react';
 
@@ -15,6 +15,9 @@ import {
   leavePublicChat,
   getPublicParticipants,
 } from '../services/chat.service.js';
+
+const GROUP_RULES =
+  'لطفا در این گروه فقط سوالات و مشکلات فنی و مهندسی جهت استفاده از تجربه همکاران در سایر نقاط کشور پرسیده شود، هرگونه سوالات غیر مرتبط باعث خروج دائمی از این گروه توسط ادمین می‌شود.';
 
 export default function ColleagueChat() {
   const { user } = useAuth();
@@ -51,6 +54,21 @@ export default function ColleagueChat() {
     void load();
   }, [load]);
 
+  const leaveTimerRef = useRef(null);
+  useEffect(() => {
+    if (leaveTimerRef.current) {
+      clearTimeout(leaveTimerRef.current);
+      leaveTimerRef.current = null;
+    }
+    return () => {
+      leaveTimerRef.current = setTimeout(() => {
+        if (info?.membership?.isMember) {
+          void leavePublicChat().catch(() => {});
+        }
+      }, 0);
+    };
+  }, [info?.membership?.isMember]);
+
   useEffect(() => {
     const unsubscribe = subscribeRealtime((event, payload) => {
       if (event === 'chat.member.updated' && payload?.userId === user?.id) {
@@ -73,20 +91,6 @@ export default function ColleagueChat() {
     }
   };
 
-  const handleLeave = async () => {
-    if (typeof window !== 'undefined' && !window.confirm('از گفت‌وگوی عمومی خارج شوید؟')) return;
-    setBusy(true);
-    try {
-      await leavePublicChat();
-      toast.success('از گفت‌وگوی عمومی خارج شدید.');
-      await load();
-    } catch (err) {
-      toast.error(getErrorMessage(err, 'خروج از گفت‌وگو ناموفق بود.'));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   if (loading) return <LoadingState label="در حال دریافت گفت‌وگوی همکاران..." />;
   if (error) return <ErrorState message={error} onRetry={load} />;
   if (!info) return null;
@@ -98,9 +102,8 @@ export default function ColleagueChat() {
           <h1 className="flex items-center gap-2 text-2xl font-black text-slate-900 dark:text-white">
             <Users className="size-6" /> گفت‌وگوی عمومی همکاران صنعت برق
           </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            پیام‌ها روی سرور ذخیره می‌شوند و بین وب و موبایل همگام‌سازی می‌شوند. برای صدا زدن همکار از
-            @نام‌اختصاری استفاده کنید.
+          <p className="mt-1 max-w-3xl text-base leading-7 text-slate-500 dark:text-slate-400">
+            {GROUP_RULES}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -112,15 +115,14 @@ export default function ColleagueChat() {
               <ShieldCheck className="size-4" /> مدیریت اعضای گروه عمومی
             </Link>
           )}
-          {info.membership?.isMember && (
-            <Button type="button" variant="outline" loading={busy} onClick={handleLeave} className="text-xs">
-              خروج از گروه عمومی
-            </Button>
-          )}
         </div>
       </div>
 
-      {info.membership?.disabledByAdmin ? (
+      {info.isClosed ? (
+        <div className="rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+          گفت‌وگوی عمومی توسط مدیر غیرفعال شده است. برای فعال‌سازی با مدیر سامانه تماس بگیرید.
+        </div>
+      ) : info.membership?.disabledByAdmin ? (
         <div className="rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
           عضویت شما در گفت‌وگوی عمومی توسط مدیر غیرفعال شده است. برای فعال‌سازی با مدیر سامانه تماس بگیرید.
         </div>

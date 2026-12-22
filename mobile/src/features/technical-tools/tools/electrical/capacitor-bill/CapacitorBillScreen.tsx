@@ -13,6 +13,8 @@ import { useRouter } from 'expo-router';
 import { ArrowRight, Zap } from 'lucide-react-native';
 import { SegmentedControl } from '../../../components/SegmentedControl';
 import { NumericField } from '../../../components/NumericField';
+import { ToolPdfButton } from '../../../components/ToolPdfButton';
+import { useToolPdf } from '../../../hooks/useToolPdf';
 import { saveCalculationHistory } from '../../../services/history.service';
 import {
   CAPACITOR_FORMULA_VERSION,
@@ -37,6 +39,7 @@ type BillResult = {
 export default function CapacitorBillScreen() {
   const router = useRouter();
   const { isDark } = useTheme();
+  const { printing, printPdf } = useToolPdf('electrical.capacitor-from-bill');
 
   const [network, setNetwork] = useState<CapacitorNetwork>('single');
   const [voltage, setVoltage] = useState<string>(CAPACITOR_DEFAULT_VOLTAGE.single);
@@ -137,9 +140,14 @@ export default function CapacitorBillScreen() {
           <ArrowRight size={20} color={isDark ? '#E5E7EB' : '#111827'} />
         </TouchableOpacity>
 
-        <Text className="text-lg font-bold text-gray-900 dark:text-white">خازن از قبض برق</Text>
+        <Text className="text-xl font-bold text-gray-900 dark:text-white">خازن از قبض برق</Text>
 
-        <View className="h-10 w-10" />
+        <ToolPdfButton
+          busy={printing}
+          onPress={() =>
+            void printPdf(result ? { title: 'خازن از قبض برق', sections: [{ title: 'نتیجه', rows }] } : null)
+          }
+        />
       </View>
 
       <KeyboardAvoidingView
@@ -151,13 +159,13 @@ export default function CapacitorBillScreen() {
           contentContainerClassName="gap-5 px-4 py-5 pb-10"
           keyboardShouldPersistTaps="handled"
         >
-          <Text className="text-right text-xs leading-5 text-gray-500 dark:text-gray-400">
+          <Text className="text-right text-sm leading-6 text-gray-500 dark:text-gray-400">
             ضریب توان فعلی از ضریب زیان درج‌شده روی قبض به دست می‌آید: cos φ = ۰٫۹ ÷ (۱ + ضریب
             زیان). سپس ظرفیت خازن لازم برای رسیدن به ضریب توان هدف محاسبه می‌شود.
           </Text>
 
           <View className="gap-2">
-            <Text className="text-sm font-bold text-gray-900 dark:text-white">نوع شبکه</Text>
+            <Text className="text-base font-bold text-gray-900 dark:text-white">نوع شبکه</Text>
             <SegmentedControl
               options={CAPACITOR_NETWORK_OPTIONS}
               selectedValue={network}
@@ -212,13 +220,13 @@ export default function CapacitorBillScreen() {
             className="mt-2 flex-row items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-3.5"
           >
             <Zap size={18} color="#FFFFFF" />
-            <Text className="text-base font-bold text-white">محاسبه</Text>
+            <Text className="text-lg font-bold text-white">محاسبه</Text>
           </TouchableOpacity>
 
           {result ? (
             <View className="gap-3">
               <View className="rounded-2xl border border-green-200 bg-green-50 p-4 dark:border-green-800 dark:bg-green-900/20">
-                <Text className="text-sm font-bold text-green-700 dark:text-green-300">
+                <Text className="text-base font-bold text-green-700 dark:text-green-300">
                   نتیجه محاسبه
                 </Text>
 
@@ -231,7 +239,7 @@ export default function CapacitorBillScreen() {
                       <Text className="text-[11px] text-gray-600 dark:text-gray-300">
                         {row.label}
                       </Text>
-                      <Text className="text-sm font-bold text-gray-900 dark:text-white">
+                      <Text className="text-base font-bold text-gray-900 dark:text-white">
                         {row.value}
                       </Text>
                     </View>
@@ -239,7 +247,7 @@ export default function CapacitorBillScreen() {
                 </View>
               </View>
 
-              <Text className="text-right text-[10px] leading-5 text-gray-500 dark:text-gray-400">
+              <Text className="text-right text-[10px] leading-6 text-gray-500 dark:text-gray-400">
                 مثال فرمول قبض: ضریب زیان ۱۰٪ → cos φ = ۰٫۹ ÷ ۱٫۱ ≈ ۰٫۸۱۸. توان راکتیو جبرانی
                 از Qc = P (tan φ₁ − tan φ₂) به دست می‌آید.
               </Text>

@@ -80,11 +80,13 @@ export async function getPublicChat({ userId, db = prisma }) {
     ? await readPublicMembership({ db, conversationId: conversation.id, userId })
     : null;
   const status = membership?.status ?? null;
-  const canRead = status === 'ACTIVE';
+  const isClosed = Boolean(conversation.isClosed);
+  const canRead = status === 'ACTIVE' && !isClosed;
   return {
     conversationId: conversation.id,
     title: conversation.title,
-    isClosed: Boolean(conversation.isClosed),
+    isClosed,
+
     membership: {
       status,
       isMember: canRead,
@@ -162,6 +164,13 @@ export async function getPublicChatAccess({ db = prisma, userId }) {
     throw new AppError(401, 'UNAUTHORIZED', 'برای دسترسی به گفت‌وگو باید وارد حساب شوید');
   }
   const conversation = await ensurePublicConversation(db);
+  if (conversation.isClosed) {
+    throw new AppError(
+      403,
+      'PUBLIC_CHAT_CLOSED',
+      'گفت‌وگوی عمومی توسط مدیر غیرفعال شده است'
+    );
+  }
   const membership = await readPublicMembership({ db, conversationId: conversation.id, userId });
   if (membership?.status === 'DISABLED') {
     throw new AppError(
@@ -506,4 +515,106 @@ export async function setPublicMemberStatus({ actorRole, userId, status, db = pr
     status,
   });
   return updated;
+}
+
+function normalizePublicChatToggleArgs(args) {
+  if (typeof args[0] === 'string') {
+    return { actorRole: args[0], closed: args[1], db: args[2] };
+  }
+  const source = args[0] && typeof args[0] === 'object' ? args[0] : {};
+  return {
+    actorRole: source.actorRole ?? source.role ?? source.actor?.role ?? source.user?.role,
+    actorUserId: source.actorUserId ?? source.userId ?? source.actor?.userId ?? source.user?.id,
+    closed: source.closed ?? source.isClosed,
+    enabled: source.enabled,
+    isOpen: source.isOpen,
+    status: source.status,
+    db: source.db,
+  };
+}
+
+async function resolvePublicChatClosed(input) {
+  const db = input.db || prisma;
+  if (typeof input.closed === 'boolean') return input.closed;
+  if (typeof input.isClosed === 'boolean') return input.isClosed;
+  if (typeof input.enabled === 'boolean') return !input.enabled;
+  if (typeof input.isOpen === 'boolean') return !input.isOpen;
+  if (typeof input.status === 'string') {
+    const normalized = String(input.status).toUpperCase();
+    if (['CLOSED', 'DISABLED', 'INACTIVE', 'OFF'].includes(normalized)) return true;
+    if (['OPEN', 'ENABLED', 'ACTIVE', 'ON'].includes(normalized)) return false;
+  }
+  const conversation = await ensurePublicConversation(db);
+  return !Boolean(conversation.isClosed);
+}
+
+export async function setPublicChatClosed(...args) {
+  const input = normalizePublicChatToggleArgs(args);
+  assertAdmin(input.actorRole);
+  const db = input.db || prisma;
+  const closed = await resolvePublicChatClosed(input);
+  const conversation = await ensurePublicConversation(db);
+  const updated = await db.conversation.update({
+    where: { id: conversation.id },
+    data: {
+      isClosed: Boolean(closed),
+      closedById: closed ? (input.actorUserId ?? null) : null,
+      closedAt: closed ? new Date() : null,
+    },
+    select: { id: true, isClosed: true, closedAt: true, closedById: true },
+  });
+  if (closed) {
+    const activeMembers = await db.conversationMember.findMany({
+      where: { conversationId: conversation.id, status: 'ACTIVE' },
+      select: { userId: true },
+    });
+    for (const member of activeMembers) {
+      await removeUserFromRoomSafe(member.userId, publicRoom(conversation.id));
+    }
+  }
+  await publishRoomSafe(publicRoom(conversation.id), 'chat.conversation.updated', {
+    scope: 'public',
+    conversationId: conversation.id,
+    isClosed: updated.isClosed,
+    closedAt: updated.closedAt,
+  });
+  return {
+    conversationId: conversation.id,
+    isClosed: Boolean(updated.isClosed),
+    closedAt: updated.closedAt,
+    closedById: updated.closedById,
+  };
+}
+
+export async function closePublicChat(...args) {
+  const input = normalizePublicChatToggleArgs(args);
+  return setPublicChatClosed({ ...input, closed: true });
+}
+
+export async function openPublicChat(...args) {
+  const input = normalizePublicChatToggleArgs(args);
+  return setPublicChatClosed({ ...input, closed: false });
+}
+
+export async function togglePublicChat(...args) {
+  const input = normalizePublicChatToggleArgs(args);
+  return setPublicChatClosed(input);
+}
+
+export async function setPublicChatStatus(...args) {
+  const input = normalizePublicChatToggleArgs(args);
+  return setPublicChatClosed(input);
+}
+
+export async function setPublicChatEnabled(...args) {
+  const input = normalizePublicChatToggleArgs(args);
+  if (typeof input.enabled === 'boolean') {
+    return setPublicChatClosed({ ...input, closed: !input.enabled });
+  }
+  return setPublicChatClosed(input);
+}
+
+export async function updatePublicChatStatus(...args) {
+  const input = normalizePublicChatToggleArgs(args);
+  return setPublicChatClosed(input);
 }

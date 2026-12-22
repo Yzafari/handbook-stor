@@ -27,12 +27,12 @@ export function ResultDisplay({ result }: ResultDisplayProps) {
     : 'rounded-2xl border border-red-200 bg-red-50 p-4 dark:border-red-800 dark:bg-red-900/20';
 
   const titleClass = isAllowed
-    ? 'text-sm font-bold text-green-700 dark:text-green-400'
-    : 'text-sm font-bold text-red-700 dark:text-red-400';
+    ? 'text-base font-bold text-green-700 dark:text-green-400'
+    : 'text-base font-bold text-red-700 dark:text-red-400';
 
   const valueClass = isAllowed
-    ? 'text-lg font-bold text-green-700 dark:text-green-400'
-    : 'text-lg font-bold text-red-700 dark:text-red-400';
+    ? 'text-xl font-bold text-green-700 dark:text-green-400'
+    : 'text-xl font-bold text-red-700 dark:text-red-400';
 
   const labelClass = isAllowed
     ? 'text-[11px] text-green-700 dark:text-green-400'
@@ -71,7 +71,7 @@ export function ResultDisplay({ result }: ResultDisplayProps) {
         </View>
       </View>
 
-      <Text className="mt-3 text-right text-[10px] leading-5 text-gray-500 dark:text-gray-400">
+      <Text className="mt-3 text-right text-[10px] leading-6 text-gray-500 dark:text-gray-400">
         این محاسبه صرفا جنبه راهنما دارد و فرمول‌های نهایی در حال تأیید هستند.
       </Text>
     </View>

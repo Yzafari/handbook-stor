@@ -248,7 +248,7 @@ export default function PitVolumeScreen() {
           <ArrowRight size={20} color={isDark ? '#E5E7EB' : '#111827'} />
         </TouchableOpacity>
 
-        <Text className="text-lg font-bold text-gray-900 dark:text-white">
+        <Text className="text-xl font-bold text-gray-900 dark:text-white">
           حجم چاله و مصالح پرکردن
         </Text>
 
@@ -264,13 +264,13 @@ export default function PitVolumeScreen() {
           contentContainerClassName="gap-4 px-4 py-5 pb-10"
           keyboardShouldPersistTaps="handled"
         >
-          <Text className="text-right text-xs leading-5 text-gray-500 dark:text-gray-400">
+          <Text className="text-right text-sm leading-6 text-gray-500 dark:text-gray-400">
             کندن: حجم کل چاله — نصب: سنگ لاشه پایین و ملات ماسه‌سیمان بالا، پس از کسر حجم پایهٔ
             مخروطی داخل چاله (با شیب واقعی قطر). همه نتایج با تغییر ورودی‌ها زنده به‌روز می‌شوند.
           </Text>
 
           <View className="gap-3 rounded-2xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
-            <Text className="text-sm font-bold text-gray-900 dark:text-white">تنظیمات کلی</Text>
+            <Text className="text-base font-bold text-gray-900 dark:text-white">تنظیمات کلی</Text>
 
             <View className="flex-row gap-3">
               <View className="flex-1">
@@ -378,7 +378,7 @@ export default function PitVolumeScreen() {
             className="flex-row items-center justify-center gap-2 rounded-xl border border-dashed border-blue-400 px-4 py-3"
           >
             <Plus size={18} color={isDark ? '#93C5FD' : '#1D4ED8'} />
-            <Text className="text-sm font-bold text-blue-700 dark:text-blue-300">افزودن چاله</Text>
+            <Text className="text-base font-bold text-blue-700 dark:text-blue-300">افزودن چاله</Text>
           </TouchableOpacity>
 
           {calculationError ? (
@@ -389,7 +389,7 @@ export default function PitVolumeScreen() {
 
           {totals ? (
             <View className="gap-1 rounded-2xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
-              <Text className="mb-1 text-sm font-bold text-gray-900 dark:text-white">
+              <Text className="mb-1 text-base font-bold text-gray-900 dark:text-white">
                 جمع حجم‌ها
               </Text>
 
@@ -433,7 +433,7 @@ export default function PitVolumeScreen() {
                 style={{ opacity: printing ? 0.6 : 1 }}
               >
                 <Printer size={18} color="#FFFFFF" />
-                <Text className="text-sm font-bold text-white">
+                <Text className="text-base font-bold text-white">
                   {printing ? 'در حال ساخت PDF…' : 'پرینت / دریافت PDF گزارش'}
                 </Text>
               </TouchableOpacity>
@@ -447,14 +447,14 @@ export default function PitVolumeScreen() {
                 style={{ opacity: csvBusy ? 0.6 : 1 }}
               >
                 <Table size={18} color="#FFFFFF" />
-                <Text className="text-sm font-bold text-white">
+                <Text className="text-base font-bold text-white">
                   {csvBusy ? 'در حال ساخت CSV…' : 'خروجی اکسل (CSV)'}
                 </Text>
               </TouchableOpacity>
             </View>
           ) : null}
 
-          <Text className="text-right text-[10px] leading-5 text-gray-500 dark:text-gray-400">
+          <Text className="text-right text-[10px] leading-6 text-gray-500 dark:text-gray-400">
             «اختلاف شیب» مصالح اضافه‌ای است که به‌دلیل باریک‌شدن پایه از کف تا تراز زمین نسبت به
             استوانه‌ای با قطر x لازم می‌شود. قطرهای پیش‌فرض تخمینی‌اند؛ قطر پایهٔ واقعی را در دو
             ارتفاع اندازه بگیرید و وارد کنید تا شیب (تانژانت)، قطر در کف و تراز زمین خودکار محاسبه

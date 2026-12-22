@@ -13,6 +13,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { ArrowRight, Plus, Trash2, Zap } from 'lucide-react-native';
 import { NumericField } from '../../../components/NumericField';
+import { ToolPdfButton } from '../../../components/ToolPdfButton';
+import { useToolPdf } from '../../../hooks/useToolPdf';
 import { saveCalculationHistory } from '../../../services/history.service';
 import {
   HARMONICS_FORMULA_VERSION,
@@ -37,6 +39,7 @@ const INITIAL_ROWS: HarmonicRow[] = [
 export default function HarmonicsScreen() {
   const router = useRouter();
   const { isDark } = useTheme();
+  const { printing, printPdf } = useToolPdf('electrical.harmonics');
 
   const [fundamental, setFundamental] = useState<string>('');
   const [rows, setRows] = useState<HarmonicRow[]>(INITIAL_ROWS);
@@ -152,9 +155,14 @@ export default function HarmonicsScreen() {
           <ArrowRight size={20} color={isDark ? '#E5E7EB' : '#111827'} />
         </TouchableOpacity>
 
-        <Text className="text-lg font-bold text-gray-900 dark:text-white">بررسی هارمونیک‌ها</Text>
+        <Text className="text-xl font-bold text-gray-900 dark:text-white">بررسی هارمونیک‌ها</Text>
 
-        <View className="h-10 w-10" />
+        <ToolPdfButton
+          busy={printing}
+          onPress={() =>
+            void printPdf(result ? { title: 'بررسی هارمونیک‌ها', sections: [{ title: 'نتیجه', rows: resultRows }] } : null)
+          }
+        />
       </View>
 
       <KeyboardAvoidingView
@@ -166,7 +174,7 @@ export default function HarmonicsScreen() {
           contentContainerClassName="gap-5 px-4 py-5 pb-10"
           keyboardShouldPersistTaps="handled"
         >
-          <Text className="text-right text-xs leading-5 text-gray-500 dark:text-gray-400">
+          <Text className="text-right text-sm leading-6 text-gray-500 dark:text-gray-400">
             جریان اصلی و دامنه هر هارمونیک را وارد کنید تا THD جریان و جریان مؤثر کل محاسبه شود.
             ردیف‌هایی که جریانشان خالی بماند نادیده گرفته می‌شوند.
           </Text>
@@ -179,7 +187,7 @@ export default function HarmonicsScreen() {
           />
 
           <View className="gap-3">
-            <Text className="text-sm font-bold text-gray-900 dark:text-white">هارمونیک‌ها</Text>
+            <Text className="text-base font-bold text-gray-900 dark:text-white">هارمونیک‌ها</Text>
 
             {rows.map((row, index) => (
               <View key={index} className="flex-row items-end gap-2">
@@ -193,7 +201,7 @@ export default function HarmonicsScreen() {
                     keyboardType="numeric"
                     placeholder="3"
                     placeholderTextColor={isDark ? '#6B7280' : '#9CA3AF'}
-                    className="rounded-xl border border-gray-200 bg-white px-3 py-3 text-center text-sm text-gray-900 dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                    className="rounded-xl border border-gray-200 bg-white px-3 py-3 text-center text-base text-gray-900 dark:border-gray-800 dark:bg-gray-900 dark:text-white"
                   />
                 </View>
 
@@ -207,7 +215,7 @@ export default function HarmonicsScreen() {
                     keyboardType="numeric"
                     placeholder="مثلاً 8"
                     placeholderTextColor={isDark ? '#6B7280' : '#9CA3AF'}
-                    className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-right text-sm text-gray-900 dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                    className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-right text-base text-gray-900 dark:border-gray-800 dark:bg-gray-900 dark:text-white"
                   />
                 </View>
 
@@ -231,7 +239,7 @@ export default function HarmonicsScreen() {
               className="flex-row items-center justify-center gap-2 rounded-xl border border-dashed border-gray-300 bg-white px-4 py-3 dark:border-gray-700 dark:bg-gray-900"
             >
               <Plus size={16} color={isDark ? '#93C5FD' : '#1D4ED8'} />
-              <Text className="text-xs font-bold text-blue-700 dark:text-blue-300">
+              <Text className="text-sm font-bold text-blue-700 dark:text-blue-300">
                 افزودن هارمونیک
               </Text>
             </TouchableOpacity>
@@ -247,13 +255,13 @@ export default function HarmonicsScreen() {
             className="mt-2 flex-row items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-3.5"
           >
             <Zap size={18} color="#FFFFFF" />
-            <Text className="text-base font-bold text-white">محاسبه</Text>
+            <Text className="text-lg font-bold text-white">محاسبه</Text>
           </TouchableOpacity>
 
           {result ? (
             <View className="gap-3">
               <View className="rounded-2xl border border-green-200 bg-green-50 p-4 dark:border-green-800 dark:bg-green-900/20">
-                <Text className="text-sm font-bold text-green-700 dark:text-green-300">
+                <Text className="text-base font-bold text-green-700 dark:text-green-300">
                   نتیجه محاسبه
                 </Text>
 
@@ -266,7 +274,7 @@ export default function HarmonicsScreen() {
                       <Text className="text-[11px] text-gray-600 dark:text-gray-300">
                         {row.label}
                       </Text>
-                      <Text className="text-sm font-bold text-gray-900 dark:text-white">
+                      <Text className="text-base font-bold text-gray-900 dark:text-white">
                         {row.value}
                       </Text>
                     </View>
@@ -274,7 +282,7 @@ export default function HarmonicsScreen() {
                 </View>
               </View>
 
-              <Text className="text-right text-[10px] leading-5 text-gray-500 dark:text-gray-400">
+              <Text className="text-right text-[10px] leading-6 text-gray-500 dark:text-gray-400">
                 THD_I = √(Σ I_h²) ÷ I₁ × ۱۰۰ و I_RMS = √(I₁² + Σ I_h²). این تحلیل اولیه است و
                 جایگزین اندازه‌گیری با دستگاه تحلیل هارمونیک نیست.
               </Text>

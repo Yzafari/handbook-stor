@@ -8,6 +8,9 @@ import {
   type StaticTableData,
   type StaticTableRow,
 } from '../../../components/StaticTableViewer';
+import { ToolPdfButton } from '../../../components/ToolPdfButton';
+import { useToolPdf } from '../../../hooks/useToolPdf';
+import { staticTableReport } from '../../../utils/staticReport';
 import { useTheme } from '../../../../../core/theme/ThemeContext';
 import clearancesData from '../../../data/clearances_table.json';
 
@@ -44,6 +47,7 @@ const TABLE_DATA: StaticTableData = {
 export default function ClearancesScreen() {
   const router = useRouter();
   const { isDark } = useTheme();
+  const { printing, printPdf } = useToolPdf('mechanical.clearances');
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-gray-50 dark:bg-gray-950">
@@ -58,9 +62,18 @@ export default function ClearancesScreen() {
           <ArrowRight size={20} color={isDark ? '#E5E7EB' : '#111827'} />
         </TouchableOpacity>
 
-        <Text className="text-lg font-bold text-gray-900 dark:text-white">حریم هوایی هادی</Text>
+        <Text className="text-xl font-bold text-gray-900 dark:text-white">حریم هوایی هادی</Text>
 
-        <View className="h-10 w-10" />
+        <ToolPdfButton
+          busy={printing}
+          onPress={() =>
+            void printPdf({
+              title: 'حریم هوایی هادی',
+              sections: [],
+              tables: [staticTableReport(TABLE_DATA, 'حریم هوایی هادی')],
+            })
+          }
+        />
       </View>
 
       <ScrollView className="flex-1" contentContainerClassName="px-4 py-5 pb-10">

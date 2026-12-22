@@ -74,6 +74,21 @@ export async function setPublicMemberStatus(userId, status) {
   return response?.data?.data;
 }
 
+export async function closePublicChat() {
+  const response = await api.post('/v1/chat/public/close');
+  return response?.data?.data;
+}
+
+export async function openPublicChat() {
+  const response = await api.post('/v1/chat/public/open');
+  return response?.data?.data;
+}
+
+export async function updatePublicChatStatus(payload = {}) {
+  const response = await api.patch('/v1/chat/public/status', payload);
+  return response?.data?.data;
+}
+
 export async function uploadChatFile(file) {
   const form = new FormData();
   form.append('file', file);

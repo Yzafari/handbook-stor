@@ -10,14 +10,15 @@ import {
   type ToolDefinition,
 } from '../registry/tools.registry';
 import { useTheme } from '../../../core/theme/ThemeContext';
+import FloatingCalculator from '../components/FloatingCalculator';
 
-type CategoryFilter = 'all' | ToolCategory;
+type CategoryFilter = ToolCategory;
 
 const CATEGORY_FILTERS: { key: CategoryFilter; label: string }[] = [
-  { key: 'all', label: 'همه' },
   { key: 'electrical', label: TOOL_CATEGORY_LABELS.electrical },
   { key: 'mechanical', label: TOOL_CATEGORY_LABELS.mechanical },
   { key: 'civil', label: TOOL_CATEGORY_LABELS.civil },
+  { key: 'financial', label: TOOL_CATEGORY_LABELS.financial },
 ];
 
 export default function TechnicalToolsScreen() {
@@ -25,13 +26,13 @@ export default function TechnicalToolsScreen() {
   const { isDark } = useTheme();
 
   const [query, setQuery] = useState<string>('');
-  const [activeCategory, setActiveCategory] = useState<CategoryFilter>('all');
+  const [activeCategory, setActiveCategory] = useState<CategoryFilter>('electrical');
 
   const filteredTools = useMemo<ToolDefinition[]>(() => {
     const normalizedQuery = query.trim().toLowerCase();
 
     return TOOLS.filter((tool) => {
-      const matchesCategory = activeCategory === 'all' || tool.category === activeCategory;
+      const matchesCategory = tool.category === activeCategory;
       if (!matchesCategory) return false;
 
       if (!normalizedQuery) return true;
@@ -61,12 +62,12 @@ export default function TechnicalToolsScreen() {
         </View>
 
         <View className="mx-3 flex-1">
-          <Text className="text-base font-bold text-gray-900 dark:text-white">
+          <Text className="text-lg font-bold text-gray-900 dark:text-white">
             {item.name}
           </Text>
           <Text
             numberOfLines={2}
-            className="mt-1 text-xs leading-5 text-gray-500 dark:text-gray-400"
+            className="mt-1 text-sm leading-6 text-gray-500 dark:text-gray-400"
           >
             {item.description}
           </Text>
@@ -106,7 +107,7 @@ export default function TechnicalToolsScreen() {
           <ArrowRight size={20} color={isDark ? '#E5E7EB' : '#111827'} />
         </TouchableOpacity>
 
-        <Text className="text-lg font-bold text-gray-900 dark:text-white">ابزارها و محاسبات فنی</Text>
+        <Text className="text-xl font-bold text-gray-900 dark:text-white">ابزارها و محاسبات فنی</Text>
 
         <TouchableOpacity
           activeOpacity={0.7}
@@ -124,7 +125,7 @@ export default function TechnicalToolsScreen() {
         <TextInput
           value={query}
           onChangeText={setQuery}
-          className="ml-2 flex-1 text-sm text-gray-900 dark:text-white"
+          className="ml-2 flex-1 text-base text-gray-900 dark:text-white"
           placeholder="جستجوی ابزار..."
           placeholderTextColor={isDark ? '#6B7280' : '#9CA3AF'}
           returnKeyType="search"
@@ -154,8 +155,8 @@ export default function TechnicalToolsScreen() {
                 adjustsFontSizeToFit
                 className={
                   isActive
-                    ? 'text-xs font-bold text-white'
-                    : 'text-xs font-semibold text-gray-600 dark:text-gray-300'
+                    ? 'text-sm font-bold text-white'
+                    : 'text-sm font-semibold text-gray-600 dark:text-gray-300'
                 }
               >
                 {filter.label}
@@ -174,12 +175,13 @@ export default function TechnicalToolsScreen() {
         contentContainerClassName="gap-3 px-4 pb-8"
         ListEmptyComponent={
           <View className="items-center justify-center py-16">
-            <Text className="text-sm text-gray-500 dark:text-gray-400">
+            <Text className="text-base text-gray-500 dark:text-gray-400">
               ابزاری با این مشخصات یافت نشد.
             </Text>
           </View>
         }
       />
+      <FloatingCalculator />
     </SafeAreaView>
   );
 }

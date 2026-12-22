@@ -63,7 +63,7 @@ export default function DepartmentsScreen() {
                 <Text style={[styles.scope, { color: ui.muted, textAlign }]}>{item}</Text>
               </View>
             ))}
-            <Pressable onPress={() => router.push(`/chat?room=${department.id}`)}
+            <Pressable onPress={() => router.push('/chat')}
               style={[styles.chatButton, { flexDirection: rowDirection, backgroundColor: ui.surfaceAlt }]}>
               <MessageCircle size={14} color={ui.blue} />
               <Text style={{ color: ui.blue, fontSize: 11, fontWeight: '800' }}>گفتگو با این معاونت</Text>

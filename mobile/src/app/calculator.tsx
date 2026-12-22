@@ -147,7 +147,8 @@ const CONVERSIONS = [
 const formatValue = (value: number) =>
   new Intl.NumberFormat('en-US', { maximumFractionDigits: 10 }).format(cleanNumber(value));
 
-export default function CalculatorScreen() {
+export default function CalculatorScreen(props?: { onClose?: () => void }) {
+  const onClose = props?.onClose;
   const router = useRouter();
   const { t } = useAppSettings();
   const { isDark, rowDirection, textAlign } = useDesignTokens();
@@ -292,7 +293,7 @@ export default function CalculatorScreen() {
     <SafeAreaView style={s.safe}>
       <View style={s.header}>
         <Text style={s.heading}>{t('calculator')}</Text>
-        <Pressable style={s.backBtn} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t('back')} hitSlop={8}>
+        <Pressable style={s.backBtn} onPress={() => (onClose ? onClose() : router.back())} accessibilityRole="button" accessibilityLabel={t('back')} hitSlop={8}>
           <ChevronRight size={20} color={ui.text} />
         </Pressable>
       </View>

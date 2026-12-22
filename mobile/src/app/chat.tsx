@@ -14,9 +14,8 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
-import { MessageCircle, Paperclip, Send, Trash2, Users } from 'lucide-react-native';
+import { Paperclip, Send, ShieldCheck, Trash2, Users } from 'lucide-react-native';
 
 import { AppScreen } from '../features/common/AppScreen';
 import { useAuth } from '../core/auth/AuthContext';
@@ -24,20 +23,20 @@ import { useDesignTokens } from '../core/theme/useDesignTokens';
 import { getUi } from '../core/theme/gridhandUi';
 import { subscribeRealtime, subscribeRoom, unsubscribeRoom } from '../core/realtime';
 import { getApiBaseUrl } from '../core/network/api';
-import { getProjects } from '../core/network/projects';
-import type { Project } from '../core/network/projects';
 import {
   chatErrorMessage,
   deletePublicMessage,
   getPublicChat,
+  getPublicMembers,
   getPublicMessages,
   joinPublicChat,
   leavePublicChat,
   requestCurrentLocation,
   sendPublicMessage,
+  setPublicMemberStatus,
   uploadChatFile,
 } from '../core/network/chat';
-import type { ChatMessage, PickedChatFile, PublicChatInfo } from '../core/network/chat';
+import type { ChatMessage, PickedChatFile, PublicChatInfo, PublicChatMember } from '../core/network/chat';
 
 const ALLOWED_TYPES = [
   'image/*',
@@ -45,6 +44,9 @@ const ALLOWED_TYPES = [
   'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 ];
+
+const GROUP_RULES =
+  'لطفا در این گروه فقط سوالات و مشکلات فنی و مهندسی جهت استفاده از تجربه همکاران در سایر نقاط کشور پرسیده شود، هرگونه سوالات غیر مرتبط باعث خروج دائمی از این گروه توسط ادمین می‌شود.';
 
 function absoluteUrl(url: string): string {
   if (!url) return url;
@@ -59,12 +61,13 @@ function absoluteUrl(url: string): string {
 }
 
 export default function ChatScreen() {
-  const params = useLocalSearchParams<{ room?: string }>();
   const { user } = useAuth();
   const { isDark, textAlign, rowDirection } = useDesignTokens();
   const ui = getUi(isDark);
 
-  const [tab, setTab] = useState<'public' | 'projects'>(params.room === 'projects' ? 'projects' : 'public');
+  const isAdmin = ['ADMIN', 'SUPER_ADMIN'].includes(String(user?.role || '').toUpperCase());
+
+  const [view, setView] = useState<'chat' | 'members'>('chat');
   const [info, setInfo] = useState<PublicChatInfo | null>(null);
   const [infoLoading, setInfoLoading] = useState(true);
   const [infoError, setInfoError] = useState('');
@@ -79,11 +82,13 @@ export default function ChatScreen() {
   const [sending, setSending] = useState(false);
   const [attachments, setAttachments] = useState<PickedChatFile[]>([]);
 
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [projectsLoading, setProjectsLoading] = useState(false);
-  const [projectsError, setProjectsError] = useState('');
+  const [members, setMembers] = useState<PublicChatMember[]>([]);
+  const [membersLoading, setMembersLoading] = useState(false);
+  const [membersError, setMembersError] = useState('');
+  const [memberBusyId, setMemberBusyId] = useState<string | null>(null);
 
   const scrollRef = useRef<ScrollViewInstance>(null);
+  const leaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const loadInfo = useCallback(async () => {
     setInfoLoading(true);
@@ -128,14 +133,44 @@ export default function ChatScreen() {
     }
   }, [nextCursor]);
 
+  const loadMembers = useCallback(async () => {
+    setMembersLoading(true);
+    setMembersError('');
+    try {
+      setMembers(await getPublicMembers());
+    } catch (error) {
+      setMembersError(chatErrorMessage(error, 'دریافت اعضای گروه عمومی ناموفق بود.'));
+    } finally {
+      setMembersLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     void loadInfo();
   }, [loadInfo]);
 
   useEffect(() => {
+    if (leaveTimerRef.current) {
+      clearTimeout(leaveTimerRef.current);
+      leaveTimerRef.current = null;
+    }
+    return () => {
+      leaveTimerRef.current = setTimeout(() => {
+        if (info?.membership?.isMember) {
+          void leavePublicChat().catch(() => {});
+        }
+      }, 0);
+    };
+  }, [info?.membership?.isMember]);
+
+  useEffect(() => {
     if (info?.canRead) void loadMessages();
     else setMessages([]);
   }, [info?.canRead, loadMessages]);
+
+  useEffect(() => {
+    if (view === 'members' && isAdmin) void loadMembers();
+  }, [view, isAdmin, loadMembers]);
 
   useEffect(() => {
     if (!info?.canRead || !info.conversationId) return undefined;
@@ -168,18 +203,6 @@ export default function ChatScreen() {
     };
   }, [info?.canRead, info?.conversationId, loadMessages, loadInfo, user?.id]);
 
-  useEffect(() => {
-    if (tab !== 'projects') return;
-    let active = true;
-    setProjectsLoading(true);
-    setProjectsError('');
-    getProjects()
-      .then((items) => { if (active) setProjects(items); })
-      .catch((error) => { if (active) setProjectsError(chatErrorMessage(error, 'دریافت پروژه‌ها ناموفق بود.')); })
-      .finally(() => { if (active) setProjectsLoading(false); });
-    return () => { active = false; };
-  }, [tab]);
-
   const handleJoin = async () => {
     setJoining(true);
     try {
@@ -192,19 +215,29 @@ export default function ChatScreen() {
     }
   };
 
-  const handleLeave = () => {
-    Alert.alert('خروج از گفت‌وگوی عمومی', 'آیا از گفت‌وگوی عمومی همکاران خارج می‌شوید؟', [
+  const handleMemberStatus = (member: PublicChatMember) => {
+    const nextStatus = member.status === 'ACTIVE' ? 'DISABLED' : 'ACTIVE';
+    const title = nextStatus === 'DISABLED' ? 'غیرفعال‌سازی عضو' : 'فعال‌سازی عضو';
+    const body =
+      nextStatus === 'DISABLED'
+        ? `${member.user?.name || 'این کاربر'} از گروه عمومی غیرفعال شود؟`
+        : `${member.user?.name || 'این کاربر'} دوباره فعال شود؟`;
+    Alert.alert(title, body, [
       { text: 'انصراف', style: 'cancel' },
       {
-        text: 'خروج',
-        style: 'destructive',
+        text: nextStatus === 'DISABLED' ? 'غیرفعال' : 'فعال',
+        style: nextStatus === 'DISABLED' ? 'destructive' : 'default',
         onPress: async () => {
+          setMemberBusyId(member.userId);
           try {
-            await leavePublicChat();
-            setMessages([]);
-            await loadInfo();
+            const updated = await setPublicMemberStatus(member.userId, nextStatus);
+            setMembers((current) =>
+              current.map((item) => (item.userId === member.userId ? { ...item, ...updated } : item))
+            );
           } catch (error) {
-            setInfoError(chatErrorMessage(error, 'خروج از گفت‌وگو ناموفق بود.'));
+            Alert.alert('خطا', chatErrorMessage(error, 'تغییر وضعیت عضو ناموفق بود.'));
+          } finally {
+            setMemberBusyId(null);
           }
         },
       },
@@ -317,56 +350,97 @@ export default function ChatScreen() {
   const renderedMessages = useMemo(() => messages, [messages]);
 
   return (
-    <AppScreen title="گفت‌وگوی همکاران" subtitle="همگام بین وب و موبایل؛ پیام‌ها روی سرور ذخیره می‌شوند." scroll={false}>
-      <View style={[styles.tabs, { flexDirection: rowDirection }]}>
-        {[
-          { key: 'public', label: 'گفت‌وگوی عمومی' },
-          { key: 'projects', label: 'چت پروژه‌های من' },
-        ].map((item) => {
-          const active = tab === item.key;
-          return (
-            <Pressable
-              key={item.key}
-              onPress={() => setTab(item.key as 'public' | 'projects')}
-              style={[
-                styles.tab,
-                { backgroundColor: active ? ui.accentSoft : ui.surface, borderColor: active ? ui.accent : ui.border },
-              ]}
-            >
-              <Text style={{ color: active ? ui.accent : ui.muted, fontSize: 12, fontWeight: '800' }}>
-                {item.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      {tab === 'projects' ? (
-        <ScrollView contentContainerStyle={styles.projectsList} showsVerticalScrollIndicator={false}>
-          {projectsLoading ? (
-            <ActivityIndicator color={ui.accent} style={{ marginTop: 24 }} />
-          ) : projectsError ? (
-            <Text style={{ color: ui.danger, textAlign }}>{projectsError}</Text>
-          ) : projects.length === 0 ? (
-            <Text style={{ color: ui.muted, textAlign, marginTop: 24 }}>
-              هنوز عضو هیچ پروژه‌ای نیستید. پس از عضویت در پروژه، گفت‌وگوی اختصاصی آن همین‌جا در دسترس است.
-            </Text>
-          ) : (
-            projects.map((project) => (
+    <AppScreen title="گفت‌وگوی همکاران" subtitle={GROUP_RULES} scroll={false} largeText>
+      {isAdmin && (
+        <View style={[styles.tabs, { flexDirection: rowDirection }]}>
+          {[
+            { key: 'chat', label: 'گفت‌وگوی عمومی' },
+            { key: 'members', label: 'مدیریت اعضا' },
+          ].map((item) => {
+            const active = view === item.key;
+            return (
               <Pressable
-                key={project.id}
-                onPress={() => router.push(`/project/${project.id}`)}
-                style={[styles.projectCard, { backgroundColor: ui.surface, borderColor: ui.border, flexDirection: rowDirection }]}
+                key={item.key}
+                onPress={() => setView(item.key as 'chat' | 'members')}
+                style={[
+                  styles.tab,
+                  { backgroundColor: active ? ui.accentSoft : ui.surface, borderColor: active ? ui.accent : ui.border },
+                ]}
               >
-                <MessageCircle size={18} color={ui.accent} />
-                <View style={{ flex: 1 }}>
-                  <Text style={{ color: ui.text, fontWeight: '800', textAlign }}>{project.name}</Text>
-                  <Text style={{ color: ui.muted, fontSize: 10, marginTop: 3, textAlign, writingDirection: 'ltr' }}>
-                    {project.code}
-                  </Text>
-                </View>
+                <Text style={{ color: active ? ui.accent : ui.muted, fontSize: 14, fontWeight: '800' }}>
+                  {item.label}
+                </Text>
               </Pressable>
-            ))
+            );
+          })}
+        </View>
+      )}
+
+      {view === 'members' && isAdmin ? (
+        <ScrollView contentContainerStyle={styles.projectsList} showsVerticalScrollIndicator={false}>
+          <View style={[styles.membersHeader, { flexDirection: rowDirection }]}>
+            <ShieldCheck size={18} color={ui.accent} />
+            <Text style={{ color: ui.text, fontWeight: '800', fontSize: 15, flex: 1, textAlign }}>
+              عضویت هر کاربر را فعال یا غیرفعال کنید. کاربر غیرفعال‌شده نمی‌تواند وارد گروه شود.
+            </Text>
+          </View>
+          {membersLoading ? (
+            <ActivityIndicator color={ui.accent} style={{ marginTop: 24 }} />
+          ) : membersError ? (
+            <Pressable onPress={() => void loadMembers()} style={[styles.actionWide, { backgroundColor: ui.accentSoft }]}>
+              <Text style={{ color: ui.accent, fontWeight: '800', textAlign }}>{membersError} — تلاش مجدد</Text>
+            </Pressable>
+          ) : members.length === 0 ? (
+            <Text style={{ color: ui.muted, textAlign, marginTop: 24, fontSize: 14 }}>عضوی یافت نشد.</Text>
+          ) : (
+            members.map((member) => {
+              const active = member.status === 'ACTIVE';
+              const statusLabel =
+                member.status === 'ACTIVE'
+                  ? 'فعال'
+                  : member.status === 'DISABLED'
+                    ? 'غیرفعال‌شده توسط مدیر'
+                    : 'خارج‌شده';
+              return (
+                <View
+                  key={member.id}
+                  style={[styles.projectCard, { backgroundColor: ui.surface, borderColor: ui.border, flexDirection: rowDirection }]}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: ui.text, fontWeight: '800', fontSize: 14.5, textAlign }}>
+                      {member.user?.name || 'کاربر بدون نام'}
+                    </Text>
+                    <Text style={{ color: ui.muted, fontSize: 12, marginTop: 3, textAlign, writingDirection: 'ltr' }}>
+                      {member.user?.chatAlias ? `@${member.user.chatAlias}` : member.user?.email || member.userId}
+                    </Text>
+                    <Text
+                      style={{
+                        color: active ? ui.accent : ui.danger,
+                        fontSize: 12,
+                        marginTop: 4,
+                        fontWeight: '800',
+                        textAlign,
+                      }}
+                    >
+                      {statusLabel}
+                    </Text>
+                  </View>
+                  <Pressable
+                    disabled={memberBusyId === member.userId}
+                    onPress={() => handleMemberStatus(member)}
+                    style={[styles.memberAction, { backgroundColor: active ? ui.dangerSoft : ui.accentSoft }]}
+                  >
+                    {memberBusyId === member.userId ? (
+                      <ActivityIndicator size="small" color={active ? ui.danger : ui.accent} />
+                    ) : (
+                      <Text style={{ color: active ? ui.danger : ui.accent, fontWeight: '800', fontSize: 12 }}>
+                        {active ? 'غیرفعال‌سازی' : 'فعال‌سازی'}
+                      </Text>
+                    )}
+                  </Pressable>
+                </View>
+              );
+            })
           )}
         </ScrollView>
       ) : infoLoading ? (
@@ -375,26 +449,30 @@ export default function ChatScreen() {
         <Pressable onPress={() => void loadInfo()} style={[styles.actionWide, { backgroundColor: ui.accentSoft }]}>
           <Text style={{ color: ui.accent, fontWeight: '800', textAlign }}>{infoError} — تلاش مجدد</Text>
         </Pressable>
+      ) : info?.isClosed ? (
+        <Text style={{ color: ui.danger, textAlign, marginTop: 20, fontSize: 14, lineHeight: 23 }}>
+          گفت‌وگوی عمومی توسط مدیر غیرفعال شده است. برای فعال‌سازی با مدیر سامانه تماس بگیرید.
+        </Text>
       ) : info?.membership?.disabledByAdmin ? (
-        <Text style={{ color: ui.danger, textAlign, marginTop: 20, lineHeight: 21 }}>
+        <Text style={{ color: ui.danger, textAlign, marginTop: 20, fontSize: 14, lineHeight: 23 }}>
           عضویت شما در گفت‌وگوی عمومی توسط مدیر غیرفعال شده است. برای فعال‌سازی با مدیر سامانه تماس بگیرید.
         </Text>
       ) : !info?.membership?.isMember ? (
         <View style={[styles.joinBox, { backgroundColor: ui.surface, borderColor: ui.border }]}>
           <Users size={22} color={ui.accent} />
-          <Text style={{ color: ui.text, textAlign, fontWeight: '800', marginTop: 8 }}>
+          <Text style={{ color: ui.text, textAlign, fontWeight: '800', fontSize: 15, marginTop: 8 }}>
             هنوز عضو گفت‌وگوی عمومی همکاران نیستید.
           </Text>
-          <Text style={{ color: ui.muted, textAlign, fontSize: 11, marginTop: 6, lineHeight: 20 }}>
+          <Text style={{ color: ui.muted, textAlign, fontSize: 13, marginTop: 6, lineHeight: 22 }}>
             با عضویت می‌توانید پیام، تصویر و فایل با همکاران صنعت برق به اشتراک بگذارید.
           </Text>
           <Pressable
             disabled={joining}
             onPress={() => void handleJoin()}
-            style={[styles.actionWide, { backgroundColor: ui.accent, marginTop: 12 }]}
+            style={[styles.actionWide, { backgroundColor: ui.accent, marginTop: 12, alignSelf: 'stretch' }]}
           >
             {joining ? <ActivityIndicator size="small" color="#fff" /> : (
-              <Text style={{ color: '#fff', fontWeight: '800' }}>پیوستن به گفت‌وگوی عمومی</Text>
+              <Text style={{ color: '#fff', fontWeight: '800', fontSize: 14 }}>پیوستن به گفت‌وگوی عمومی</Text>
             )}
           </Pressable>
         </View>
@@ -406,17 +484,17 @@ export default function ChatScreen() {
             showsVerticalScrollIndicator={false}
           >
             {messagesError ? (
-              <Text style={{ color: ui.danger, textAlign, marginBottom: 8 }}>{messagesError}</Text>
+              <Text style={{ color: ui.danger, textAlign, marginBottom: 8, fontSize: 13 }}>{messagesError}</Text>
             ) : null}
             {hasMore && (
               <Pressable onPress={() => void loadOlder()} style={[styles.actionWide, { backgroundColor: ui.accentSoft, marginBottom: 10 }]}>
-                <Text style={{ color: ui.accent, fontWeight: '800', fontSize: 11 }}>دریافت پیام‌های قدیمی‌تر</Text>
+                <Text style={{ color: ui.accent, fontWeight: '800', fontSize: 13 }}>دریافت پیام‌های قدیمی‌تر</Text>
               </Pressable>
             )}
             {messagesLoading && renderedMessages.length === 0 ? (
               <ActivityIndicator color={ui.accent} style={{ marginTop: 20 }} />
             ) : renderedMessages.length === 0 ? (
-              <Text style={{ color: ui.muted, textAlign, marginTop: 24, fontSize: 12 }}>
+              <Text style={{ color: ui.muted, textAlign, marginTop: 24, fontSize: 14 }}>
                 هنوز پیامی نیست. اولین پیام را بنویسید.
               </Text>
             ) : (
@@ -428,17 +506,17 @@ export default function ChatScreen() {
                   <View key={message.id} style={[styles.bubbleRow, { justifyContent: mine ? 'flex-start' : 'flex-end' }]}>
                     <View style={[styles.bubble, { backgroundColor: mine ? ui.accentSoft : ui.surface, borderColor: ui.border }]}>
                       <View style={[styles.bubbleHeader, { flexDirection: rowDirection }]}>
-                        <Text style={{ color: ui.muted, fontSize: 10, fontWeight: '800', textAlign }}>
+                        <Text style={{ color: ui.muted, fontSize: 12, fontWeight: '800', textAlign }}>
                           {message.sender?.name || 'کاربر'}
                         </Text>
-                        <Text style={{ color: ui.muted, fontSize: 9 }}>
+                        <Text style={{ color: ui.muted, fontSize: 11 }}>
                           {new Date(message.createdAt).toLocaleString('fa-IR', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}
                         </Text>
                       </View>
                       {!deleted && message.topic ? (
-                        <Text style={{ color: ui.accent, fontSize: 9.5, marginTop: 3, fontWeight: '700' }}>موضوع: {message.topic}</Text>
+                        <Text style={{ color: ui.accent, fontSize: 11.5, marginTop: 3, fontWeight: '700' }}>موضوع: {message.topic}</Text>
                       ) : null}
-                      <Text style={{ color: ui.text, fontSize: 12.5, lineHeight: 21, marginTop: 4, textAlign }}>
+                      <Text style={{ color: ui.text, fontSize: 14.5, lineHeight: 24, marginTop: 4, textAlign }}>
                         {deleted ? 'این پیام حذف شده است.' : message.content}
                       </Text>
                       {!deleted && files.map((file) =>
@@ -448,7 +526,7 @@ export default function ChatScreen() {
                           </Pressable>
                         ) : (
                           <Pressable key={file.url} onPress={() => void Linking.openURL(absoluteUrl(file.url))}>
-                            <Text style={{ color: ui.accent, fontSize: 11, marginTop: 6, fontWeight: '700' }}>
+                            <Text style={{ color: ui.accent, fontSize: 13, marginTop: 6, fontWeight: '700' }}>
                               📎 {file.name || 'فایل پیوست'}
                             </Text>
                           </Pressable>
@@ -456,7 +534,7 @@ export default function ChatScreen() {
                       )}
                       {!deleted && message.metadata?.url ? (
                         <Pressable onPress={() => void Linking.openURL(message.metadata!.url!)}>
-                          <Text style={{ color: ui.accent, fontSize: 11, marginTop: 5 }} numberOfLines={1}>
+                          <Text style={{ color: ui.accent, fontSize: 13, marginTop: 5 }} numberOfLines={1}>
                             🔗 {message.metadata.url}
                           </Text>
                         </Pressable>
@@ -469,13 +547,13 @@ export default function ChatScreen() {
                             )
                           }
                         >
-                          <Text style={{ color: ui.accent, fontSize: 11, marginTop: 5 }}>📍 مشاهده موقعیت روی نقشه</Text>
+                          <Text style={{ color: ui.accent, fontSize: 13, marginTop: 5 }}>📍 مشاهده موقعیت روی نقشه</Text>
                         </Pressable>
                       ) : null}
-                      {!deleted && (mine || ['ADMIN', 'SUPER_ADMIN'].includes(String(user?.role || ''))) ? (
+                      {!deleted && (mine || isAdmin) ? (
                         <Pressable onPress={() => handleDelete(message)} style={styles.deleteButton}>
                           <Trash2 size={12} color={ui.danger} />
-                          <Text style={{ color: ui.danger, fontSize: 9.5 }}>حذف</Text>
+                          <Text style={{ color: ui.danger, fontSize: 11.5 }}>حذف</Text>
                         </Pressable>
                       ) : null}
                     </View>
@@ -494,7 +572,7 @@ export default function ChatScreen() {
                   style={[styles.attachmentChip, { backgroundColor: ui.surface, borderColor: ui.border }]}
                 >
                   <Paperclip size={11} color={ui.muted} />
-                  <Text style={{ color: ui.muted, fontSize: 9.5 }} numberOfLines={1}>{file.name} ✕</Text>
+                  <Text style={{ color: ui.muted, fontSize: 11.5 }} numberOfLines={1}>{file.name} ✕</Text>
                 </Pressable>
               ))}
             </View>
@@ -528,12 +606,8 @@ export default function ChatScreen() {
               </Pressable>
             </View>
           ) : (
-            <Text style={{ color: ui.muted, fontSize: 10, textAlign, marginTop: 8 }}>ارسال پیام برای شما غیرفعال است.</Text>
+            <Text style={{ color: ui.muted, fontSize: 12, textAlign, marginTop: 8 }}>ارسال پیام برای شما غیرفعال است.</Text>
           )}
-
-          <Pressable onPress={handleLeave} style={styles.leaveButton}>
-            <Text style={{ color: ui.danger, fontSize: 10, fontWeight: '700', textAlign }}>خروج از گروه عمومی</Text>
-          </Pressable>
         </KeyboardAvoidingView>
       )}
     </AppScreen>
@@ -545,19 +619,20 @@ const styles = StyleSheet.create({
   tab: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 },
   projectsList: { paddingBottom: 20, gap: 8 },
   projectCard: { alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 14, padding: 13, marginBottom: 8 },
+  membersHeader: { alignItems: 'center', gap: 8, marginBottom: 6 },
+  memberAction: { borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, minWidth: 96, alignItems: 'center' },
   joinBox: { borderWidth: 1, borderRadius: 16, padding: 18, marginTop: 16, alignItems: 'center' },
   actionWide: { borderRadius: 12, padding: 12, alignItems: 'center' },
   messages: { paddingBottom: 12, flexGrow: 1 },
   bubbleRow: { flexDirection: 'row', marginBottom: 8 },
   bubble: { maxWidth: '88%', borderWidth: 1, borderRadius: 14, padding: 10 },
   bubbleHeader: { alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  attachmentImage: { width: 180, height: 140, borderRadius: 10, marginTop: 6, backgroundColor: '#e5e7eb' },
+  attachmentImage: { width: 270, height: 215, maxWidth: '100%', borderRadius: 10, marginTop: 6, backgroundColor: '#e5e7eb' },
   deleteButton: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 6, alignSelf: 'flex-end' },
   attachmentRow: { flexWrap: 'wrap', gap: 6, marginBottom: 6 },
   attachmentChip: { flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderRadius: 9, paddingHorizontal: 8, paddingVertical: 5, maxWidth: 160 },
   composer: { alignItems: 'flex-end', gap: 6, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 8 },
   iconButton: { width: 40, height: 40, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  input: { flex: 1, maxHeight: 100, borderWidth: 1, borderRadius: 13, paddingHorizontal: 11, paddingVertical: 9, fontSize: 12.5 },
+  input: { flex: 1, maxHeight: 100, borderWidth: 1, borderRadius: 13, paddingHorizontal: 11, paddingVertical: 9, fontSize: 14.5 },
   send: { width: 42, height: 42, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
-  leaveButton: { paddingVertical: 8, alignItems: 'center' },
 });

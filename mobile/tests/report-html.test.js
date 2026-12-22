@@ -49,3 +49,22 @@ test('empty sections still produce a valid document', () => {
   assert.ok(html.includes('گزارش'));
   assert.ok(!html.includes('<section class="card notes">'));
 });
+
+test('tables keep all columns and images are embedded', () => {
+  const html = buildReportHtml(
+    {
+      title: 'جدول',
+      sections: [],
+      tables: [{ title: 'مقادیر', columns: ['نام', 'مقدار'], rows: [['الف', '1'], ['ب', '2']] }],
+      images: [{ dataUri: 'data:image/png;base64,AAAA', caption: 'تصویر مرجع' }],
+    },
+    null
+  );
+
+  assert.ok(html.includes('<table class="data">'));
+  assert.ok(html.includes('<th>نام</th>'));
+  assert.ok(html.includes('<td>ب</td>'));
+  assert.ok(html.includes('data:image/png;base64,AAAA'));
+  assert.ok(html.includes('تصویر مرجع'));
+  assert.ok(html.includes('page-break-inside: auto'));
+});

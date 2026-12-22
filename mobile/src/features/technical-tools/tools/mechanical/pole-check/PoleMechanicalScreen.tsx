@@ -307,7 +307,7 @@ export default function PoleMechanicalScreen() {
           <ArrowRight size={20} color={isDark ? '#E5E7EB' : '#111827'} />
         </TouchableOpacity>
 
-        <Text className="text-lg font-bold text-gray-900 dark:text-white">
+        <Text className="text-xl font-bold text-gray-900 dark:text-white">
           بررسی مکانیکی پایه‌ها
         </Text>
 
@@ -323,7 +323,7 @@ export default function PoleMechanicalScreen() {
           contentContainerClassName="gap-5 px-4 py-5 pb-10"
           keyboardShouldPersistTaps="handled"
         >
-          <Text className="text-right text-xs leading-5 text-gray-500 dark:text-gray-400">
+          <Text className="text-right text-sm leading-6 text-gray-500 dark:text-gray-400">
             محاسبات ردیف ۴۶ تا ۵۲ (کشش، فلش، فاصله پایه‌ها، بار پایه، باد، بارگذاری متقاطع و تنش
             هادی) به‌صورت زنده با تغییر ورودی‌ها به‌روز می‌شود.
           </Text>
@@ -345,8 +345,8 @@ export default function PoleMechanicalScreen() {
               <Text
                 className={
                   inputError
-                    ? 'text-center text-sm leading-6 text-red-600 dark:text-red-400'
-                    : 'text-sm text-gray-500 dark:text-gray-400'
+                    ? 'text-center text-base leading-7 text-red-600 dark:text-red-400'
+                    : 'text-base text-gray-500 dark:text-gray-400'
                 }
               >
                 {inputError || 'برای مشاهده شماتیک، اسپن، باد و دما را عددی وارد کنید.'}
@@ -390,7 +390,7 @@ export default function PoleMechanicalScreen() {
           ) : null}
 
           <View className="gap-2">
-            <Text className="text-sm font-bold text-gray-900 dark:text-white">نوع شبکه</Text>
+            <Text className="text-base font-bold text-gray-900 dark:text-white">نوع شبکه</Text>
             <SegmentedControl
               options={NETWORK_OPTIONS}
               selectedValue={network}
@@ -399,7 +399,7 @@ export default function PoleMechanicalScreen() {
           </View>
 
           <View className="gap-2">
-            <Text className="text-sm font-bold text-gray-900 dark:text-white">هادی</Text>
+            <Text className="text-base font-bold text-gray-900 dark:text-white">هادی</Text>
             <ChoiceChips
               options={conductorOptions}
               value={conductorKey}
@@ -408,7 +408,7 @@ export default function PoleMechanicalScreen() {
           </View>
 
           <View className="gap-2">
-            <Text className="text-sm font-bold text-gray-900 dark:text-white">پایه (بتنی)</Text>
+            <Text className="text-base font-bold text-gray-900 dark:text-white">پایه (بتنی)</Text>
             <ChoiceChips
               options={poleOptions}
               value={poleKey}
@@ -417,7 +417,7 @@ export default function PoleMechanicalScreen() {
           </View>
 
           <View className="gap-2">
-            <Text className="text-sm font-bold text-gray-900 dark:text-white">نوع پایه</Text>
+            <Text className="text-base font-bold text-gray-900 dark:text-white">نوع پایه</Text>
             <SegmentedControl
               options={POLE_TYPE_OPTIONS}
               selectedValue={poleType}
@@ -472,14 +472,14 @@ export default function PoleMechanicalScreen() {
                     />
                   </View>
 
-                  <Text className="mt-2 text-base font-bold text-gray-900 dark:text-white">
+                  <Text className="mt-2 text-lg font-bold text-gray-900 dark:text-white">
                     {row.primary}
                   </Text>
 
                   {row.details.map((detail) => (
                     <Text
                       key={detail}
-                      className="mt-1 text-right text-[11px] leading-5 text-gray-600 dark:text-gray-300"
+                      className="mt-1 text-right text-[11px] leading-6 text-gray-600 dark:text-gray-300"
                     >
                       {detail}
                     </Text>
@@ -498,7 +498,7 @@ export default function PoleMechanicalScreen() {
                 style={{ opacity: printing ? 0.6 : 1 }}
               >
                 <Printer size={18} color="#FFFFFF" />
-                <Text className="text-sm font-bold text-white">
+                <Text className="text-base font-bold text-white">
                   {printing ? 'در حال ساخت PDF…' : 'پرینت / دریافت PDF گزارش'}
                 </Text>
               </TouchableOpacity>
@@ -514,14 +514,14 @@ export default function PoleMechanicalScreen() {
                 style={{ opacity: csvBusy ? 0.6 : 1 }}
               >
                 <Table size={18} color="#FFFFFF" />
-                <Text className="text-sm font-bold text-white">
+                <Text className="text-base font-bold text-white">
                   {csvBusy ? 'در حال ساخت CSV…' : 'خروجی اکسل (CSV)'}
                 </Text>
               </TouchableOpacity>
             </View>
           ) : null}
 
-          <Text className="text-right text-[10px] leading-5 text-gray-500 dark:text-gray-400">
+          <Text className="text-right text-[10px] leading-6 text-gray-500 dark:text-gray-400">
             هادی {CONDUCTORS[conductorKey].name} · پایه {POLES[poleKey].name} (ارتفاع آزاد{' '}
             {result ? formatNumber(result.freeHeight, 1) : '—'} m). مقادیر هادی و پایه نمونه‌اند و
             باید با کاتالوگ سازنده و استاندارد شرکت توزیع تطبیق داده شوند؛ سبز زیر ۷۰٪، نارنجی

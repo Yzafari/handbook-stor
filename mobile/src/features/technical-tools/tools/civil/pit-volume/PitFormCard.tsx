@@ -59,7 +59,7 @@ export function PitFormCard({
         className="flex-row items-center justify-between"
       >
         <View className="flex-1">
-          <Text className="text-right text-sm font-bold text-gray-900 dark:text-white">
+          <Text className="text-right text-base font-bold text-gray-900 dark:text-white">
             چاله {index + 1} · {form.name || 'بدون نام'}
           </Text>
           <Text className="mt-1 text-right text-[10px] text-gray-500 dark:text-gray-400">
@@ -83,7 +83,7 @@ export function PitFormCard({
             onChangeText={(value) => onChange({ name: value })}
             placeholder="مثلاً پایه فشار متوسط"
             placeholderTextColor={isDark ? '#6B7280' : '#9CA3AF'}
-            className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-right text-xs text-gray-900 dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+            className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-right text-sm text-gray-900 dark:border-gray-800 dark:bg-gray-900 dark:text-white"
           />
         </View>
 
@@ -283,7 +283,7 @@ export function PitFormCard({
           </View>
 
           {!result.standard ? (
-            <Text className="mt-1 text-right text-[10px] leading-5 text-red-600 dark:text-red-400">
+            <Text className="mt-1 text-right text-[10px] leading-6 text-red-600 dark:text-red-400">
               {!result.stoneStandard
                 ? `ارتفاع سنگ لاشه ${formatNumber(result.stoneHeight, 2)} m کمتر از حداقل ${formatNumber(settings.minStoneRatio * result.depth, 2)} m است. `
                 : ''}

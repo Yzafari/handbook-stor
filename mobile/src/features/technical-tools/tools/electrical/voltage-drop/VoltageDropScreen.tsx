@@ -14,6 +14,8 @@ import { useRouter } from 'expo-router';
 import { ArrowRight, Zap } from 'lucide-react-native';
 import { SegmentedControl } from '../../../components/SegmentedControl';
 import { ResultDisplay } from '../../../components/ResultDisplay';
+import { ToolPdfButton } from '../../../components/ToolPdfButton';
+import { useToolPdf } from '../../../hooks/useToolPdf';
 import {
   calculateVoltageDrop,
   type VoltageDropResult,
@@ -46,6 +48,7 @@ const MATERIAL_OPTIONS: { label: string; value: ConductorMaterial }[] = [
 export default function VoltageDropScreen() {
   const router = useRouter();
   const { isDark } = useTheme();
+  const { printing, printPdf } = useToolPdf('electrical.voltage-drop');
 
   const [networkType, setNetworkType] = useState<NetworkType>('single');
   const [installationMethod, setInstallationMethod] = useState<InstallationMethod>('cable');
@@ -143,9 +146,33 @@ export default function VoltageDropScreen() {
           <ArrowRight size={20} color={isDark ? '#E5E7EB' : '#111827'} />
         </TouchableOpacity>
 
-        <Text className="text-lg font-bold text-gray-900 dark:text-white">افت ولتاژ</Text>
+        <Text className="text-xl font-bold text-gray-900 dark:text-white">افت ولتاژ</Text>
 
-        <View className="h-10 w-10" />
+        <ToolPdfButton
+          busy={printing}
+          onPress={() =>
+            void printPdf(
+              result
+                ? {
+                    title: 'افت ولتاژ',
+                    sections: [
+                      {
+                        title: 'نتیجه',
+                        rows: [
+                          { label: 'افت ولتاژ', value: `${result.deltaV} V` },
+                          { label: 'درصد افت ولتاژ', value: `${result.percent}%` },
+                          { label: 'وضعیت', value: result.status, status: result.status === 'مجاز' ? 'ok' : 'bad' },
+                          { label: 'مقاومت هادی', value: `${result.resistancePerKm} Ω/km` },
+                          { label: 'راکتانس هادی', value: `${result.reactancePerKm} Ω/km` },
+                          { label: 'حداکثر افت مجاز', value: `${result.maxAllowedPercent}%` },
+                        ],
+                      },
+                    ],
+                  }
+                : null
+            )
+          }
+        />
       </View>
 
       <KeyboardAvoidingView
@@ -158,7 +185,7 @@ export default function VoltageDropScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <View className="gap-2">
-            <Text className="text-sm font-bold text-gray-900 dark:text-white">نوع شبکه</Text>
+            <Text className="text-base font-bold text-gray-900 dark:text-white">نوع شبکه</Text>
             <SegmentedControl
               options={NETWORK_OPTIONS}
               selectedValue={networkType}
@@ -167,7 +194,7 @@ export default function VoltageDropScreen() {
           </View>
 
           <View className="gap-2">
-            <Text className="text-sm font-bold text-gray-900 dark:text-white">روش اجرا</Text>
+            <Text className="text-base font-bold text-gray-900 dark:text-white">روش اجرا</Text>
             <SegmentedControl
               options={METHOD_OPTIONS}
               selectedValue={installationMethod}
@@ -176,7 +203,7 @@ export default function VoltageDropScreen() {
           </View>
 
           <View className="gap-2">
-            <Text className="text-sm font-bold text-gray-900 dark:text-white">جنس هادی</Text>
+            <Text className="text-base font-bold text-gray-900 dark:text-white">جنس هادی</Text>
             <SegmentedControl
               options={MATERIAL_OPTIONS}
               selectedValue={conductorMaterial}
@@ -185,7 +212,7 @@ export default function VoltageDropScreen() {
           </View>
 
           <View className="gap-2">
-            <Text className="text-sm font-bold text-gray-900 dark:text-white">
+            <Text className="text-base font-bold text-gray-900 dark:text-white">
               جریان عبوری (آمپر)
             </Text>
             <TextInput
@@ -194,12 +221,12 @@ export default function VoltageDropScreen() {
               keyboardType="numeric"
               placeholder="مثلاً 25"
               placeholderTextColor={isDark ? '#6B7280' : '#9CA3AF'}
-              className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-right text-sm text-gray-900 dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+              className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-right text-base text-gray-900 dark:border-gray-800 dark:bg-gray-900 dark:text-white"
             />
           </View>
 
           <View className="gap-2">
-            <Text className="text-sm font-bold text-gray-900 dark:text-white">
+            <Text className="text-base font-bold text-gray-900 dark:text-white">
               طول مسیر (متر)
             </Text>
             <TextInput
@@ -208,12 +235,12 @@ export default function VoltageDropScreen() {
               keyboardType="numeric"
               placeholder="مثلاً 50"
               placeholderTextColor={isDark ? '#6B7280' : '#9CA3AF'}
-              className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-right text-sm text-gray-900 dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+              className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-right text-base text-gray-900 dark:border-gray-800 dark:bg-gray-900 dark:text-white"
             />
           </View>
 
           <View className="gap-2">
-            <Text className="text-sm font-bold text-gray-900 dark:text-white">
+            <Text className="text-base font-bold text-gray-900 dark:text-white">
               سطح مقطع هادی (میلی‌متر مربع)
             </Text>
             <TextInput
@@ -222,24 +249,24 @@ export default function VoltageDropScreen() {
               keyboardType="numeric"
               placeholder="مثلاً 25"
               placeholderTextColor={isDark ? '#6B7280' : '#9CA3AF'}
-              className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-right text-sm text-gray-900 dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+              className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-right text-base text-gray-900 dark:border-gray-800 dark:bg-gray-900 dark:text-white"
             />
           </View>
 
           <View className="gap-2">
-            <Text className="text-sm font-bold text-gray-900 dark:text-white">ولتاژ (ولت)</Text>
+            <Text className="text-base font-bold text-gray-900 dark:text-white">ولتاژ (ولت)</Text>
             <TextInput
               value={voltage}
               onChangeText={setVoltage}
               keyboardType="numeric"
               placeholder={networkType === 'single' ? 'مثلاً 220' : 'مثلاً 380'}
               placeholderTextColor={isDark ? '#6B7280' : '#9CA3AF'}
-              className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-right text-sm text-gray-900 dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+              className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-right text-base text-gray-900 dark:border-gray-800 dark:bg-gray-900 dark:text-white"
             />
           </View>
 
           <View className="gap-2">
-            <Text className="text-sm font-bold text-gray-900 dark:text-white">
+            <Text className="text-base font-bold text-gray-900 dark:text-white">
               ضریب توان (اختیاری، پیش‌فرض ۱)
             </Text>
             <TextInput
@@ -248,7 +275,7 @@ export default function VoltageDropScreen() {
               keyboardType="numeric"
               placeholder="مثلاً 0.9"
               placeholderTextColor={isDark ? '#6B7280' : '#9CA3AF'}
-              className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-right text-sm text-gray-900 dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+              className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-right text-base text-gray-900 dark:border-gray-800 dark:bg-gray-900 dark:text-white"
             />
           </View>
 
@@ -262,7 +289,7 @@ export default function VoltageDropScreen() {
             className="mt-2 flex-row items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-3.5"
           >
             <Zap size={18} color="#FFFFFF" />
-            <Text className="text-base font-bold text-white">محاسبه</Text>
+            <Text className="text-lg font-bold text-white">محاسبه</Text>
           </TouchableOpacity>
 
           {result ? <ResultDisplay result={result} /> : null}

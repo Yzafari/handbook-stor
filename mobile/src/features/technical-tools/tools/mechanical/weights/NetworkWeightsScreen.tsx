@@ -428,7 +428,7 @@ export default function NetworkWeightsScreen() {
           <ArrowRight size={20} color={isDark ? '#E5E7EB' : '#111827'} />
         </TouchableOpacity>
 
-        <Text className="text-lg font-bold text-gray-900 dark:text-white">محاسبه وزن متعلقات شبکه</Text>
+        <Text className="text-xl font-bold text-gray-900 dark:text-white">محاسبه وزن متعلقات شبکه</Text>
 
         <View className="h-10 w-10" />
       </View>
@@ -436,7 +436,7 @@ export default function NetworkWeightsScreen() {
       <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView className="flex-1" contentContainerClassName="gap-4 px-4 py-4 pb-12" keyboardShouldPersistTaps="handled">
           <View className="rounded-2xl border border-blue-200 bg-blue-50 p-3 dark:border-blue-900 dark:bg-blue-950">
-            <Text className="text-right text-[11px] leading-5 text-blue-800 dark:text-blue-200">
+            <Text className="text-right text-[11px] leading-6 text-blue-800 dark:text-blue-200">
               در این بخش وزن و حجم همهٔ متعلقات شبکهٔ توزیع — مقره، نبشی، ناودانی، تسمه، میلگرد، پیچ، مهره و
               واشر — ثبت شده است. قلم مورد نیاز را انتخاب کنید تا وزن و حجم همان قلم، و در ادامه جمع کل
               محاسبه شود. داده‌ها از فایل «وزن و حجم متعلقات شبکه توزیع» گرفته شده‌اند.
@@ -444,7 +444,7 @@ export default function NetworkWeightsScreen() {
           </View>
 
           <View className="gap-2">
-            <Text className="text-sm font-bold text-gray-900 dark:text-white">دستهٔ قلم</Text>
+            <Text className="text-base font-bold text-gray-900 dark:text-white">دستهٔ قلم</Text>
             <ChoiceChips
               options={CATEGORIES}
               value={category}
@@ -455,14 +455,14 @@ export default function NetworkWeightsScreen() {
           <View className="gap-3 rounded-2xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
             {category === 'insulator' ? (
               <>
-                <Text className="text-xs font-bold text-gray-700 dark:text-gray-200">گروه مقره</Text>
+                <Text className="text-sm font-bold text-gray-700 dark:text-gray-200">گروه مقره</Text>
                 <ChoiceChips
                   dense
                   options={groups.map(group => ({ label: group, value: group }))}
                   value={insulatorGroup}
                   onChange={changeInsulatorGroup}
                 />
-                <Text className="text-xs font-bold text-gray-700 dark:text-gray-200">مدل</Text>
+                <Text className="text-sm font-bold text-gray-700 dark:text-gray-200">مدل</Text>
                 <ChoiceChips
                   dense
                   options={groupModels.map(item => ({ label: item.model, value: item.model }))}
@@ -470,7 +470,7 @@ export default function NetworkWeightsScreen() {
                   onChange={(value) => setModel(String(value))}
                 />
                 {selectedInsulator ? (
-                  <Text className="text-right text-[10px] leading-5 text-gray-500 dark:text-gray-400">
+                  <Text className="text-right text-[10px] leading-6 text-gray-500 dark:text-gray-400">
                     {selectedInsulator.ratedKV ? `ولتاژ نامی ${formatNumber(selectedInsulator.ratedKV, 1)} kV · ` : ''}
                     قطر {selectedInsulator.diameter ?? '—'} {selectedInsulator.dimensionUnit} · ارتفاع{' '}
                     {selectedInsulator.height ?? '—'} {selectedInsulator.dimensionUnit} · وزن{' '}
@@ -483,7 +483,7 @@ export default function NetworkWeightsScreen() {
 
             {category === 'angle' ? (
               <>
-                <Text className="text-xs font-bold text-gray-700 dark:text-gray-200">مقطع نبشی</Text>
+                <Text className="text-sm font-bold text-gray-700 dark:text-gray-200">مقطع نبشی</Text>
                 <ChoiceChips
                   dense
                   options={ANGLES.map(item => ({ label: item.section, value: item.section }))}
@@ -504,7 +504,7 @@ export default function NetworkWeightsScreen() {
 
             {category === 'steel' ? (
               <>
-                <Text className="text-xs font-bold text-gray-700 dark:text-gray-200">مقطع</Text>
+                <Text className="text-sm font-bold text-gray-700 dark:text-gray-200">مقطع</Text>
                 <ChoiceChips
                   dense
                   options={STEEL_SECTIONS.map(item => ({ label: item.section, value: item.section }))}
@@ -530,10 +530,10 @@ export default function NetworkWeightsScreen() {
 
             {category === 'fastener' ? (
               <>
-                <Text className="text-xs font-bold text-gray-700 dark:text-gray-200">نوع</Text>
+                <Text className="text-sm font-bold text-gray-700 dark:text-gray-200">نوع</Text>
                 <ChoiceChips dense options={FASTENER_KINDS} value={fastenerKind} onChange={changeFastenerKind} />
 
-                <Text className="text-xs font-bold text-gray-700 dark:text-gray-200">سایز</Text>
+                <Text className="text-sm font-bold text-gray-700 dark:text-gray-200">سایز</Text>
                 <ChoiceChips
                   dense
                   options={sizes.map(size => ({ label: size, value: size }))}
@@ -543,7 +543,7 @@ export default function NetworkWeightsScreen() {
 
                 {lengths.length ? (
                   <>
-                    <Text className="text-xs font-bold text-gray-700 dark:text-gray-200">طول پیچ (mm)</Text>
+                    <Text className="text-sm font-bold text-gray-700 dark:text-gray-200">طول پیچ (mm)</Text>
                     <ChoiceChips
                       dense
                       options={lengths.map(length => ({ label: String(length), value: length }))}
@@ -555,7 +555,7 @@ export default function NetworkWeightsScreen() {
 
                 <NumericField label="تعداد" value={fastenerQuantity} onChangeText={setFastenerQuantity} placeholder="1" />
                 {galvanizeControl}
-                <Text className="text-right text-[10px] leading-5 text-gray-500 dark:text-gray-400">
+                <Text className="text-right text-[10px] leading-6 text-gray-500 dark:text-gray-400">
                   تعداد ردیف‌های «{FASTENER_KIND_TEXT[fastenerKind]}» در کاتالوگ:{' '}
                   {formatNumber(kindCatalogueCount)} ردیف · سایز {fastenerSize}:{' '}
                   {formatNumber(sizeCatalogueCount)} ردیف{lengths.length ? ' طول' : ''}
@@ -594,19 +594,19 @@ export default function NetworkWeightsScreen() {
             className="flex-row items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-3.5"
           >
             <Plus size={18} color="#FFFFFF" />
-            <Text className="text-base font-bold text-white">افزودن به فهرست</Text>
+            <Text className="text-lg font-bold text-white">افزودن به فهرست</Text>
           </TouchableOpacity>
 
           {!!error ? (
-            <Text className="text-right text-xs leading-5 text-red-600 dark:text-red-400">{error}</Text>
+            <Text className="text-right text-sm leading-6 text-red-600 dark:text-red-400">{error}</Text>
           ) : null}
 
           {!!notice ? (
-            <Text className="text-right text-xs leading-5 text-blue-700 dark:text-blue-300">{notice}</Text>
+            <Text className="text-right text-sm leading-6 text-blue-700 dark:text-blue-300">{notice}</Text>
           ) : null}
 
           <View className="gap-2">
-            <Text className="text-sm font-bold text-gray-900 dark:text-white">اقلام فهرست</Text>
+            <Text className="text-base font-bold text-gray-900 dark:text-white">اقلام فهرست</Text>
             {items.length === 0 ? (
               <Text className="rounded-xl bg-white p-3 text-right text-[11px] text-gray-500 dark:bg-gray-900 dark:text-gray-400">
                 هنوز قلمی اضافه نشده است.
@@ -618,7 +618,7 @@ export default function NetworkWeightsScreen() {
                   className="flex-row items-center gap-2 rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900"
                 >
                   <View className="flex-1">
-                    <Text className="text-right text-xs font-bold text-gray-900 dark:text-white">{item.label}</Text>
+                    <Text className="text-right text-sm font-bold text-gray-900 dark:text-white">{item.label}</Text>
                     <Text className="mt-1 text-right text-[10px] text-gray-500 dark:text-gray-400">{item.detail}</Text>
                     <Text className="mt-1 text-right text-[11px] font-bold text-green-700 dark:text-green-400">
                       {formatNumber(item.massKg, 3)} kg
@@ -639,7 +639,7 @@ export default function NetworkWeightsScreen() {
           </View>
 
           <View className="gap-1 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
-            <Text className="mb-1 text-right text-sm font-bold text-gray-900 dark:text-white">جمع کل</Text>
+            <Text className="mb-1 text-right text-base font-bold text-gray-900 dark:text-white">جمع کل</Text>
             <SummaryRow label="تعداد اقلام" value={formatNumber(summary.count)} />
             <SummaryRow label="وزن کل" value={`${formatNumber(summary.totalMassKg, 3)} kg`} />
             <SummaryRow label="حجم کل" value={`${formatNumber(summary.totalVolumeCm3, 1)} cm³`} />
@@ -647,9 +647,9 @@ export default function NetworkWeightsScreen() {
           </View>
 
           <View className="gap-2">
-            <Text className="text-sm font-bold text-gray-900 dark:text-white">تاریخچهٔ این ابزار</Text>
+            <Text className="text-base font-bold text-gray-900 dark:text-white">تاریخچهٔ این ابزار</Text>
             {history.length === 0 ? (
-              <Text className="rounded-xl bg-white p-3 text-right text-[11px] leading-5 text-gray-500 dark:bg-gray-900 dark:text-gray-400">
+              <Text className="rounded-xl bg-white p-3 text-right text-[11px] leading-6 text-gray-500 dark:bg-gray-900 dark:text-gray-400">
                 هنوز نسخه‌ای ذخیره نشده است. فهرست فعلی خودکار نگه داشته می‌شود تا با خروج از صفحه از دست نرود.
               </Text>
             ) : (
@@ -685,9 +685,9 @@ export default function NetworkWeightsScreen() {
           </View>
 
           <View className="gap-1 rounded-2xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
-            <Text className="text-right text-xs font-bold text-gray-900 dark:text-white">یادداشت‌های داده</Text>
+            <Text className="text-right text-sm font-bold text-gray-900 dark:text-white">یادداشت‌های داده</Text>
             {WEIGHT_NOTES.map(note => (
-              <Text key={note} className="text-right text-[10px] leading-5 text-gray-500 dark:text-gray-400">
+              <Text key={note} className="text-right text-[10px] leading-6 text-gray-500 dark:text-gray-400">
                 · {note}
               </Text>
             ))}
@@ -705,7 +705,7 @@ export default function NetworkWeightsScreen() {
             disabled={items.length === 0 || historyBusy}
           >
             <Save size={18} color="#FFFFFF" />
-            <Text className="text-sm font-bold text-white">ذخیره در تاریخچه</Text>
+            <Text className="text-base font-bold text-white">ذخیره در تاریخچه</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -720,7 +720,7 @@ export default function NetworkWeightsScreen() {
             disabled={items.length === 0}
           >
             <FileDown size={18} color="#FFFFFF" />
-            <Text className="text-sm font-bold text-white">پرینت / دریافت PDF فهرست</Text>
+            <Text className="text-base font-bold text-white">پرینت / دریافت PDF فهرست</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -735,7 +735,7 @@ export default function NetworkWeightsScreen() {
             disabled={items.length === 0 || csvBusy}
           >
             <Table size={18} color="#FFFFFF" />
-            <Text className="text-sm font-bold text-white">خروجی اکسل (CSV)</Text>
+            <Text className="text-base font-bold text-white">خروجی اکسل (CSV)</Text>
           </TouchableOpacity>
         </ScrollView>
       </KeyboardAvoidingView>

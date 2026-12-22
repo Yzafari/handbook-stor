@@ -347,7 +347,7 @@ export function PettyCashTool() {
 }
 
 /* ------------------------------ آلارم مشترک سررسید و تعهدات ------------------------------ */
-function useReminderAlarm(storageKey, entries) {
+function useReminderAlarm(storageKey, entries, permission) {
   const today = new Date();
   const alarms = entries
     .map((entry) => {
@@ -388,7 +388,7 @@ function useReminderAlarm(storageKey, entries) {
         // ignore
       }
     }
-  }, [alarms.map((a) => `${a.id}-${a.days}`).join('|'), storageKey]);
+  }, [alarms.map((a) => `${a.id}-${a.days}`).join('|'), storageKey, permission]);
 
   return alarms;
 }
@@ -419,11 +419,17 @@ function AlarmBanner({ alarms, onEnable, canAsk }) {
 function useNotificationPermission() {
   const supported = typeof window !== 'undefined' && 'Notification' in window;
   const [permission, setPermission] = useState(supported ? window.Notification.permission : 'unsupported');
+  useEffect(() => {
+    if (!supported) return;
+    setPermission(window.Notification.permission);
+  }, [supported]);
   const enable = () => {
     if (!supported) return;
-    window.Notification.requestPermission().then((value) => setPermission(value)).catch(() => {});
+    window.Notification.requestPermission()
+      .then((value) => setPermission(value))
+      .catch(() => setPermission(window.Notification.permission));
   };
-  return { canAsk: supported && permission === 'default', enable };
+  return { permission, canAsk: supported && permission === 'default', enable };
 }
 
 /* ------------------------------ ۵. مدیریت سررسید قراردادها ------------------------------ */
@@ -433,8 +439,8 @@ export function ContractDeadlinesTool() {
   const [date, setDate] = useState('');
   const [reminderDays, setReminderDays] = useState('7');
   const [error, setError] = useState('');
-  const alarms = useReminderAlarm('gridhand.contract-deadlines', items);
-  const { canAsk, enable } = useNotificationPermission();
+  const { permission, canAsk, enable } = useNotificationPermission();
+  const alarms = useReminderAlarm('gridhand.contract-deadlines', items, permission);
 
   const add = () => {
     setError('');
@@ -519,8 +525,8 @@ export function ObligationsCalendarTool() {
   const [note, setNote] = useState('');
   const [reminderDays, setReminderDays] = useState('3');
   const [error, setError] = useState('');
-  const alarms = useReminderAlarm('gridhand.obligations', items);
-  const { canAsk, enable } = useNotificationPermission();
+  const { permission, canAsk, enable } = useNotificationPermission();
+  const alarms = useReminderAlarm('gridhand.obligations', items, permission);
 
   const add = () => {
     setError('');

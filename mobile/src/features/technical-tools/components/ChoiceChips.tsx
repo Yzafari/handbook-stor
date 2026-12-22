@@ -39,8 +39,8 @@ export function ChoiceChips<T extends string | number>({
             <Text
               className={
                 isSelected
-                  ? `font-bold text-white ${dense ? 'text-[11px]' : 'text-xs'}`
-                  : `font-semibold text-gray-700 dark:text-gray-300 ${dense ? 'text-[11px]' : 'text-xs'}`
+                  ? `font-bold text-white ${dense ? 'text-[11px]' : 'text-sm'}`
+                  : `font-semibold text-gray-700 dark:text-gray-300 ${dense ? 'text-[11px]' : 'text-sm'}`
               }
             >
               {option.label}

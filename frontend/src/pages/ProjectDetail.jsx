@@ -331,7 +331,7 @@ export default function ProjectDetail() {
         </div>
       </section>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+      <section id="project-chat" className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
             <MessageCircle className="size-4" /> چت پروژه‌های من — گفت‌وگوی این پروژه

@@ -3,7 +3,11 @@ import type { ImageSourcePropType } from 'react-native';
 import { Image, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { Asset } from 'expo-asset';
+import * as FileSystem from 'expo-file-system/legacy';
 import { ArrowRight, Image as ImageIcon } from 'lucide-react-native';
+import { ToolPdfButton } from './ToolPdfButton';
+import { useToolPdf } from '../hooks/useToolPdf';
 import { useTheme } from '../../../core/theme/ThemeContext';
 
 type PhotoReferenceScreenProps = {
@@ -21,9 +25,35 @@ type PhotoReferenceScreenProps = {
 export function PhotoReferenceScreen({ title, source, fileName }: PhotoReferenceScreenProps) {
   const router = useRouter();
   const { isDark } = useTheme();
+  const { printing, printPdf } = useToolPdf('');
 
   const size = Image.resolveAssetSource(source);
   const aspectRatio = size && size.width > 0 && size.height > 0 ? size.width / size.height : 0.75;
+
+  const exportPdf = async () => {
+    let dataUri: string | null = null;
+    try {
+      const asset = Asset.fromModule(source as number);
+      await asset.downloadAsync();
+      const uri = asset.localUri ?? asset.uri;
+      if (uri) {
+        const base64 = await FileSystem.readAsStringAsync(uri, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+        dataUri = `data:image/png;base64,${base64}`;
+      }
+    } catch {
+      dataUri = null;
+    }
+
+    await printPdf({
+      title,
+      subtitle: 'تصویر مرجع ابزار',
+      sections: [],
+      images: dataUri ? [{ dataUri, caption: `فایل تصویر: assets/photos/tools/${fileName}` }] : [],
+      notes: dataUri ? [] : [`فایل تصویر: assets/photos/tools/${fileName}`],
+    });
+  };
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-gray-50 dark:bg-gray-950">
@@ -38,15 +68,15 @@ export function PhotoReferenceScreen({ title, source, fileName }: PhotoReference
           <ArrowRight size={20} color={isDark ? '#E5E7EB' : '#111827'} />
         </TouchableOpacity>
 
-        <Text className="text-lg font-bold text-gray-900 dark:text-white">{title}</Text>
+        <Text className="text-xl font-bold text-gray-900 dark:text-white">{title}</Text>
 
-        <View className="h-10 w-10" />
+        <ToolPdfButton busy={printing} onPress={() => void exportPdf()} />
       </View>
 
       <ScrollView className="flex-1" contentContainerClassName="gap-4 px-4 py-5 pb-10">
         <View className="items-center gap-2">
           <ImageIcon size={18} color={isDark ? '#93C5FD' : '#1D4ED8'} />
-          <Text className="text-right text-xs leading-5 text-gray-500 dark:text-gray-400">
+          <Text className="text-right text-sm leading-6 text-gray-500 dark:text-gray-400">
             تصویر مرجع این بخش
           </Text>
         </View>
@@ -61,7 +91,7 @@ export function PhotoReferenceScreen({ title, source, fileName }: PhotoReference
           />
         </View>
 
-        <Text className="text-right text-[10px] leading-5 text-gray-400 dark:text-gray-500">
+        <Text className="text-right text-[10px] leading-6 text-gray-400 dark:text-gray-500">
           {`فایل تصویر: assets/photos/tools/${fileName}`}
         </Text>
       </ScrollView>

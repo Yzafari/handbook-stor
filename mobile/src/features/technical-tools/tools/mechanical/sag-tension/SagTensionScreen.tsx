@@ -162,7 +162,7 @@ export default function SagTensionScreen() {
           <ArrowRight size={20} color={isDark ? '#E5E7EB' : '#111827'} />
         </TouchableOpacity>
 
-        <Text className="text-lg font-bold text-gray-900 dark:text-white">فلش و کشش هادی</Text>
+        <Text className="text-xl font-bold text-gray-900 dark:text-white">فلش و کشش هادی</Text>
 
         <View className="h-10 w-10" />
       </View>
@@ -173,13 +173,13 @@ export default function SagTensionScreen() {
           contentContainerClassName="gap-4 px-4 py-4 pb-12"
           keyboardShouldPersistTaps="handled"
         >
-          <Text className="text-right text-xs leading-5 text-gray-500 dark:text-gray-400">
+          <Text className="text-right text-sm leading-6 text-gray-500 dark:text-gray-400">
             فلش و کشش یک اسپن با معادلهٔ حالت هادی، دمای هوا، سرعت باد و کشش مبنای انتخابی محاسبه
             می‌شود؛ همان رابطه‌ای که در «بررسی مکانیکی پایه‌ها» (ردیف ۴۶ و ۴۷) به کار رفته است.
           </Text>
 
           <View className="gap-2">
-            <Text className="text-sm font-bold text-gray-900 dark:text-white">هادی</Text>
+            <Text className="text-base font-bold text-gray-900 dark:text-white">هادی</Text>
             <ChoiceChips
               options={conductorOptions}
               value={conductorKey}
@@ -223,13 +223,13 @@ export default function SagTensionScreen() {
           />
 
           {!!error ? (
-            <Text className="text-right text-xs leading-5 text-red-600 dark:text-red-400">{error}</Text>
+            <Text className="text-right text-sm leading-6 text-red-600 dark:text-red-400">{error}</Text>
           ) : null}
 
           {result ? (
             <View className="gap-3">
               <View className="gap-1 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
-                <Text className="mb-1 text-right text-sm font-bold text-gray-900 dark:text-white">
+                <Text className="mb-1 text-right text-base font-bold text-gray-900 dark:text-white">
                   نتیجه
                 </Text>
                 <SummaryRow label="کشش هادی" value={`${formatNumber(result.tensionDaN, 0)} daN`} />
@@ -265,7 +265,7 @@ export default function SagTensionScreen() {
                   label="وزن هادی در هر متر"
                   value={`${formatNumber(result.weightPerMetre, 3)} daN/m`}
                 />
-                <Text className="mt-1 text-right text-[10px] leading-5 text-gray-500 dark:text-gray-400">
+                <Text className="mt-1 text-right text-[10px] leading-6 text-gray-500 dark:text-gray-400">
                   وضعیت تنش: {UTILIZATION_LABELS[classifyUtilization(result.stressDaNPerMm2 / result.allowableStressDaNPerMm2)]}
                   {' · '}
                   تنش مجاز (۵۰٪ گسیختگی): {formatNumber(result.allowableStressDaNPerMm2, 2)} daN/mm²
@@ -303,7 +303,7 @@ export default function SagTensionScreen() {
                 style={{ opacity: printing ? 0.6 : 1 }}
               >
                 <Printer size={18} color="#FFFFFF" />
-                <Text className="text-sm font-bold text-white">
+                <Text className="text-base font-bold text-white">
                   {printing ? 'در حال ساخت PDF…' : 'پرینت / دریافت PDF گزارش'}
                 </Text>
               </TouchableOpacity>
@@ -317,7 +317,7 @@ export default function SagTensionScreen() {
                 style={{ opacity: csvBusy ? 0.6 : 1 }}
               >
                 <Table size={18} color="#FFFFFF" />
-                <Text className="text-sm font-bold text-white">
+                <Text className="text-base font-bold text-white">
                   {csvBusy ? 'در حال ساخت CSV…' : 'خروجی اکسل (CSV)'}
                 </Text>
               </TouchableOpacity>
@@ -325,13 +325,13 @@ export default function SagTensionScreen() {
           ) : null}
 
           <View className="gap-1 rounded-2xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
-            <Text className="text-right text-xs font-bold text-gray-900 dark:text-white">
+            <Text className="text-right text-sm font-bold text-gray-900 dark:text-white">
               محدودیت‌های محاسبه
             </Text>
             {SAG_TENSION_NOTES.map((note) => (
               <Text
                 key={note}
-                className="text-right text-[10px] leading-5 text-gray-500 dark:text-gray-400"
+                className="text-right text-[10px] leading-6 text-gray-500 dark:text-gray-400"
               >
                 · {note}
               </Text>

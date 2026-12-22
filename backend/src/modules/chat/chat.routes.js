@@ -75,6 +75,16 @@ const memberStatusBodySchema = z.object({
   status: z.enum(['ACTIVE', 'LEFT', 'DISABLED']),
 });
 
+const publicChatStatusBodySchema = z
+  .object({
+    closed: z.boolean().optional(),
+    enabled: z.boolean().optional(),
+    isOpen: z.boolean().optional(),
+    isClosed: z.boolean().optional(),
+    status: z.enum(['OPEN', 'CLOSED', 'ENABLED', 'DISABLED', 'ACTIVE', 'INACTIVE', 'ON', 'OFF']).optional(),
+  })
+  .optional();
+
 router.use(authenticate);
 
 router.post(
@@ -132,6 +142,14 @@ router.post(
   '/public/members/:userId/status',
   validate({ params: memberParamsSchema, body: memberStatusBodySchema }),
   controller.updatePublicMemberStatus
+);
+
+router.post('/public/close', controller.closePublic);
+router.post('/public/open', controller.openPublic);
+router.patch(
+  '/public/status',
+  validate({ body: publicChatStatusBodySchema }),
+  controller.updatePublicChatStatus
 );
 
 export default router;

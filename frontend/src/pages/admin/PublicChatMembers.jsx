@@ -7,7 +7,10 @@ import { getErrorMessage } from '../../utils/api.js';
 import { formatJalaliDate } from '../../utils/format.js';
 import {
   addPublicMember,
+  closePublicChat,
+  getPublicChat,
   listPublicMembers,
+  openPublicChat,
   setPublicMemberStatus,
 } from '../../services/chat.service.js';
 
@@ -31,6 +34,17 @@ export default function PublicChatMembers() {
   const [identifier, setIdentifier] = useState('');
   const [adding, setAdding] = useState(false);
   const [pendingId, setPendingId] = useState(null);
+  const [chatClosed, setChatClosed] = useState(false);
+  const [chatToggleBusy, setChatToggleBusy] = useState(false);
+
+  const loadChatStatus = useCallback(async () => {
+    try {
+      const data = await getPublicChat();
+      setChatClosed(Boolean(data?.isClosed));
+    } catch {
+      // Keep the member list usable even if chat status cannot be loaded.
+    }
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -47,7 +61,26 @@ export default function PublicChatMembers() {
 
   useEffect(() => {
     void load();
-  }, [load]);
+    void loadChatStatus();
+  }, [load, loadChatStatus]);
+
+  const handleToggleChat = async () => {
+    setChatToggleBusy(true);
+    try {
+      if (chatClosed) {
+        await openPublicChat();
+        toast.success('گفت‌وگوی عمومی فعال شد.');
+      } else {
+        await closePublicChat();
+        toast.success('گفت‌وگوی عمومی غیرفعال شد.');
+      }
+      setChatClosed((value) => !value);
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'تغییر وضعیت گفت‌وگوی عمومی ناموفق بود.'));
+    } finally {
+      setChatToggleBusy(false);
+    }
+  };
 
   const changeStatus = async (member, nextStatus) => {
     setPendingId(member.userId);
@@ -86,11 +119,27 @@ export default function PublicChatMembers() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-black text-slate-900 dark:text-white">مدیریت اعضای گفت‌وگوی عمومی</h1>
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          عضویت کاربران را فعال، غیرفعال یا حذف کنید. کاربر غیرفعال‌شده نمی‌تواند وارد گروه عمومی شود.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-black text-slate-900 dark:text-white">مدیریت اعضای گفت‌وگوی عمومی</h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            عضویت کاربران را فعال، غیرفعال یا حذف کنید. کاربر غیرفعال‌شده نمی‌تواند وارد گروه عمومی شود.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <span
+            className={`rounded-full px-3 py-1 text-xs font-bold ${
+              chatClosed
+                ? 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300'
+                : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+            }`}
+          >
+            {chatClosed ? 'گفت‌وگوی عمومی غیرفعال' : 'گفت‌وگوی عمومی فعال'}
+          </span>
+          <Button type="button" variant={chatClosed ? 'primary' : 'danger'} loading={chatToggleBusy} onClick={handleToggleChat}>
+            {chatClosed ? 'فعال‌سازی کل چت' : 'غیرفعال‌سازی کل چت'}
+          </Button>
+        </div>
       </div>
 
       <form

@@ -87,3 +87,32 @@ export const updatePublicMemberStatus = asyncHandler(async (req, res) => {
   });
   return ok(res, member, 'وضعیت عضویت کاربر به‌روزرسانی شد');
 });
+
+export const closePublic = asyncHandler(async (req, res) => {
+  const data = await service.closePublicChat({
+    actorRole: req.user.role,
+    actorUserId: req.user.id,
+  });
+  return ok(res, data, 'گفت‌وگوی عمومی غیرفعال شد');
+});
+
+export const openPublic = asyncHandler(async (req, res) => {
+  const data = await service.openPublicChat({
+    actorRole: req.user.role,
+    actorUserId: req.user.id,
+  });
+  return ok(res, data, 'گفت‌وگوی عمومی فعال شد');
+});
+
+export const updatePublicChatStatus = asyncHandler(async (req, res) => {
+  const data = await service.setPublicChatClosed({
+    actorRole: req.user.role,
+    actorUserId: req.user.id,
+    closed: req.body?.closed,
+    enabled: req.body?.enabled,
+    isOpen: req.body?.isOpen,
+    isClosed: req.body?.isClosed,
+    status: req.body?.status,
+  });
+  return ok(res, data, 'وضعیت گفت‌وگوی عمومی به‌روزرسانی شد');
+});

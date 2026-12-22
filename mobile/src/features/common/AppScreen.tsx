@@ -13,6 +13,8 @@ type Props = {
   children: React.ReactNode;
   scroll?: boolean;
   contentStyle?: ViewStyle;
+  /** Two steps larger text for the tools section pages. */
+  largeText?: boolean;
 };
 
 /**
@@ -20,7 +22,7 @@ type Props = {
  * header/back-arrow logic in one place is what makes the layout consistent
  * across the app on RTL devices.
  */
-export function AppScreen({ title, subtitle, children, scroll = true, contentStyle }: Props) {
+export function AppScreen({ title, subtitle, children, scroll = true, contentStyle, largeText = false }: Props) {
   const router = useRouter();
   const { t } = useAppSettings();
   const { isDark, isRTL, textAlign, rowDirection } = useDesignTokens();
@@ -41,8 +43,8 @@ export function AppScreen({ title, subtitle, children, scroll = true, contentSty
           <BackIcon size={20} color={ui.text} />
         </Pressable>
         <View style={s.headerText}>
-          <Text style={s.title} numberOfLines={1}>{title}</Text>
-          {!!subtitle && <Text style={s.subtitle} numberOfLines={2}>{subtitle}</Text>}
+          <Text style={[s.title, largeText && { fontSize: 20 }]} numberOfLines={1}>{title}</Text>
+          {!!subtitle && <Text style={[s.subtitle, largeText && { fontSize: 13, lineHeight: 20 }]} numberOfLines={4}>{subtitle}</Text>}
         </View>
       </View>
       {scroll ? (

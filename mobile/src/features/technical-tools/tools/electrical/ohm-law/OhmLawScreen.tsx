@@ -28,6 +28,8 @@ import {
   type OhmLawVoltageReference,
 } from '../../../services/ohm-law.service';
 import { readOptionalNumber } from '../../../utils/numberInput';
+import { ToolPdfButton } from '../../../components/ToolPdfButton';
+import { useToolPdf } from '../../../hooks/useToolPdf';
 import { useTheme } from '../../../../../core/theme/ThemeContext';
 
 const NETWORK_OPTIONS: { label: string; value: OhmLawNetwork }[] = [
@@ -143,6 +145,7 @@ function buildResultRows(result: OhmLawResult): ResultRow[] {
 export default function OhmLawScreen() {
   const router = useRouter();
   const { isDark } = useTheme();
+  const { printing, printPdf } = useToolPdf('electrical.ohm-law');
 
   const [network, setNetwork] = useState<OhmLawNetwork>('single');
   const [mediumVoltage, setMediumVoltage] = useState<number>(MEDIUM_VOLTAGE_PRESETS[0]);
@@ -285,11 +288,23 @@ export default function OhmLawScreen() {
           <ArrowRight size={20} color={isDark ? '#E5E7EB' : '#111827'} />
         </TouchableOpacity>
 
-        <Text className="text-lg font-bold text-gray-900 dark:text-white">
+        <Text className="text-xl font-bold text-gray-900 dark:text-white">
           قانون اهم و توان
         </Text>
 
-        <View className="h-10 w-10" />
+        <ToolPdfButton
+          busy={printing}
+          onPress={() =>
+            void printPdf(
+              result
+                ? {
+                    title: 'قانون اهم و توان',
+                    sections: [{ title: 'نتیجه', rows: rows.map((row) => ({ label: row.label, value: row.value })) }],
+                  }
+                : null
+            )
+          }
+        />
       </View>
 
       <KeyboardAvoidingView
@@ -301,13 +316,13 @@ export default function OhmLawScreen() {
           contentContainerClassName="gap-5 px-4 py-5 pb-10"
           keyboardShouldPersistTaps="handled"
         >
-          <Text className="text-right text-xs leading-5 text-gray-500 dark:text-gray-400">
+          <Text className="text-right text-sm leading-6 text-gray-500 dark:text-gray-400">
             هر مقداری را که در دست دارید وارد کنید و بقیه را خالی بگذارید؛ برنامه کمیت‌های
             باقی‌مانده را از قانون اهم و روابط توان محاسبه می‌کند.
           </Text>
 
           <View className="gap-2">
-            <Text className="text-sm font-bold text-gray-900 dark:text-white">نوع شبکه</Text>
+            <Text className="text-base font-bold text-gray-900 dark:text-white">نوع شبکه</Text>
             <SegmentedControl
               options={NETWORK_OPTIONS}
               selectedValue={network}
@@ -317,7 +332,7 @@ export default function OhmLawScreen() {
 
           {network === 'medium' ? (
             <View className="gap-2">
-              <Text className="text-sm font-bold text-gray-900 dark:text-white">
+              <Text className="text-base font-bold text-gray-900 dark:text-white">
                 سطح ولتاژ فشار متوسط
               </Text>
               <SegmentedControl
@@ -330,7 +345,7 @@ export default function OhmLawScreen() {
 
           {showReferenceSelector ? (
             <View className="gap-2">
-              <Text className="text-sm font-bold text-gray-900 dark:text-white">
+              <Text className="text-base font-bold text-gray-900 dark:text-white">
                 مبنای ولتاژ ورودی
               </Text>
               <SegmentedControl
@@ -342,7 +357,7 @@ export default function OhmLawScreen() {
           ) : null}
 
           <View className="gap-2">
-            <Text className="text-sm font-bold text-gray-900 dark:text-white">نوع بار</Text>
+            <Text className="text-base font-bold text-gray-900 dark:text-white">نوع بار</Text>
             <SegmentedControl
               options={LOAD_OPTIONS}
               selectedValue={loadType}
@@ -351,7 +366,7 @@ export default function OhmLawScreen() {
           </View>
 
           <View className="gap-2">
-            <Text className="text-sm font-bold text-gray-900 dark:text-white">ولتاژ و جریان</Text>
+            <Text className="text-base font-bold text-gray-900 dark:text-white">ولتاژ و جریان</Text>
             <NumericField
               label="ولتاژ (V)"
               value={voltage}
@@ -367,7 +382,7 @@ export default function OhmLawScreen() {
           </View>
 
           <View className="gap-2">
-            <Text className="text-sm font-bold text-gray-900 dark:text-white">
+            <Text className="text-base font-bold text-gray-900 dark:text-white">
               مقاومت و راکتانس
             </Text>
             <NumericField
@@ -385,7 +400,7 @@ export default function OhmLawScreen() {
           </View>
 
           <View className="gap-2">
-            <Text className="text-sm font-bold text-gray-900 dark:text-white">توان</Text>
+            <Text className="text-base font-bold text-gray-900 dark:text-white">توان</Text>
             <NumericField
               label={`توان اکتیو P (${powerUnit})`}
               value={activePower}
@@ -423,14 +438,14 @@ export default function OhmLawScreen() {
             className="mt-2 flex-row items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-3.5"
           >
             <Zap size={18} color="#FFFFFF" />
-            <Text className="text-base font-bold text-white">محاسبه</Text>
+            <Text className="text-lg font-bold text-white">محاسبه</Text>
           </TouchableOpacity>
 
           {result ? (
             <View className="gap-3">
               <View className="rounded-2xl border border-green-200 bg-green-50 p-4 dark:border-green-800 dark:bg-green-900/20">
                 <View className="flex-row items-center justify-between">
-                  <Text className="text-sm font-bold text-green-700 dark:text-green-300">
+                  <Text className="text-base font-bold text-green-700 dark:text-green-300">
                     نتیجه محاسبه
                   </Text>
                   <View className="rounded-full bg-green-600 px-2.5 py-1">
@@ -456,7 +471,7 @@ export default function OhmLawScreen() {
                           </Text>
                         ) : null}
                       </View>
-                      <Text className="text-sm font-bold text-gray-900 dark:text-white">
+                      <Text className="text-base font-bold text-gray-900 dark:text-white">
                         {row.value}
                       </Text>
                     </View>
@@ -466,13 +481,13 @@ export default function OhmLawScreen() {
 
               {result.assumptions.length > 0 ? (
                 <View className="rounded-2xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-900/20">
-                  <Text className="text-xs font-bold text-amber-700 dark:text-amber-300">
+                  <Text className="text-sm font-bold text-amber-700 dark:text-amber-300">
                     فرض‌های محاسبه
                   </Text>
                   {result.assumptions.map((assumption) => (
                     <Text
                       key={assumption}
-                      className="mt-1 text-[11px] leading-5 text-amber-800 dark:text-amber-200"
+                      className="mt-1 text-[11px] leading-6 text-amber-800 dark:text-amber-200"
                     >
                       • {assumption}
                     </Text>
@@ -480,7 +495,7 @@ export default function OhmLawScreen() {
                 </View>
               ) : null}
 
-              <Text className="text-right text-[10px] leading-5 text-gray-500 dark:text-gray-400">
+              <Text className="text-right text-[10px] leading-6 text-gray-500 dark:text-gray-400">
                 توان راکتیو و راکتانس برای بار سلفی مثبت و برای بار خازنی منفی گزارش می‌شوند.
                 راکتانس ورودی به‌صورت قدرمطلق در نظر گرفته می‌شود.
               </Text>

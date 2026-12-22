@@ -13,6 +13,8 @@ import { useRouter } from 'expo-router';
 import { ArrowRight, Zap } from 'lucide-react-native';
 import { SegmentedControl } from '../../../components/SegmentedControl';
 import { NumericField } from '../../../components/NumericField';
+import { ToolPdfButton } from '../../../components/ToolPdfButton';
+import { useToolPdf } from '../../../hooks/useToolPdf';
 import { saveCalculationHistory } from '../../../services/history.service';
 import {
   CAPACITOR_FORMULA_VERSION,
@@ -31,6 +33,7 @@ import { useTheme } from '../../../../../core/theme/ThemeContext';
 export default function CapacitorBankScreen() {
   const router = useRouter();
   const { isDark } = useTheme();
+  const { printing, printPdf } = useToolPdf('electrical.capacitor-bank');
 
   const [network, setNetwork] = useState<CapacitorNetwork>('single');
   const [voltage, setVoltage] = useState<string>(CAPACITOR_DEFAULT_VOLTAGE.single);
@@ -128,9 +131,14 @@ export default function CapacitorBankScreen() {
           <ArrowRight size={20} color={isDark ? '#E5E7EB' : '#111827'} />
         </TouchableOpacity>
 
-        <Text className="text-lg font-bold text-gray-900 dark:text-white">محاسبه بانک خازنی</Text>
+        <Text className="text-xl font-bold text-gray-900 dark:text-white">محاسبه بانک خازنی</Text>
 
-        <View className="h-10 w-10" />
+        <ToolPdfButton
+          busy={printing}
+          onPress={() =>
+            void printPdf(result ? { title: 'محاسبه بانک خازنی', sections: [{ title: 'نتیجه', rows }] } : null)
+          }
+        />
       </View>
 
       <KeyboardAvoidingView
@@ -142,13 +150,13 @@ export default function CapacitorBankScreen() {
           contentContainerClassName="gap-5 px-4 py-5 pb-10"
           keyboardShouldPersistTaps="handled"
         >
-          <Text className="text-right text-xs leading-5 text-gray-500 dark:text-gray-400">
+          <Text className="text-right text-sm leading-6 text-gray-500 dark:text-gray-400">
             با وارد کردن توان اکتیو و ضریب توان فعلی، ظرفیت خازن لازم برای رسیدن به ضریب توان
             هدف و جریان بانک محاسبه می‌شود.
           </Text>
 
           <View className="gap-2">
-            <Text className="text-sm font-bold text-gray-900 dark:text-white">نوع شبکه</Text>
+            <Text className="text-base font-bold text-gray-900 dark:text-white">نوع شبکه</Text>
             <SegmentedControl
               options={CAPACITOR_NETWORK_OPTIONS}
               selectedValue={network}
@@ -202,13 +210,13 @@ export default function CapacitorBankScreen() {
             className="mt-2 flex-row items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-3.5"
           >
             <Zap size={18} color="#FFFFFF" />
-            <Text className="text-base font-bold text-white">محاسبه</Text>
+            <Text className="text-lg font-bold text-white">محاسبه</Text>
           </TouchableOpacity>
 
           {result ? (
             <View className="gap-3">
               <View className="rounded-2xl border border-green-200 bg-green-50 p-4 dark:border-green-800 dark:bg-green-900/20">
-                <Text className="text-sm font-bold text-green-700 dark:text-green-300">
+                <Text className="text-base font-bold text-green-700 dark:text-green-300">
                   نتیجه محاسبه
                 </Text>
 
@@ -221,7 +229,7 @@ export default function CapacitorBankScreen() {
                       <Text className="text-[11px] text-gray-600 dark:text-gray-300">
                         {row.label}
                       </Text>
-                      <Text className="text-sm font-bold text-gray-900 dark:text-white">
+                      <Text className="text-base font-bold text-gray-900 dark:text-white">
                         {row.value}
                       </Text>
                     </View>
@@ -229,7 +237,7 @@ export default function CapacitorBankScreen() {
                 </View>
               </View>
 
-              <Text className="text-right text-[10px] leading-5 text-gray-500 dark:text-gray-400">
+              <Text className="text-right text-[10px] leading-6 text-gray-500 dark:text-gray-400">
                 روابط: Qc = P (tan φ₁ − tan φ₂) و C = Qc / (ω · U²) برای بانک ستاره. جریان هر
                 خازن از Qc / (۳ · V_phase) و جریان خط بانک از Qc / (√۳ · U) محاسبه می‌شود؛ در
                 اتصال ستاره این دو جریان برابرند.

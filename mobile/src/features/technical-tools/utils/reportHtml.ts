@@ -17,10 +17,24 @@ export type ReportSection = {
   rows: ReportRow[];
 };
 
+export type ReportTable = {
+  title?: string;
+  columns: string[];
+  rows: string[][];
+  note?: string;
+};
+
+export type ReportImage = {
+  dataUri: string;
+  caption?: string;
+};
+
 export type ReportPayload = {
   title: string;
   subtitle?: string;
   sections: ReportSection[];
+  tables?: ReportTable[];
+  images?: ReportImage[];
   notes?: string[];
 };
 
@@ -80,6 +94,40 @@ export function buildReportHtml(payload: ReportPayload, backgroundDataUri: strin
     )
     .join('');
 
+  const tables = (payload.tables ?? [])
+    .map(
+      (table) => `
+      <section class="card table-card">
+        ${table.title ? `<h2>${escapeHtml(table.title)}</h2>` : ''}
+        <table class="data">
+          <thead>
+            <tr>${table.columns.map((column) => `<th>${escapeHtml(column)}</th>`).join('')}</tr>
+          </thead>
+          <tbody>
+            ${table.rows
+              .map(
+                (row) => `<tr>${table.columns
+                  .map((_, index) => `<td>${escapeHtml(row[index] ?? '—')}</td>`)
+                  .join('')}</tr>`
+              )
+              .join('')}
+          </tbody>
+        </table>
+        ${table.note ? `<p class="note">${escapeHtml(table.note)}</p>` : ''}
+      </section>`
+    )
+    .join('');
+
+  const images = (payload.images ?? [])
+    .map(
+      (image) => `
+      <section class="card image-card">
+        <img src="${image.dataUri}" alt="${escapeHtml(image.caption ?? payload.title)}" />
+        ${image.caption ? `<p class="note">${escapeHtml(image.caption)}</p>` : ''}
+      </section>`
+    )
+    .join('');
+
   const notes = payload.notes?.length
     ? `<section class="card notes">
         <h2>یادداشت‌ها</h2>
@@ -122,6 +170,8 @@ export function buildReportHtml(payload: ReportPayload, backgroundDataUri: strin
       border-radius: 16px;
       background: #06152B;
       margin-bottom: 10px;
+      page-break-inside: avoid;
+      break-inside: avoid;
     }
     .cover .photo {
       position: absolute;
@@ -146,14 +196,18 @@ export function buildReportHtml(payload: ReportPayload, backgroundDataUri: strin
       border-radius: 12px;
       padding: 10px 12px;
       margin-bottom: 8px;
-      page-break-inside: avoid;
+      page-break-inside: auto;
     }
+    .table-card { page-break-inside: auto; }
+    .image-card { page-break-inside: avoid; break-inside: avoid; }
+    .image-card img { display: block; width: 100%; height: auto; border-radius: 8px; }
     .card h2 {
       font-size: 12.5px;
       margin: 0 0 6px;
       padding-bottom: 4px;
       border-bottom: 2px solid #E8EFF7;
       color: #0B2F63;
+      page-break-after: avoid;
     }
     table { width: 100%; border-collapse: collapse; }
     th, td {
@@ -167,6 +221,19 @@ export function buildReportHtml(payload: ReportPayload, backgroundDataUri: strin
     th { width: 46%; color: #587089; }
     td { font-weight: bold; color: #0A1B2E; }
     tr:last-child th, tr:last-child td { border-bottom: 0; }
+    tr { page-break-inside: avoid; break-inside: avoid; }
+    table.data { font-size: 9px; }
+    table.data th, table.data td {
+      width: auto;
+      padding: 3px 4px;
+      border: 1px solid #DCE5EF;
+      text-align: center;
+      font-size: 9px;
+    }
+    table.data th { background: #F1F5FA; color: #0B2F63; font-weight: bold; }
+    table.data td { font-weight: normal; }
+    thead { display: table-header-group; }
+    tfoot { display: table-footer-group; }
     .badge {
       display: inline-block;
       border-radius: 8px;
@@ -204,6 +271,8 @@ export function buildReportHtml(payload: ReportPayload, backgroundDataUri: strin
     </div>
 
     ${sections}
+    ${tables}
+    ${images}
     ${notes}
 
     <div class="footer">${BRAND} — نتایج برای طراحی اولیه است و تأیید مهندس طراح لازم دارد.</div>

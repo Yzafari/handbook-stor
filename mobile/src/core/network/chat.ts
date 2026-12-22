@@ -87,6 +87,38 @@ export async function leavePublicChat() {
   return unwrap<any>(response.data);
 }
 
+export type PublicChatMember = {
+  id: string;
+  userId: string;
+  status: 'ACTIVE' | 'LEFT' | 'DISABLED';
+  joinedAt: string | null;
+  leftAt: string | null;
+  user: {
+    id: string;
+    name: string | null;
+    email: string | null;
+    phoneNumber: string | null;
+    avatarUrl: string | null;
+    jobRole: string | null;
+    chatAlias: string | null;
+  } | null;
+};
+
+/** Admin-only: list the members of the public group. */
+export async function getPublicMembers(): Promise<PublicChatMember[]> {
+  const response = await api.get('/chat/public/members');
+  return unwrap<PublicChatMember[]>(response.data) ?? [];
+}
+
+/** Admin-only: enable or disable a member of the public group. */
+export async function setPublicMemberStatus(
+  userId: string,
+  status: 'ACTIVE' | 'LEFT' | 'DISABLED'
+): Promise<PublicChatMember> {
+  const response = await api.post(`/chat/public/members/${encodeURIComponent(userId)}/status`, { status });
+  return unwrap<PublicChatMember>(response.data);
+}
+
 export async function getPublicParticipants(): Promise<ChatParticipant[]> {
   const response = await api.get('/chat/public/participants');
   return unwrap<ChatParticipant[]>(response.data) ?? [];

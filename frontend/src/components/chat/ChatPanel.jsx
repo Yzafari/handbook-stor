@@ -408,24 +408,24 @@ export default function ChatPanel({
                       </span>
                     )}
                     <div>
-                      <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                      <p className="text-base font-bold text-slate-800 dark:text-slate-100">
                         {message.sender?.name || 'کاربر بدون نام'}
                         {mine ? ' (شما)' : ''}
                       </p>
                       {message.sender?.jobRole && (
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        <p className="text-[13px] text-slate-500 dark:text-slate-400">
                           {message.sender.jobRole}
                         </p>
                       )}
                     </div>
                   </div>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  <span className="text-[13px] text-slate-500 dark:text-slate-400">
                     {formatTime(message.createdAt)}
                   </span>
                 </div>
 
                 {message.topic && (
-                  <span className="mt-2 inline-block rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                  <span className="mt-2 inline-block rounded-lg bg-emerald-50 px-2 py-0.5 text-[13px] font-bold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
                     موضوع: {TOPIC_LABELS[message.topic] || message.topic}
                   </span>
                 )}
@@ -453,7 +453,7 @@ export default function ChatPanel({
                     </div>
                   </div>
                 ) : (
-                  <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-6 text-slate-700 dark:text-slate-200">
+                  <p className="mt-1.5 whitespace-pre-wrap break-words text-base leading-7 text-slate-700 dark:text-slate-200">
                     {deleted ? 'این پیام حذف شده است.' : message.content}
                   </p>
                 )}
@@ -467,7 +467,7 @@ export default function ChatPanel({
                             <img
                               src={file.url}
                               alt={file.name || 'تصویر'}
-                              className="max-h-64 w-full object-contain bg-slate-100 dark:bg-slate-900"
+                              className="max-h-96 w-full object-contain bg-slate-100 dark:bg-slate-900"
                             />
                           </a>
                         ) : (
@@ -514,11 +514,11 @@ export default function ChatPanel({
                 )}
 
                 {message.editedAt && !deleted && (
-                  <p className="mt-1 text-[11px] text-slate-400">ویرایش‌شده</p>
+                  <p className="mt-1 text-[13px] text-slate-400">ویرایش‌شده</p>
                 )}
 
                 {!deleted && (
-                  <div className="mt-2 flex gap-3 text-[11px]">
+                  <div className="mt-2 flex gap-3 text-[13px]">
                     {mine && editingId !== message.id && (
                       <button
                         type="button"
