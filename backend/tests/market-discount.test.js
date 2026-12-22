@@ -9,6 +9,12 @@ async function getTestUser() {
   if (!user) {
     user = await prisma.user.findFirst();
   }
+  // Keep the test buyer inside the trial window regardless of how old the
+  // seeded admin account is.
+  user = await prisma.user.update({
+    where: { id: user.id },
+    data: { createdAt: new Date() },
+  });
   return user;
 }
 

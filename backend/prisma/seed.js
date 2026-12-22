@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
+import { ensureDefaultServices } from '../src/services/services.service.js';
 
 const prisma = new PrismaClient();
 
@@ -34,6 +35,8 @@ async function main() {
     update: {},
     create: { id: 'default-plan-3', name: 'اشتراک سالانه', description: 'دسترسی یک ساله', price: 900000, durationDays: 365, isActive: true },
   });
+
+  await ensureDefaultServices();
 }
 
 main().catch((error) => { console.error('Database seed failed:', error.message); process.exitCode = 1; })
