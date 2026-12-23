@@ -58,6 +58,12 @@ jobs:
           ENCRYPTION_KEY: 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
           PAYMENT_WEBHOOK_SECRET: ci-webhook-secret
           DATACENTER_SIGNING_SECRET: ci-datacenter-signing-secret-32chars
+          ZARINPAL_ENV: sandbox
+          ZARINPAL_MERCHANT_ID: 00000000-0000-0000-0000-000000000000
+          ZARINPAL_API_BASE_URL: https://sandbox.zarinpal.com/pg/v4/payment
+          ZARINPAL_STARTPAY_BASE_URL: https://sandbox.zarinpal.com/pg/StartPay
+          ZARINPAL_CALLBACK_URL: http://localhost:3000/api/payment/verify
+          RUN_ZARINPAL_SANDBOX_TESTS: '0'
       - name: Validate Prisma schema
         run: npx prisma validate
         env:

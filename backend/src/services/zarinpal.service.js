@@ -7,21 +7,48 @@ const ZARINPAL_CODES = {
   ALREADY_VERIFIED: 101,
 };
 
-function getConfig() {
+export function resolveZarinpalEnv() {
+  const explicit = process.env.ZARINPAL_ENV;
+  if (explicit === 'sandbox' || explicit === 'production') return explicit;
+  if (String(process.env.ZARINPAL_SANDBOX || '').toLowerCase() === 'true') return 'sandbox';
+  if (process.env.NODE_ENV === 'test') return 'sandbox';
+  return 'production';
+}
+
+export function getZarinpalConfig() {
   const merchantId = process.env.ZARINPAL_MERCHANT_ID;
   if (!merchantId) {
     throw new AppError(500, 'CONFIG_ERROR', 'ZARINPAL_MERCHANT_ID is not set');
   }
 
-  const sandbox = String(process.env.ZARINPAL_SANDBOX).toLowerCase() === 'true';
-  const baseUrl = sandbox
-    ? 'https://sandbox.zarinpal.com/pg/v4/payment'
-    : 'https://api.zarinpal.com/pg/v4/payment';
-  const startPayBase = sandbox
-    ? 'https://sandbox.zarinpal.com/pg/StartPay'
-    : 'https://www.zarinpal.com/pg/StartPay';
+  const envName = resolveZarinpalEnv();
+  const sandbox = envName === 'sandbox';
 
-  return { merchantId, baseUrl, startPayBase };
+  // Keep strict validation in production: the placeholder merchant id is never valid there.
+  if (!sandbox && merchantId === '00000000-0000-0000-0000-000000000000') {
+    throw new AppError(500, 'CONFIG_ERROR', 'a real merchant id is required in production');
+  }
+
+  const baseUrl = (process.env.ZARINPAL_API_BASE_URL || (sandbox
+    ? 'https://sandbox.zarinpal.com/pg/v4/payment'
+    : 'https://payment.zarinpal.com/pg/v4/payment')).replace(/\/+$/, '');
+  const startPayBase = (process.env.ZARINPAL_STARTPAY_BASE_URL || (sandbox
+    ? 'https://sandbox.zarinpal.com/pg/StartPay'
+    : 'https://payment.zarinpal.com/pg/StartPay')).replace(/\/+$/, '');
+
+  return {
+    env: envName,
+    sandbox,
+    merchantId,
+    baseUrl,
+    startPayBase,
+    callbackUrl: process.env.ZARINPAL_CALLBACK_URL,
+  };
+}
+
+// Backwards-compatible alias used by older callers.
+function getConfig() {
+  return getZarinpalConfig();
 }
 
 function extractError(response) {
@@ -83,14 +110,14 @@ export async function requestPayment({ amount, callbackUrl, description, email, 
       timeout: 15000,
     });
   } catch (error) {
-    logger.error('Zarinpal requestPayment network error:', error?.message);
+    if (process.env.NODE_ENV !== 'test' && resolveZarinpalEnv() !== 'sandbox') logger.error('Zarinpal requestPayment network error:', error?.message);
     throw new AppError(502, 'PAYMENT_GATEWAY_ERROR', 'خطا در ارتباط با درگاه پرداخت');
   }
 
   const data = response?.data?.data;
   if (!data || data.code !== ZARINPAL_CODES.SUCCESS || !data.authority) {
     const { code, message } = extractError(response);
-    logger.error('Zarinpal requestPayment failed:', { code, message });
+    if (process.env.NODE_ENV !== 'test' && resolveZarinpalEnv() !== 'sandbox') logger.error('Zarinpal requestPayment failed:', { code, message });
     throw new AppError(502, 'PAYMENT_GATEWAY_ERROR', message, { code });
   }
 
@@ -133,7 +160,7 @@ export async function verifyPayment({ amount, authority }) {
       validateStatus: (status) => status < 500, // بدنهٔ خطای ۴xx زرین‌پال را بخوان؛ فقط ۵xx و قطعی شبکه موقتی حساب شود
     });
   } catch (error) {
-    logger.error('Zarinpal verifyPayment network error:', error?.message);
+    if (process.env.NODE_ENV !== 'test' && resolveZarinpalEnv() !== 'sandbox') logger.error('Zarinpal verifyPayment network error:', error?.message);
     throw new AppError(502, 'PAYMENT_GATEWAY_ERROR', 'خطا در ارتباط با درگاه پرداخت');
   }
 
@@ -142,7 +169,7 @@ export async function verifyPayment({ amount, authority }) {
 
   if (code !== ZARINPAL_CODES.SUCCESS && code !== ZARINPAL_CODES.ALREADY_VERIFIED) {
     const { code: errCode, message } = extractError(response);
-    logger.error('Zarinpal verifyPayment failed:', { code: errCode, message });
+    if (process.env.NODE_ENV !== 'test' && resolveZarinpalEnv() !== 'sandbox') logger.error('Zarinpal verifyPayment failed:', { code: errCode, message });
     throw new AppError(400, 'PAYMENT_VERIFICATION_FAILED', message, { code: errCode });
   }
 

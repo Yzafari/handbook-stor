@@ -1,5 +1,15 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
+import { existsSync } from 'node:fs';
 import { z } from 'zod';
+
+// Load test-specific configuration when running under NODE_ENV=test so that
+// sandbox URLs and test merchant ids are never silently replaced by production.
+const useTestEnv = existsSync('.env.test') && (process.env.NODE_ENV === 'test' || process.env.CI === 'true');
+if (useTestEnv) {
+  dotenv.config({ path: '.env.test', override: true });
+} else {
+  dotenv.config();
+}
 
 const DEV_ENCRYPTION_KEY =
   '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f';
@@ -45,8 +55,11 @@ const schema = z
       .regex(/^[0-9a-fA-F]{64}$/, 'ENCRYPTION_KEY must be 64 hex chars (32 bytes)'),
     COOKIE_SECURE: bool('false'),
     COOKIE_SAME_SITE: z.enum(['strict', 'lax', 'none']).default('lax'),
+    ZARINPAL_ENV: z.enum(['sandbox', 'production']).optional(),
     ZARINPAL_MERCHANT_ID: z.string().min(1).default('00000000-0000-0000-0000-000000000000'),
-    ZARINPAL_SANDBOX: bool('true'),
+    ZARINPAL_SANDBOX: bool('false'),
+    ZARINPAL_API_BASE_URL: z.string().url().optional(),
+    ZARINPAL_STARTPAY_BASE_URL: z.string().url().optional(),
     ZARINPAL_CALLBACK_URL: z.string().url().default('http://localhost:3000/api/payment/verify'),
     PAYMENT_WEBHOOK_SECRET: z.string().min(16, 'PAYMENT_WEBHOOK_SECRET must be at least 16 chars'),
     SMTP_HOST: z.string().default('localhost'),
@@ -122,6 +135,7 @@ const schema = z
     if (v.PAYMENT_WEBHOOK_SECRET.startsWith('dev_only') || v.PAYMENT_WEBHOOK_SECRET.startsWith('REPLACE_')) bad('PAYMENT_WEBHOOK_SECRET', 'a unique production secret is required');
     if (v.ENCRYPTION_KEY.toLowerCase() === DEV_ENCRYPTION_KEY) bad('ENCRYPTION_KEY', 'dev default not allowed in production');
     if (v.ZARINPAL_MERCHANT_ID === '00000000-0000-0000-0000-000000000000') bad('ZARINPAL_MERCHANT_ID', 'a real merchant id is required in production');
+    if (v.ZARINPAL_ENV && v.ZARINPAL_ENV !== 'production') bad('ZARINPAL_ENV', 'sandbox mode must be disabled in production');
     if (v.ZARINPAL_SANDBOX) bad('ZARINPAL_SANDBOX', 'sandbox mode must be disabled in production');
     if (!v.COOKIE_SECURE) bad('COOKIE_SECURE', 'secure cookies must be enabled in production');
     if (!v.FRONTEND_URL.startsWith('https://')) bad('FRONTEND_URL', 'HTTPS frontend URL is required in production');
@@ -179,6 +193,17 @@ const schema = z
 
 const parsed = schema.safeParse(process.env);
 
+// Resolve Zarinpal environment and URLs centrally so callers never hardcode them.
+function resolveZarinpalEnvFromData(data) {
+  if (data.ZARINPAL_ENV === 'sandbox' || data.ZARINPAL_ENV === 'production') {
+    return data.ZARINPAL_ENV;
+  }
+  if (data.ZARINPAL_SANDBOX === true) return 'sandbox';
+  if (String(process.env.ZARINPAL_SANDBOX || '').toLowerCase() === 'true') return 'sandbox';
+  if (process.env.NODE_ENV === 'test') return 'sandbox';
+  return 'production';
+}
+
 if (!parsed.success) {
   const details = parsed.error.issues
     .map((issue) => `  - ${issue.path.join('.')}: ${issue.message}`)
@@ -199,6 +224,23 @@ if (!parsed.success) {
   console.error(`\n[config] ${message}\n`);
   process.exit(1);
 }
+
+const resolvedZarinpalEnv = resolveZarinpalEnvFromData(parsed.data);
+parsed.data.ZARINPAL_ENV = resolvedZarinpalEnv;
+const isSandboxZarinpal = resolvedZarinpalEnv === 'sandbox';
+if (!parsed.data.ZARINPAL_API_BASE_URL) {
+  parsed.data.ZARINPAL_API_BASE_URL = isSandboxZarinpal
+    ? 'https://sandbox.zarinpal.com/pg/v4/payment'
+    : 'https://payment.zarinpal.com/pg/v4/payment';
+}
+if (!parsed.data.ZARINPAL_STARTPAY_BASE_URL) {
+  parsed.data.ZARINPAL_STARTPAY_BASE_URL = isSandboxZarinpal
+    ? 'https://sandbox.zarinpal.com/pg/StartPay'
+    : 'https://payment.zarinpal.com/pg/StartPay';
+}
+// Normalize trailing slashes so URL building stays deterministic.
+parsed.data.ZARINPAL_API_BASE_URL = String(parsed.data.ZARINPAL_API_BASE_URL).replace(/\/+$/, '');
+parsed.data.ZARINPAL_STARTPAY_BASE_URL = String(parsed.data.ZARINPAL_STARTPAY_BASE_URL).replace(/\/+$/, '');
 
 export const env = parsed.data;
 

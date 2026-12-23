@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { AppError } from '../../utils/response.util.js';
 import prisma from '../../config/database.js';
+import { getZarinpalConfig } from '../../services/zarinpal.service.js';
 import { writeAudit } from './market.audit.js';
 import { notifyAdmins } from './market.stores.service.js';
 import { activateSubscription } from '../../services/subscription.service.js';
@@ -10,16 +11,11 @@ const GATEWAY_TIMEOUT_MS = 15000;
 const GIFT_DURATION_DAYS = 180;
 
 function getGatewayConfig() {
-  const sandbox = (process.env.ZARINPAL_SANDBOX ?? 'true') !== 'false';
-
+  const config = getZarinpalConfig();
   return {
-    merchantId: process.env.ZARINPAL_MERCHANT_ID,
-    apiBase: sandbox
-      ? 'https://sandbox.zarinpal.com/pg/v4/payment'
-      : 'https://api.zarinpal.com/pg/v4/payment',
-    startPayBase: sandbox
-      ? 'https://sandbox.zarinpal.com/pg/StartPay'
-      : 'https://www.zarinpal.com/pg/StartPay',
+    merchantId: config.merchantId,
+    apiBase: config.baseUrl,
+    startPayBase: config.startPayBase,
   };
 }
 
