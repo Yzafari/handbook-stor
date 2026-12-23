@@ -50,8 +50,17 @@ export const approvePendingLoginHandler = asyncHandler(async (req, res) => {
 });
 
 export const rejectPendingLoginHandler = asyncHandler(async (req, res) => {
-  const result = await svc.rejectPendingLogin(req.params.id);
+  const result = await svc.rejectPendingLogin(req.params.id, req);
   return ok(res, result, 'rejected');
+});
+
+export const pendingLoginStatusHandler = asyncHandler(async (req, res) => {
+  const pendingLoginId = req.query?.pending_login_id || req.query?.pendingLoginId || req.params?.id;
+  const installationId = req.query?.installation_id || req.query?.installationId || req.headers?.['x-installation-id'];
+  const result = await svc.getPendingLoginStatus(String(pendingLoginId || ''), {
+    installationId: installationId ? String(installationId) : null,
+  });
+  return ok(res, result, 'pending login status');
 });
 
 export const meHandler = asyncHandler(async (req, res) => {

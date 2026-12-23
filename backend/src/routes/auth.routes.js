@@ -11,7 +11,7 @@ import {
 import * as authFlow from '../controllers/authFlow.controller.js';
 import { phoneAuthWeb, phoneLoginWeb, phoneRegisterWeb } from '../controllers/auth.web.js';
 import { authenticate } from '../middlewares/auth.middleware.js';
-import { authLimiter, sessionLimiter } from '../middlewares/rateLimit.middleware.js';
+import { authLimiter, sessionLimiter, pendingLoginLimiter, pendingLoginStatusLimiter } from '../middlewares/rateLimit.middleware.js';
 import { csrfProtect } from '../middlewares/security.middleware.js';
 import { issueCsrfToken } from '../middlewares/security.middleware.js';
 import { validate } from '../middlewares/validation.middleware.js';
@@ -63,8 +63,11 @@ router.post('/recover', authLimiter, authFlow.redeemRecoveryCodeHandler);
 router.get('/me', authenticate, authFlow.meHandler);
 
 // Pending login approvals (requires auth)
-router.get('/pending-logins', authLimiter, authenticate, authFlow.listPendingLoginsHandler);
+router.get('/pending-logins', pendingLoginLimiter, authenticate, authFlow.listPendingLoginsHandler);
 router.post('/pending-logins/:id/approve', authLimiter, authenticate, authFlow.approvePendingLoginHandler);
 router.post('/pending-logins/:id/reject', authLimiter, authenticate, authFlow.rejectPendingLoginHandler);
+// Initiating device polls the status of its own pending login (bound to
+// installation_id; never returns tokens or secrets).
+router.get('/login/status', pendingLoginStatusLimiter, authFlow.pendingLoginStatusHandler);
 
 export default router;

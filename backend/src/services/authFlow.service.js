@@ -12,6 +12,109 @@ const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const PUSH_COOLDOWN_MS = 30 * 1000;
 const lastPushAt = new Map();
 
+// Safe, public metadata for a pending login. Never include installation id,
+// public key, nonces, challenge hashes, tokens, or private data.
+export function toSafePendingLogin(p) {
+  return {
+    pending_login_id: p.id,
+    pendingLoginId: p.id,
+    device_name: p.model || null,
+    deviceName: p.model || null,
+    device_type: p.platform || null,
+    deviceType: p.platform || null,
+    platform: p.platform || null,
+    ip_address: p.ipAddress || null,
+    ipAddress: p.ipAddress || null,
+    user_agent: p.userAgent || null,
+    userAgent: p.userAgent || null,
+    status: p.status,
+    created_at: p.createdAt || null,
+    createdAt: p.createdAt || null,
+    expires_at: p.expiresAt || null,
+    expiresAt: p.expiresAt || null,
+    resolved_at: p.resolvedAt || null,
+    resolvedAt: p.resolvedAt || null,
+  };
+}
+
+async function emitPendingLoginEvent(userId, event, payload) {
+  if (!userId) return;
+  try {
+    const { publishToUser } = await import('./realtime.service.js');
+    publishToUser(userId, event, payload);
+  } catch {
+    // Realtime is best effort; web polling still delivers the same state.
+  }
+}
+
+async function hasConsumedClaim(pendingLoginId) {
+  try {
+    if (!prisma.deviceChallenge?.findFirst) return false;
+    const claimed = await prisma.deviceChallenge.findFirst({
+      where: { pendingLoginId, purpose: 'LOGIN_CLAIM', verifiedAt: { not: null } },
+      select: { id: true },
+    });
+    return Boolean(claimed);
+  } catch {
+    return false;
+  }
+}
+
+async function ensurePendingDevice(pending) {
+  if (!pending || !prisma.device?.findUnique) return;
+  const platform = (pending.platform || 'android').toLowerCase();
+  const platValue = platform === 'web' ? 'WEB' : 'MOBILE';
+  try {
+    const existing = await prisma.device.findUnique({
+      where: {
+        userId_platform_installationId: {
+          userId: pending.userId,
+          platform: platValue,
+          installationId: pending.installationId,
+        },
+      },
+    });
+    const now = new Date();
+    if (existing) {
+      if (!existing.isActive || !existing.publicKey) {
+        await prisma.device.update({
+          where: { id: existing.id },
+          data: {
+            status: 'ACTIVE',
+            isTrusted: true,
+            isActive: true,
+            publicKey: pending.publicKey || existing.publicKey || null,
+            lastSeenAt: now,
+            lastActivityAt: now,
+          },
+        });
+      }
+      return;
+    }
+    if (!pending.publicKey) return;
+    await prisma.device.create({
+      data: {
+        userId: pending.userId,
+        platform: platValue,
+        installationId: pending.installationId,
+        status: 'ACTIVE',
+        isTrusted: true,
+        isActive: true,
+        publicKey: pending.publicKey,
+        ipAddress: pending.ipAddress,
+        userAgent: pending.userAgent,
+        lastSeenAt: now,
+        lastActivityAt: now,
+        deviceModel: pending.model,
+        os: pending.osVersion,
+        appVersion: pending.appVersion,
+      },
+    });
+  } catch {
+    // Best effort: claim still verifies against the device row when present.
+  }
+}
+
 function getPushCooldownModel() {
   return prisma.pushCooldown || prisma.pushDedup || prisma.authPushCooldown || prisma.loginPushCooldown || prisma.pushCooldownEntry || null;
 }
@@ -176,6 +279,7 @@ export async function deviceRegister(body = {}, req = null) {
       logger.warn('Push dispatch failed (best effort)', { message: e?.message });
     }
     await logEvent({ userId: user.id, action: 'PENDING_LOGIN_CREATED', req });
+    await emitPendingLoginEvent(user.id, 'pending-login:created', toSafePendingLogin(pending));
     return { status: 'pending', pending_login_id: pending.id };
   }
 
@@ -319,94 +423,120 @@ export async function loginInit(body = {}, req = null) {
 }
 
 export async function listPendingLogins(userId) {
-  return prisma.pendingLogin.findMany({
-    where: { userId, status: 'PENDING' },
+  if (!userId) throw new AppError(401, 'UNAUTHORIZED', 'احراز هویت لازم است');
+  const now = new Date();
+  try {
+    if (prisma.pendingLogin?.updateMany) {
+      await prisma.pendingLogin.updateMany({
+        where: { userId, status: 'PENDING', expiresAt: { lte: now } },
+        data: { status: 'EXPIRED', resolvedAt: now },
+      });
+    }
+  } catch {
+    // Listing still returns only active rows even if expiry cleanup fails.
+  }
+  const rows = await prisma.pendingLogin.findMany({
+    where: { userId, status: 'PENDING', expiresAt: { gt: now } },
     orderBy: { createdAt: 'desc' },
   });
+  return (Array.isArray(rows) ? rows : []).map(toSafePendingLogin);
+}
+
+export async function getPendingLoginStatus(pendingLoginId, options = {}) {
+  const id = typeof pendingLoginId === 'string' ? pendingLoginId.trim() : '';
+  if (!id) throw new AppError(400, 'VALIDATION_ERROR', 'pending_login_id الزامی است');
+  const installationId = options.installationId || null;
+  const userId = options.userId || null;
+  if (!installationId && !userId) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'installation_id الزامی است');
+  }
+  const pending = await prisma.pendingLogin.findUnique({ where: { id } });
+  if (!pending) throw new AppError(404, 'NOT_FOUND', 'درخواست ورود یافت نشد');
+  if (installationId && pending.installationId && pending.installationId !== installationId) {
+    throw new AppError(404, 'NOT_FOUND', 'درخواست ورود یافت نشد');
+  }
+  if (userId && pending.userId !== userId) {
+    throw new AppError(404, 'NOT_FOUND', 'درخواست ورود یافت نشد');
+  }
+
+  let status = String(pending.status || 'PENDING').toUpperCase();
+  const now = new Date();
+  if (status === 'PENDING' && pending.expiresAt && new Date(pending.expiresAt) <= now) {
+    try {
+      await prisma.pendingLogin.update({ where: { id: pending.id }, data: { status: 'EXPIRED', resolvedAt: now } });
+    } catch {
+      // Report the derived status even if the write fails.
+    }
+    status = 'EXPIRED';
+  }
+  if (status === 'APPROVED') {
+    if (await hasConsumedClaim(pending.id)) status = 'CONSUMED';
+  }
+
+  const safe = toSafePendingLogin(pending);
+  safe.status = status;
+  return safe;
 }
 
 export async function approvePendingLogin(id, req = null) {
   const pending = await prisma.pendingLogin.findUnique({ where: { id } });
   if (!pending) throw new AppError(404, 'NOT_FOUND', 'درخواست یافت نشد');
+  const actorUserId = req?.user?.id || null;
+  if (actorUserId && pending.userId !== actorUserId) {
+    throw new AppError(404, 'NOT_FOUND', 'درخواست یافت نشد');
+  }
   if (pending.status !== 'PENDING') throw new AppError(400, 'INVALID_STATUS', 'وضعیت نامعتبر است');
   if (pending.expiresAt < new Date()) {
-    await prisma.pendingLogin.update({ where: { id }, data: { status: 'EXPIRED', resolvedAt: new Date() } });
+    try {
+      await prisma.pendingLogin.update({ where: { id }, data: { status: 'EXPIRED', resolvedAt: new Date() } });
+    } catch {}
+    await emitPendingLoginEvent(pending.userId, 'pending-login:resolved', { pending_login_id: pending.id, status: 'EXPIRED' });
     throw new AppError(400, 'EXPIRED', 'درخواست منقضی شده است');
   }
 
-  // create trusted device + session
-  const user = await prisma.user.findUnique({ where: { id: pending.userId } });
-  const platform = (pending.platform || 'android').toLowerCase();
-  const platEnum = platform === 'web' ? 'WEB' : 'MOBILE';
-  const platValue = platEnum;
-
-  let device = await prisma.device.findUnique({
-    where: { userId_platform_installationId: { userId: user.id, platform: platValue, installationId: pending.installationId } },
-  });
-  if (device) {
-    device = await prisma.device.update({
-      where: { id: device.id },
-      data: { status: 'ACTIVE', isTrusted: true, isActive: true, publicKey: pending.publicKey, ipAddress: pending.ipAddress, userAgent: pending.userAgent, lastSeenAt: new Date(), lastActivityAt: new Date() },
-    });
-  } else {
-    device = await prisma.device.create({
-      data: {
-        userId: user.id,
-        platform: platValue,
-        installationId: pending.installationId,
-        status: 'ACTIVE',
-        isTrusted: true,
-        isActive: true,
-        publicKey: pending.publicKey,
-        ipAddress: pending.ipAddress,
-        userAgent: pending.userAgent,
-        lastSeenAt: new Date(),
-        lastActivityAt: new Date(),
-        deviceModel: pending.model,
-        os: pending.osVersion,
-        appVersion: pending.appVersion,
-      },
-    });
-  }
-
-  const { token: refreshToken, tokenHash, expiresAt } = generateRefreshToken();
-  await prisma.refreshToken.create({
-    data: {
-      userId: user.id,
-      deviceId: device.id,
-      tokenHash,
-      platform: platValue === 'WEB' ? 'WEB' : 'MOBILE',
-      status: 'ACTIVE',
-      expiresAt,
-      ip: pending.ipAddress,
-      userAgent: pending.userAgent,
-    },
-  });
-
-  const accessToken = signAccessToken({
-    user_id: user.id,
-    device_id: device.id,
-    session_id: null,
-    sub: user.id,
-    role: user.role,
-  });
-
-  await prisma.pendingLogin.update({
-    where: { id },
+  // Approval only marks the pending login APPROVED and makes the initiating
+  // device able to claim its own session. The approving device never receives
+  // session tokens for the new device.
+  const updated = await prisma.pendingLogin.updateMany({
+    where: { id, status: 'PENDING' },
     data: { status: 'APPROVED', resolvedAt: new Date() },
   });
+  if (!updated || updated.count !== 1) {
+    throw new AppError(400, 'INVALID_STATUS', 'وضعیت نامعتبر است');
+  }
+  const approvedPending = await prisma.pendingLogin.findUnique({ where: { id } });
+  await ensurePendingDevice(approvedPending || pending);
 
-  await logEvent({ userId: user.id, action: 'PENDING_LOGIN_APPROVED', req });
-  return { access_token: accessToken, refresh_token: refreshToken, device_id: device.id };
+  await logEvent({ userId: pending.userId, action: 'PENDING_LOGIN_APPROVED', req });
+  await emitPendingLoginEvent(pending.userId, 'pending-login:resolved', { pending_login_id: id, status: 'APPROVED' });
+  return {
+    success: true,
+    approved: true,
+    pending_login_id: pending.id,
+    pendingLoginId: pending.id,
+    status: 'APPROVED',
+  };
 }
 
-export async function rejectPendingLogin(id) {
+export async function rejectPendingLogin(id, actor = null) {
   const pending = await prisma.pendingLogin.findUnique({ where: { id } });
   if (!pending) throw new AppError(404, 'NOT_FOUND', 'درخواست یافت نشد');
+  const actorUserId = typeof actor === 'string' ? actor : (actor?.user?.id || null);
+  if (actorUserId && pending.userId !== actorUserId) {
+    throw new AppError(404, 'NOT_FOUND', 'درخواست یافت نشد');
+  }
   if (pending.status !== 'PENDING') throw new AppError(400, 'INVALID_STATUS', 'وضعیت نامعتبر است');
+  if (pending.expiresAt < new Date()) {
+    try {
+      await prisma.pendingLogin.update({ where: { id }, data: { status: 'EXPIRED', resolvedAt: new Date() } });
+    } catch {}
+    await emitPendingLoginEvent(pending.userId, 'pending-login:resolved', { pending_login_id: id, status: 'EXPIRED' });
+    throw new AppError(400, 'EXPIRED', 'درخواست منقضی شده است');
+  }
   await prisma.pendingLogin.update({ where: { id }, data: { status: 'REJECTED', resolvedAt: new Date() } });
   await logEvent({ userId: pending.userId, action: 'PENDING_LOGIN_REJECTED' });
-  return { success: true };
+  await emitPendingLoginEvent(pending.userId, 'pending-login:resolved', { pending_login_id: id, status: 'REJECTED' });
+  return { success: true, pending_login_id: pending.id, status: 'REJECTED' };
 }
 
 export async function issueChallenge(body = {}, req = null) {
@@ -433,18 +563,38 @@ export async function issueChallenge(body = {}, req = null) {
     if (p !== device.platform) throw new AppError(400, 'INVALID_PLATFORM', 'پلتفرم نامعتبر است');
   }
 
-  if (purpose === 'LOGIN') {
+  if (purpose === 'LOGIN' || purpose === 'LOGIN_CLAIM') {
     if (!pendingLoginId) {
       throw new AppError(400, 'INVALID_PENDING_LOGIN', 'pending_login_id الزامی است');
     }
   }
   if (pendingLoginId) {
     const pl = await prisma.pendingLogin.findUnique({ where: { id: pendingLoginId } });
-    if (!pl || pl.userId !== device.userId || pl.status !== 'PENDING' || pl.expiresAt < new Date()) {
+    if (!pl || pl.userId !== device.userId) {
       throw new AppError(400, 'INVALID_PENDING_LOGIN', 'درخواست ورود نامعتبر یا منقضی است');
     }
-    if (pl.installationId && pl.installationId !== installationId) {
-      throw new AppError(400, 'INVALID_PENDING_LOGIN', 'درخواست ورود نامعتبر است');
+    const isClaim = purpose === 'LOGIN_CLAIM';
+    if (isClaim) {
+      // The initiating device may claim the session only after approval and
+      // only once. The claim challenge is bound to the initiating installation.
+      if (pl.status !== 'APPROVED') {
+        throw new AppError(400, 'INVALID_PENDING_LOGIN', 'درخواست ورود نامعتبر یا منقضی است');
+      }
+      if (pl.installationId && pl.installationId !== installationId) {
+        throw new AppError(400, 'INVALID_PENDING_LOGIN', 'درخواست ورود نامعتبر است');
+      }
+      if (await hasConsumedClaim(pl.id)) {
+        throw new AppError(409, 'CONSUMED', 'درخواست ورود قبلاً تکمیل شده است');
+      }
+    } else {
+      if (pl.status !== 'PENDING' || pl.expiresAt < new Date()) {
+        throw new AppError(400, 'INVALID_PENDING_LOGIN', 'درخواست ورود نامعتبر یا منقضی است');
+      }
+      // The initiating device signs for itself; any other device must be a
+      // trusted active device of the same user (approval from a known device).
+      if (pl.installationId && pl.installationId !== installationId && !device.isTrusted) {
+        throw new AppError(400, 'INVALID_PENDING_LOGIN', 'درخواست ورود نامعتبر است');
+      }
     }
   }
 
@@ -518,7 +668,8 @@ export async function verifyChallenge(body = {}, req = null) {
   const purpose = String(ch.purpose || body.purpose || body.challenge_purpose || body.challengePurpose || '').toUpperCase() || (ch.pendingLoginId ? 'LOGIN' : 'OTHER');
   const isLogin = purpose === 'LOGIN' || String(req?.path || req?.originalUrl || '').toLowerCase().includes('login') || Boolean(body.login);
 
-  if (isLogin || ch.pendingLoginId || pendingLoginId) {
+  const isClaim = purpose === 'LOGIN_CLAIM';
+  if (isLogin || isClaim || ch.pendingLoginId || pendingLoginId) {
     const plId = pendingLoginId || ch.pendingLoginId;
     if (!plId) {
       throw new AppError(400, 'INVALID_PENDING_LOGIN', 'pending_login_id الزامی است');
@@ -530,11 +681,23 @@ export async function verifyChallenge(body = {}, req = null) {
       throw new AppError(400, 'INVALID_PENDING_LOGIN', 'چالش به درخواست ورود بسته نیست');
     }
     const pl = await prisma.pendingLogin.findUnique({ where: { id: plId } });
-    if (!pl || pl.userId !== device.userId || pl.status !== 'PENDING' || pl.expiresAt < new Date()) {
+    if (!pl || pl.userId !== device.userId) {
       throw new AppError(400, 'INVALID_PENDING_LOGIN', 'درخواست ورود نامعتبر یا منقضی است');
     }
-    if (pl.installationId && pl.installationId !== installationId) {
-      throw new AppError(400, 'INVALID_PENDING_LOGIN', 'درخواست ورود نامعتبر است');
+    if (isClaim) {
+      if (ch.purpose !== 'LOGIN_CLAIM' || pl.status !== 'APPROVED') {
+        throw new AppError(400, 'INVALID_PENDING_LOGIN', 'درخواست ورود نامعتبر یا منقضی است');
+      }
+      if (pl.installationId && pl.installationId !== installationId) {
+        throw new AppError(400, 'INVALID_PENDING_LOGIN', 'درخواست ورود نامعتبر است');
+      }
+    } else {
+      if (pl.status !== 'PENDING' || pl.expiresAt < new Date()) {
+        throw new AppError(400, 'INVALID_PENDING_LOGIN', 'درخواست ورود نامعتبر یا منقضی است');
+      }
+      if (pl.installationId && pl.installationId !== installationId && !device.isTrusted) {
+        throw new AppError(400, 'INVALID_PENDING_LOGIN', 'درخواست ورود نامعتبر است');
+      }
     }
   }
 
@@ -598,6 +761,45 @@ export async function verifyChallenge(body = {}, req = null) {
   }
 
   const user = await prisma.user.findUnique({ where: { id: device.userId } });
+
+  if (ch.pendingLoginId && !isClaim) {
+    // Approval came from a trusted device. It only marks the pending login
+    // APPROVED; the approving device receives no session tokens for the new
+    // device. The initiating device claims its own session with LOGIN_CLAIM.
+    const approved = await prisma.pendingLogin.updateMany({
+      where: { id: ch.pendingLoginId, status: 'PENDING' },
+      data: { status: 'APPROVED', resolvedAt: new Date() },
+    });
+    if (!approved || approved.count !== 1) {
+      throw new AppError(400, 'INVALID_PENDING_LOGIN', 'درخواست ورود نامعتبر یا منقضی است');
+    }
+    const pending = await prisma.pendingLogin.findUnique({ where: { id: ch.pendingLoginId } }).catch(() => null);
+    if (pending) await ensurePendingDevice(pending);
+    await emitPendingLoginEvent(user.id, 'pending-login:resolved', { pending_login_id: ch.pendingLoginId, status: 'APPROVED' });
+    await logEvent({ userId: user.id, action: 'PENDING_LOGIN_APPROVED', req });
+    await logEvent({ userId: user.id, action: 'CHALLENGE_VERIFIED', req });
+    return {
+      approved: true,
+      status: 'APPROVED',
+      pending_login_id: ch.pendingLoginId,
+      pendingLoginId: ch.pendingLoginId,
+    };
+  }
+
+  if (isClaim) {
+    // Persist the final CONSUMED status atomically so only one claim can win,
+    // even if two claim challenges raced. The initiating device gets its own
+    // session only after this transition succeeds.
+    const claimed = await prisma.pendingLogin.updateMany({
+      where: { id: ch.pendingLoginId, status: 'APPROVED' },
+      data: { status: 'CONSUMED' },
+    });
+    if (!claimed || claimed.count !== 1) {
+      throw new AppError(409, 'CONSUMED', 'درخواست ورود قبلاً تکمیل شده است');
+    }
+    await emitPendingLoginEvent(user.id, 'pending-login:resolved', { pending_login_id: ch.pendingLoginId, status: 'CONSUMED' });
+  }
+
   const { token: refreshToken, tokenHash, expiresAt } = generateRefreshToken();
   await prisma.refreshToken.create({
     data: {
@@ -618,9 +820,6 @@ export async function verifyChallenge(body = {}, req = null) {
     sub: user.id,
     role: user.role,
   });
-  if (ch.pendingLoginId) {
-    await prisma.pendingLogin.update({ where: { id: ch.pendingLoginId }, data: { status: 'APPROVED', resolvedAt: new Date() } }).catch(() => {});
-  }
   await logEvent({ userId: user.id, action: 'CHALLENGE_VERIFIED', req });
   return { access_token: accessToken, refresh_token: refreshToken, device_id: device.id };
 }

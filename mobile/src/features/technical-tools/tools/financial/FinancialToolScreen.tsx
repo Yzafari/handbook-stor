@@ -12,8 +12,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as Notifications from 'expo-notifications';
 import { ArrowRight, Bell, BellRing, FileDown, Plus, Trash2 } from 'lucide-react-native';
+import {
+  getNotificationPermissionStatus,
+  requestNotificationPermission,
+  scheduleLocalNotification,
+} from '../../../../core/push/pushNotifications';
 import { useTheme } from '../../../../core/theme/ThemeContext';
 import { findTool } from '../../registry/tools.registry';
 import { printToolReport } from '../../services/pdfReport.service';
@@ -38,18 +42,6 @@ import {
   warehouseSummary,
 } from '../../services/financial.service';
 
-try {
-  Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowBanner: true,
-      shouldShowList: true,
-      shouldPlaySound: true,
-      shouldSetBadge: false,
-    }),
-  });
-} catch {
-  // Notification handler is only available in the native app.
-}
 
 /* ---------------------------------- helpers ---------------------------------- */
 
@@ -285,9 +277,9 @@ function useAlarm(storageKey: string, entries: AlarmEntry[], enabled: boolean) {
 
   useEffect(() => {
     let active = true;
-    Notifications.getPermissionsAsync()
-      .then((result) => {
-        if (active) setCanAsk(result.status !== 'granted');
+    getNotificationPermissionStatus()
+      .then((status) => {
+        if (active) setCanAsk(status !== 'granted' && status !== 'unavailable');
       })
       .catch(() => {});
     return () => {
@@ -297,12 +289,13 @@ function useAlarm(storageKey: string, entries: AlarmEntry[], enabled: boolean) {
 
   const enable = async () => {
     try {
-      const current = await Notifications.getPermissionsAsync();
-      let granted = current.status === 'granted';
-      if (!granted) {
-        const requested = await Notifications.requestPermissionsAsync();
-        granted = requested.status === 'granted';
+      const current = await getNotificationPermissionStatus();
+      if (current === 'unavailable') {
+        Alert.alert('اعلان در دسترس نیست', 'این دستگاه اجازهٔ اعلان را پشتیبانی نمی‌کند؛ آلارم در صفحه نمایش داده می‌شود.');
+        return;
       }
+      let granted = current === 'granted';
+      if (!granted) granted = await requestNotificationPermission();
       setCanAsk(!granted);
       if (!granted) {
         Alert.alert('اجازه اعلان داده نشد', 'برای آلارم، اجازهٔ اعلان را از تنظیمات دستگاه فعال کنید.');
@@ -336,10 +329,7 @@ function useAlarm(storageKey: string, entries: AlarmEntry[], enabled: boolean) {
         seen[key] = true;
         changed = true;
         try {
-          await Notifications.scheduleNotificationAsync({
-            content: { title: `آلارم: ${item.title}`, body: item.status.label },
-            trigger: null,
-          });
+          await scheduleLocalNotification(`آلارم: ${item.title}`, item.status.label);
         } catch {
           // In-app banner still shows the alarm.
         }

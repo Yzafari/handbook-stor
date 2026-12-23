@@ -46,11 +46,17 @@ jobs:
       - run: npm run check
       - name: Generate Prisma client
         run: npx prisma generate
-     - name: Apply Prisma migrations
-       run: npx prisma migrate deploy
-       env:
-         NODE_ENV: test
-         DATABASE_URL: postgresql://user:password@localhost:5432/db
+      - name: Apply Prisma migrations
+        run: npx prisma migrate deploy
+        env:
+          NODE_ENV: test
+          DATABASE_URL: postgresql://user:password@localhost:5432/db
+
+      - name: Sync test database schema
+        run: npx prisma db push --skip-generate --accept-data-loss
+        env:
+          NODE_ENV: test
+          DATABASE_URL: postgresql://user:password@localhost:5432/db
 
       - name: Backend tests
         run: npm test
@@ -73,8 +79,8 @@ jobs:
       - name: Validate Prisma schema
         run: npx prisma validate
         env:
-        NODE_ENV: test
-         DATABASE_URL: postgresql://user:password@localhost:5432/db
+          NODE_ENV: test
+          DATABASE_URL: postgresql://user:password@localhost:5432/db
 
   frontend:
     name: Frontend (tests + build)

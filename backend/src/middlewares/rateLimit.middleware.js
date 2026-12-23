@@ -131,6 +131,33 @@ const chatUploadLimiter = jsonLimiter({
   requireShared: chatLimiterRequiresRedis,
 });
 
+// Pending-login list/status are polled by the web fallback every few seconds.
+// They get their own user/IP-scoped budget so polling does not consume the
+// credential-attempt budget. Production reads shared Redis counters so all
+// replicas enforce the same limit.
+function pendingLoginUserKey(req) {
+  if (req.user?.id) return `user:${req.user.id}`;
+  return `ip:${req.ip || req.socket?.remoteAddress || 'unknown'}`;
+}
+
+const pendingLoginLimiter = jsonLimiter({
+  name: 'pending-logins',
+  windowMs: 60 * 1000,
+  max: Number(process.env.RATE_LIMIT_PENDING_LOGIN_MAX) || 60,
+  message: 'تعداد درخواست‌های ورود بیش از حد مجاز است؛ کمی بعد دوباره تلاش کنید',
+  keyGenerator: pendingLoginUserKey,
+  requireShared: process.env.NODE_ENV === 'production',
+});
+
+const pendingLoginStatusLimiter = jsonLimiter({
+  name: 'pending-login-status',
+  windowMs: 60 * 1000,
+  max: Number(process.env.RATE_LIMIT_PENDING_STATUS_MAX) || 90,
+  message: 'تعداد بررسی وضعیت ورود بیش از حد مجاز است؛ کمی بعد دوباره تلاش کنید',
+  keyGenerator: (req) => `${pendingLoginUserKey(req)}:${req.query?.pending_login_id || req.query?.pendingLoginId || ''}`,
+  requireShared: process.env.NODE_ENV === 'production',
+});
+
 export {
   globalLimiter,
   authLimiter,
@@ -142,4 +169,6 @@ export {
   sellerProductWriteLimiter,
   chatMessageLimiter,
   chatUploadLimiter,
+  pendingLoginLimiter,
+  pendingLoginStatusLimiter,
 };

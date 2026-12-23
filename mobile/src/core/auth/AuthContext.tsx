@@ -1,13 +1,16 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import type { AppStateStatus } from 'react-native';
 import { login as performLogin, logout as performLogout, register as performRegister, restoreAuthenticatedUser } from '../network/auth';
 import type { AuthUser, RegisterInput } from '../network/auth';
 import { startAutoSync } from '../sync/autoSync';
-import { api, getAccessToken, restoreSession, setAuthExpiredHandler } from '../network/api';
+import { api, getAccessToken, restoreSession, setAccessToken, setAuthExpiredHandler } from '../network/api';
 import { connectRealtime, disconnectRealtime } from '../realtime';
-import { readCachedUser, readRefreshToken, saveCachedUser } from '../security/secureTokens';
+import { readCachedUser, readRefreshToken, saveCachedUser, saveRefreshToken } from '../security/secureTokens';
 import { clearLocalArtifacts } from '../database/clearLocalArtifacts';
+import { stopPendingLoginBridge } from '../push/notificationBridge';
+import { clearDeviceKeys } from '../security/deviceKeys';
+import { clearInstallationId } from '../security/installationId';
 
 // 'offline-unverified': a cached user exists but no successful session has been confirmed.
 // Such a user must not open protected documents.
@@ -19,6 +22,7 @@ type AuthContextValue = {
   status: AuthStatus;
   login: (phoneNumber: string, password: string) => Promise<void>;
   register: (input: RegisterInput) => Promise<void>;
+  completePasswordlessLogin: (session: { accessToken: string; refreshToken: string }) => Promise<void>;
   logout: () => Promise<void>;
   updateProfile: (patch: { fullName?: string; phone?: string; province?: string; jobRole?: string }) => Promise<void>;
   applyAvatar: (avatarUrl: string) => Promise<void>;
@@ -123,6 +127,33 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
     setSessionAuthenticated(true);
   }, []);
 
+  const completePasswordlessLogin = useCallback(async (session: { accessToken: string; refreshToken: string }) => {
+    setAccessToken(session.accessToken);
+    await saveRefreshToken(session.refreshToken);
+    let authenticatedUser: AuthUser | null = null;
+    try {
+      const response = await api.get('/users/me');
+      const raw = response.data?.data ?? response.data;
+      if (raw?.id) {
+        authenticatedUser = {
+          id: String(raw.id),
+          email: typeof raw.email === 'string' ? raw.email : null,
+          phoneNumber: typeof raw.phone === 'string' ? raw.phone : (typeof raw.phoneNumber === 'string' ? raw.phoneNumber : null),
+          name: String(raw.name ?? raw.fullName ?? ''),
+          role: (raw.role === 'ADMIN' || raw.role === 'SUPER_ADMIN') ? raw.role : 'USER',
+          jobRole: typeof raw.jobRole === 'string' ? raw.jobRole : null,
+          province: typeof raw.province === 'string' ? raw.province : null,
+          avatarUrl: typeof raw.avatarUrl === 'string' ? raw.avatarUrl : null,
+        };
+        setUser(authenticatedUser);
+        await saveCachedUser(authenticatedUser);
+      }
+    } catch {
+      // The session tokens are valid even if the profile fetch failed.
+    }
+    setSessionAuthenticated(true);
+  }, []);
+
   const updateProfile = useCallback(async (patch: { fullName?: string; phone?: string; province?: string; jobRole?: string }) => {
     const response = await api.patch('/users/me', patch);
     const updated = response.data?.data?.user as AuthUser | undefined;
@@ -164,9 +195,17 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
     const userId = userRef.current?.id;
     try { await performLogout(); }
     finally {
+      // Stop web polling/timers/listeners and clear browser device keys.
+      try { stopPendingLoginBridge(); } catch { /* ignore */ }
+      if (Platform.OS === 'web') {
+        try { await clearDeviceKeys(); } catch { /* ignore */ }
+        try { await clearInstallationId(); } catch { /* ignore */ }
+      }
       setUser(null);
       setSessionAuthenticated(false);
-      if (userId) await clearLocalArtifacts(userId);
+      if (userId) {
+        try { await clearLocalArtifacts(userId); } catch { /* ignore */ }
+      }
     }
   }, []);
 
@@ -179,8 +218,8 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
         : 'offline-unverified';
 
   const value = useMemo(
-    () => ({ user, loading, status, login, register, logout, updateProfile, applyAvatar }),
-    [user, loading, status, login, register, logout, updateProfile, applyAvatar],
+    () => ({ user, loading, status, login, register, completePasswordlessLogin, logout, updateProfile, applyAvatar }),
+    [user, loading, status, login, register, completePasswordlessLogin, logout, updateProfile, applyAvatar],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

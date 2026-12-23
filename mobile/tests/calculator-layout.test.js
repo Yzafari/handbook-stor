@@ -41,7 +41,9 @@ test('digits keep the standard left-to-right calculator order', () => {
   assert.ok(source.includes("['7', '8', '9', '×'],"));
   assert.ok(source.includes("['4', '5', '6', '−'],"));
   assert.ok(source.includes("['1', '2', '3', '+'],"));
-  assert.ok(source.includes("['(', '0', ',', ')'],"));
+  assert.ok(source.includes("['(', '0', ',', ')', '='],"));
+  assert.match(source, /row\.length === 5 && s\.keyFive/);
+  assert.match(source, /isEquals && s\.keyEquals/);
   assert.match(source, /const ltrRow = Platform\.OS === 'web' \? null : \(\{ direction: 'ltr' as const \}\);/);
 });
 
@@ -68,19 +70,26 @@ test('recent calculations and refresh are removed from the calculator', () => {
 });
 
 test('display expression and result use high-contrast light text inside the card', () => {
-  assert.match(styleRule('expression'), /color: '#FFFFFF'/);
-  assert.match(styleRule('expression'), /fontSize: 2[6-9]/);
-  assert.match(styleRule('result'), /color: '#7CFFB2'/);
-  assert.match(styleRule('result'), /fontSize: 3[0-9]/);
-  assert.match(styleRule('displayBody'), /direction: 'ltr'/);
+  const expression = styleRule('expression');
+  const result = styleRule('result');
+  assert.match(expression, /color: '#FFFFFF'/);
+  assert.match(expression, /fontSize: 2[6-9]/);
+  assert.match(expression, /writingDirection: 'ltr'/);
+  assert.match(result, /color: '#7CFFB2'/);
+  assert.match(result, /fontSize: 3[0-9]/);
+  assert.match(result, /writingDirection: 'ltr'/);
 });
 
-test('equals button is rendered inside the display card, before the keypad', () => {
-  const idxEquals = source.indexOf('onPress={calculate}');
-  const idxGridWrap = source.indexOf('s.gridWrap');
-  assert.ok(idxEquals >= 0, 'equals button must exist');
-  assert.ok(idxGridWrap >= 0, 'keypad must exist');
-  assert.ok(idxEquals < idxGridWrap, 'equals must be inside the display card, above the keypad');
+test('equals is a keypad key and no duplicate calculate button exists', () => {
+  assert.match(source, /const KEYPAD_ROWS = \[[\s\S]*?\['\(', '0', ',', '\)', '='\],[\s\S]*?\];/);
+  assert.match(source, /if \(key === '='\) \{\s*calculate\(\);/);
+  assert.match(source, /onPress=\{\(\) => pressKey\(key\)\}/);
+  assert.doesNotMatch(source, /onPress=\{calculate\}/);
+  assert.ok(!source.includes('s.equals'), 'legacy duplicate equals button must stay unused');
+  const idxModeBar = source.indexOf('s.modeBar');
+  const idxDisplay = source.indexOf('<LinearGradient colors={NAVY}');
+  assert.ok(idxModeBar >= 0 && idxDisplay >= 0, 'mode bar and display must exist');
+  assert.ok(idxModeBar < idxDisplay, 'mode pills must sit above the display card');
 });
 
 test('C, backspace and percent keys use high-contrast colors', () => {

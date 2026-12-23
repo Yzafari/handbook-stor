@@ -1,63 +1,38 @@
 import { Platform } from 'react-native';
-import * as SecureStore from 'expo-secure-store';
+import { getSecureItem, setSecureItem, deleteSecureItem } from './secureStorage';
 
 const REFRESH_TOKEN_KEY = 'handbook.refresh-token.v1';
+const USER_CACHE_KEY = 'handbook_user_v1';
 
 const isWeb = Platform.OS === 'web';
 
-// Web fallback is for development testing only; localStorage is not secure storage.
-// Production web builds have no secure storage, so they fail loudly rather than
-// persisting auth data in localStorage.
-function getWebStorage(): Storage | null {
+// Web fallback is for development testing only; web storage is not secure
+// storage. Production web builds refuse to persist auth data in browser
+// storage rather than silently weakening the guarantee.
+function assertWebPersistenceAllowed(): void {
   if (!__DEV__) {
     throw new Error(
-      'Secure token storage is not available on web in production builds. Refusing to store auth data in localStorage.',
+      'Secure token storage is not available on web in production builds. Refusing to store auth data in browser storage.',
     );
   }
-  if (typeof window === 'undefined' || !window.localStorage) return null;
-  return window.localStorage;
 }
+
 async function getItem(key: string): Promise<string | null> {
   if (isWeb) {
-    const storage = getWebStorage();
-    if (!storage) return null;
-    try {
-      return storage.getItem(key);
-    } catch {
-      return null;
-    }
+    assertWebPersistenceAllowed();
+    return getSecureItem(key);
   }
-  return SecureStore.getItemAsync(key);
+  return getSecureItem(key);
 }
 
 async function setItem(key: string, value: string): Promise<void> {
-  if (isWeb) {
-    const storage = getWebStorage();
-    if (!storage) return;
-    try {
-      storage.setItem(key, value);
-    } catch {
-      // Ignore web storage failures in development fallback.
-    }
-    return;
-  }
-  await SecureStore.setItemAsync(key, value, {
-    keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
-  });
+  if (isWeb) assertWebPersistenceAllowed();
+  await setSecureItem(key, value);
 }
 
 async function deleteItem(key: string): Promise<void> {
-  if (isWeb) {
-    const storage = getWebStorage();
-    if (!storage) return;
-    try {
-      storage.removeItem(key);
-    } catch {
-      // Ignore web storage failures in development fallback.
-    }
-    return;
-  }
-  await SecureStore.deleteItemAsync(key);
+  // Deleting is always safe, including on production web cleanup/logout.
+  await deleteSecureItem(key);
 }
 
 export async function saveRefreshToken(token: string): Promise<void> {
@@ -71,8 +46,6 @@ export async function readRefreshToken(): Promise<string | null> {
 export async function clearRefreshToken(): Promise<void> {
   await deleteItem(REFRESH_TOKEN_KEY);
 }
-
-const USER_CACHE_KEY = 'handbook_user_v1';
 
 export type CachedUser = {
   id: string;

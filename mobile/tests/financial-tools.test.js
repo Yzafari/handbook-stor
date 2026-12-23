@@ -69,5 +69,5 @@ test('financial tool screen registers all 14 tools and every page has a PDF acti
   assert.ok(source.includes('printToolReport'));
   assert.ok(source.includes('accessibilityLabel="دریافت PDF"'));
   assert.ok(source.includes('AsyncStorage'));
-  assert.ok(source.includes('Notifications.scheduleNotificationAsync'));
+  assert.ok(source.includes('scheduleLocalNotification'));
 });

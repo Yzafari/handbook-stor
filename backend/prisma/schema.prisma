@@ -1472,6 +1472,7 @@ enum PendingLoginStatus {
   APPROVED
   REJECTED
   EXPIRED
+  CONSUMED
 }
 
 enum AdminNotificationType {

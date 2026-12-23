@@ -29,16 +29,15 @@ const FUNCTION_ROWS = [
 ];
 
 /**
- * Main keypad. Digits and operators keep their natural left-to-right order:
- * the app root pins Yoga to LTR, so no extra reversing is needed on a Persian
- * device. `,` is the decimal key and inserts a dot into the expression.
+ * Main keypad. Last row now has five keys including "=" next to ")" so it is
+ * reachable with the thumb right below "+".
  */
 const KEYPAD_ROWS = [
   ['C', 'DEL', '%', '÷'],
   ['7', '8', '9', '×'],
   ['4', '5', '6', '−'],
   ['1', '2', '3', '+'],
-  ['(', '0', ',', ')'],
+  ['(', '0', ',', ')', '='],
 ];
 
 const KEY_TO_EXPRESSION: Record<string, string> = {
@@ -48,26 +47,17 @@ const KEY_TO_EXPRESSION: Record<string, string> = {
   ',': '.',
 };
 
-/**
- * Four equal columns on every keypad row. Each key takes a fixed percentage of
- * its row and `justifyContent: 'space-between'` spreads the three gaps, so the
- * layout never depends on flex-grow or `gap` support. On some Android builds a
- * flex row with `gap` shrank the keys and drew their digits on top of each other.
- */
 const KEY_WIDTH = '23.5%' as const;
-/** Eight scientific keys per row; space-between spreads the seven gaps. */
+const KEY_FIVE_WIDTH = '18%' as const;
 const FUNCTION_KEY_WIDTH = '11.6%' as const;
 const KEY_GAP = 8;
 
-/**
- * Android ignores `writingDirection` on Text. Isolating a number in Unicode
- * LTR marks keeps Persian digits and operators in their typed order on RTL
- * devices, so "12+3" never flips to "3+12".
- */
 const ltrIsolate = (text: string) => `\u2066${text}\u2069`;
 
-/** Persian <-> English number display for inputs and expressions. */
-const fromFa = (value: string) => value.replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+const fromFa = (value: string) =>
+  value
+    .replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/٫/g, '.');
 
 const toFa = (v: string) =>
   v.replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]).replace(/\./g, '٫');
@@ -163,9 +153,6 @@ export default function CalculatorScreen(props?: { onClose?: () => void }) {
   const [notation, setNotation] = useState<'ENG' | 'SCI' | 'FIX'>('ENG');
   const [fixDigits, setFixDigits] = useState(2);
 
-  // Key rows are pinned LTR on native so digits keep the order 7 8 9 even when
-  // the language is Persian. The app root already sets LTR; this keeps the
-  // calculator independent of the surrounding screen.
   const ltrRow = Platform.OS === 'web' ? null : ({ direction: 'ltr' as const });
 
   const [complexA, setComplexA] = useState('3+4i');
@@ -200,7 +187,6 @@ export default function CalculatorScreen(props?: { onClose?: () => void }) {
     catch { return null; }
   }, [preparedExpression, formatDisplay, angleMode]);
 
-  /** Appends any key: scientific keys verbatim, keypad keys through the map. */
   const appendKey = (key: string) => {
     setError('');
     setResult(null);
@@ -208,7 +194,23 @@ export default function CalculatorScreen(props?: { onClose?: () => void }) {
     setExpression(value => (value + mapped).slice(0, 120));
   };
 
+  const calculate = () => {
+    try {
+      const value = evaluateExpression(preparedExpression, { angleMode });
+      setResult(formatDisplay(value));
+      setError('');
+    } catch (e: any) {
+      setResult(null);
+      setError(e?.message || t('calculationFailed'));
+    }
+  };
+
   const pressKey = (key: string) => {
+    if (key === '=') {
+      calculate();
+      return;
+    }
+
     setError('');
     setResult(null);
 
@@ -221,17 +223,6 @@ export default function CalculatorScreen(props?: { onClose?: () => void }) {
       return;
     }
     appendKey(key);
-  };
-
-  const calculate = () => {
-    try {
-      const value = evaluateExpression(preparedExpression, { angleMode });
-      setResult(formatDisplay(value));
-      setError('');
-    } catch (e: any) {
-      setResult(null);
-      setError(e?.message || t('calculationFailed'));
-    }
   };
 
   const calculateComplexResult = () => {
@@ -298,33 +289,48 @@ export default function CalculatorScreen(props?: { onClose?: () => void }) {
         </Pressable>
       </View>
 
-      <ScrollView style={s.scroll} contentContainerStyle={[s.content, tab === 'Calc' && s.calcContent]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} scrollEnabled={true}>
+      <ScrollView
+        style={s.scroll}
+        contentContainerStyle={[s.content, tab === 'Calc' && s.calcContent]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        scrollEnabled={true}
+      >
         <View style={s.tabs}>
           {TAB_ORDER.map(item => (
-                          <Pressable key={item} onPress={() => { setTab(item); setError(''); }} style={[s.tab, tab === item && s.tabActive]}
-              accessibilityRole="tab" accessibilityState={{ selected: tab === item }}>
-              <Text style={[s.tabText, tab === item && s.tabTextActive]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} allowFontScaling={false}>{TAB_LABELS[item]}</Text>
+            <Pressable
+              key={item}
+              onPress={() => { setTab(item); setError(''); }}
+              style={[s.tab, tab === item && s.tabActive]}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: tab === item }}
+            >
+              <Text style={[s.tabText, tab === item && s.tabTextActive]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} allowFontScaling={false}>
+                {TAB_LABELS[item]}
+              </Text>
             </Pressable>
           ))}
         </View>
 
         {tab === 'Calc' && (
           <>
-            <LinearGradient colors={NAVY} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.display}>
+            <View style={s.modeBar}>
               <View style={s.settingsRow}>
                 <Pressable onPress={() => setAngleMode(value => value === 'DEG' ? 'RAD' : 'DEG')} style={s.settingPill}>
                   <Text style={s.settingText}>{angleMode}</Text>
                 </Pressable>
                 {(['ENG', 'SCI', 'FIX'] as const).map(item => (
-				  <Pressable key={item} onPress={() => setNotation(item)} style={[s.settingPill, notation === item && s.settingSelected]}>
-					<Text style={[s.settingText, notation === item && s.settingTextSelected]}>{item}</Text>
-				  </Pressable>
-				))}
+                  <Pressable key={item} onPress={() => setNotation(item)} style={[s.settingPill, notation === item && s.settingSelected]}>
+                    <Text style={[s.settingText, notation === item && s.settingTextSelected]}>{item}</Text>
+                  </Pressable>
+                ))}
                 <Pressable onPress={() => setFixDigits(value => value >= 8 ? 0 : value + 1)} style={[s.settingPill, s.settingDigits]}>
                   <Text style={s.settingText}>{toFa(String(fixDigits))}</Text>
                 </Pressable>
               </View>
+            </View>
 
+            <LinearGradient colors={NAVY} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.display}>
               <View style={s.displayBody}>
                 <Text style={s.expression} numberOfLines={2} allowFontScaling={false}>
                   {expression ? ltrIsolate(pretty(expression)) : '0'}
@@ -334,74 +340,79 @@ export default function CalculatorScreen(props?: { onClose?: () => void }) {
                 </Text>
                 {!!error && <Text style={s.error} numberOfLines={2}>{error}</Text>}
               </View>
-
-              <Pressable onPress={calculate} accessibilityRole="button" accessibilityLabel={t('calculate')}
-                style={s.equals}>
-                <Text style={s.equalsText} numberOfLines={1} allowFontScaling={false}>= {t('calculate')}</Text>
-              </Pressable>
             </LinearGradient>
 
             <View style={s.gridWrap}>
               <View style={s.keypadPanel}>
-              <View style={s.functionRows}>
-                {FUNCTION_ROWS.map((row, index) => (
-                  <View key={index} style={[s.functionRow, ltrRow]}>
-                    {row.map(key => (
-                      <Pressable key={key} onPress={() => appendKey(key)}
-                        accessibilityRole="button" accessibilityLabel={key}
-                        style={s.functionKey}>
-                        <Text style={s.functionText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} allowFontScaling={false}>
-                          {key}
-                        </Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                ))}
-              </View>
-
-              <View style={s.keypad}>
-                {KEYPAD_ROWS.map((row, index) => (
-                  <View key={index} style={[s.keyRow, ltrRow]}>
-                    {row.map(key => {
-                      const isClear = key === 'C';
-                      const isDel = key === 'DEL';
-                      const isPercent = key === '%';
-                      const isOperator = key === '÷' || key === '×' || key === '−' || key === '+';
-                      return (
-                        <Pressable key={key} onPress={() => pressKey(key)}
-						  accessibilityRole="button"
-						  accessibilityLabel={isDel ? 'delete' : key}
-						  style={[
-							s.key,
-							isOperator && s.keyOp,
-							isClear && s.keyClear,
-							isDel && s.keyDel,
-							isPercent && s.keyPercent,
-						  ]}>
-                          {isDel
-                            ? <Delete size={22} color="#ECEFF1" />
-                            : (
-                              <Text
-                                style={[
-                                  s.keyText,
-                                  isOperator && s.keyTextOp,
-                                  isClear && s.keyTextClear,
-                                  isPercent && s.keyTextPercent,
-                                ]}
-                                numberOfLines={1}
-                                adjustsFontSizeToFit
-                                minimumFontScale={0.7}
-                                allowFontScaling={false}
-                              >
-                                {key}
-                              </Text>
-                            )}
+                <View style={s.functionRows}>
+                  {FUNCTION_ROWS.map((row, index) => (
+                    <View key={index} style={[s.functionRow, ltrRow]}>
+                      {row.map(key => (
+                        <Pressable
+                          key={key}
+                          onPress={() => appendKey(key)}
+                          accessibilityRole="button"
+                          accessibilityLabel={key}
+                          style={s.functionKey}
+                        >
+                          <Text style={s.functionText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} allowFontScaling={false}>
+                            {key}
+                          </Text>
                         </Pressable>
-                      );
-                    })}
-                  </View>
-                ))}
-              </View>
+                      ))}
+                    </View>
+                  ))}
+                </View>
+
+                <View style={s.keypad}>
+                  {KEYPAD_ROWS.map((row, index) => (
+                    <View key={index} style={[s.keyRow, ltrRow]}>
+                      {row.map(key => {
+                        const isClear = key === 'C';
+                        const isDel = key === 'DEL';
+                        const isPercent = key === '%';
+                        const isEquals = key === '=';
+                        const isOperator = key === '÷' || key === '×' || key === '−' || key === '+' || isEquals;
+                        return (
+                          <Pressable
+                            key={key}
+                            onPress={() => pressKey(key)}
+                            accessibilityRole="button"
+                            accessibilityLabel={isDel ? 'delete' : key}
+                            style={[
+                              s.key,
+                              row.length === 5 && s.keyFive,
+                              isOperator && s.keyOp,
+                              isEquals && s.keyEquals,
+                              isClear && s.keyClear,
+                              isDel && s.keyDel,
+                              isPercent && s.keyPercent,
+                            ]}
+                          >
+                            {isDel
+                              ? <Delete size={22} color="#ECEFF1" />
+                              : (
+                                <Text
+                                  style={[
+                                    s.keyText,
+                                    isOperator && s.keyTextOp,
+                                    isClear && s.keyTextClear,
+                                    isPercent && s.keyTextPercent,
+                                  ]}
+                                  numberOfLines={1}
+                                  adjustsFontSizeToFit
+                                  minimumFontScale={0.7}
+                                  allowFontScaling={false}
+                                >
+                                  {key}
+                                </Text>
+                              )}
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  ))}
+                </View>
               </View>
             </View>
           </>
@@ -437,11 +448,15 @@ export default function CalculatorScreen(props?: { onClose?: () => void }) {
             <Text style={s.fieldLabel}>گروه کمیت</Text>
             <View style={s.wrapRow}>
               {CONVERSIONS.map((item, index) => (
-                <Pressable key={item.category} onPress={() => {
-                  setConversionIndex(index);
-                  setFromUnit(0);
-                  setToUnit(Math.min(1, item.units.length - 1));
-                }} style={[s.chip, conversionIndex === index && s.chipActive]}>
+                <Pressable
+                  key={item.category}
+                  onPress={() => {
+                    setConversionIndex(index);
+                    setFromUnit(0);
+                    setToUnit(Math.min(1, item.units.length - 1));
+                  }}
+                  style={[s.chip, conversionIndex === index && s.chipActive]}
+                >
                   <Text style={[s.chipText, conversionIndex === index && s.chipTextActive]}>{item.category}</Text>
                 </Pressable>
               ))}
@@ -547,7 +562,6 @@ export default function CalculatorScreen(props?: { onClose?: () => void }) {
   );
 }
 
-/** Plots every drawn function of the graph tab against the shared x range. */
 function GraphChart({ series, gridColor, axisColor, background }: {
   series: GraphSeries[];
   gridColor: string;
@@ -605,56 +619,50 @@ const createStyles = (ui: Ui, row: 'row' | 'row-reverse', align: 'left' | 'right
   backBtn: { position: 'absolute', right: 16, width: 40, height: 40, borderRadius: 13, backgroundColor: ui.surface, borderWidth: 1, borderColor: ui.border, alignItems: 'center', justifyContent: 'center' },
   scroll: { flex: 1 },
   content: { padding: 16, paddingBottom: 40 },
-  // On the calculator tab the content grows to fill the screen so the display
-  // takes the free space and the keypad sits at the bottom.
-  calcContent: { flex: 1, paddingBottom: 20 },
+  calcContent: { flexGrow: 1, paddingBottom: 20 },
   tabs: { flexDirection: 'row-reverse', justifyContent: 'space-between', marginBottom: 14 },
   tab: { width: KEY_WIDTH, minWidth: 0, minHeight: 44, paddingVertical: 10, paddingHorizontal: 4, borderRadius: 14, backgroundColor: ui.surface, borderWidth: 1, borderColor: ui.border, alignItems: 'center', justifyContent: 'center' },
   tabActive: { backgroundColor: ui.accentSoft, borderColor: ui.accent },
   tabText: { color: ui.muted, fontSize: 14, fontWeight: '700' },
   tabTextActive: { color: ui.accent },
 
-  // Display: dark navy block with the small mode keys on top. It grows to
-  // take the empty space above the keypad.
-  display: { flex: 1, borderRadius: 22, padding: 18, minHeight: 150, borderWidth: 1, borderColor: '#16304F', overflow: 'visible' },
-  settingsRow: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 7, marginBottom: 14 },
-  settingPill: { minWidth: 40, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 8, backgroundColor: '#2FA36B', alignItems: 'center', justifyContent: 'center' },
+  modeBar: { marginBottom: 10, alignSelf: 'stretch' },
+  settingsRow: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6, justifyContent: 'space-between' },
+  display: { flex: 1, borderRadius: 22, padding: 16, minHeight: 120, borderWidth: 1, borderColor: '#16304F', justifyContent: 'center', overflow: 'hidden' },
+  settingPill: { minWidth: 38, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8, backgroundColor: '#2FA36B', alignItems: 'center', justifyContent: 'center' },
   settingSelected: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#FFFFFF' },
   settingTextSelected: { color: '#0B2F63' },
   settingDigits: { backgroundColor: '#1E7A4F' },
   settingText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
-  displayBody: { flex: 1, alignSelf: 'stretch', justifyContent: 'flex-end', overflow: 'visible', direction: 'ltr' },
+  displayBody: { flex: 1, alignSelf: 'stretch', justifyContent: 'center' },
   expression: { color: '#FFFFFF', fontSize: 28, lineHeight: 36, textAlign: 'right', minHeight: 36, fontVariant: ['tabular-nums'], writingDirection: 'ltr' },
   result: { color: '#7CFFB2', fontSize: 34, lineHeight: 44, fontWeight: '800', textAlign: 'right', alignSelf: 'stretch', marginTop: 6, fontVariant: ['tabular-nums'], writingDirection: 'ltr' },
   resultPreview: { color: 'rgba(95,227,161,0.55)' },
   error: { color: '#FFB4AB', fontSize: 12, lineHeight: 18, marginTop: 8, textAlign: align },
 
-  // Keypad grid: every row holds four fixed-width key columns with no
-  // horizontal gap and no flex-grow, so keys can never shrink into each other.
   gridWrap: { marginTop: 14, alignSelf: 'stretch' },
-  // Framed panel around both key groups so every key has a visible border.
   keypadPanel: { backgroundColor: isDark ? '#0B1C30' : '#E4EDF6', borderRadius: 20, borderWidth: 1, borderColor: ui.border, padding: 8 },
 
-  // Scientific keys: eight compact keys per row, very light blue with dark blue text.
   functionRows: { gap: 6 },
   functionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'stretch' },
   functionKey: { width: FUNCTION_KEY_WIDTH, flexShrink: 0, height: 32, borderRadius: 9, backgroundColor: '#E7F1FF', borderWidth: 1, borderColor: '#B9D2F0', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 0 },
   functionText: { color: '#0B3B6F', fontSize: 10, fontWeight: '700', textAlign: 'center', writingDirection: 'ltr' },
 
-  // Main keypad.
   keypad: { marginTop: 12, gap: KEY_GAP },
   keyRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'stretch' },
-  key: { width: KEY_WIDTH, flexShrink: 0, height: 56, borderRadius: 15, backgroundColor: ui.surface, borderWidth: 1.5, borderColor: isDark ? '#3A6699' : '#B9CCE0', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 0 },
+  key: { width: KEY_WIDTH, flexShrink: 0, height: 52, borderRadius: 15, backgroundColor: ui.surface, borderWidth: 1.5, borderColor: isDark ? '#3A6699' : '#B9CCE0', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 0 },
+  keyFive: { width: KEY_FIVE_WIDTH },
   keyOp: { backgroundColor: '#2FA36B', borderColor: '#1E7A4F' },
+  keyEquals: { backgroundColor: '#1E9E63', borderColor: '#167A4C' },
   keyClear: { backgroundColor: '#E53935', borderColor: '#B71C1C' },
   keyDel: { backgroundColor: '#455A64', borderColor: '#37474F' },
   keyPercent: { backgroundColor: '#455A64', borderColor: '#37474F' },
   keyPressed: { opacity: 0.75, transform: [{ scale: 0.97 }] },
-  keyText: { color: ui.text, fontSize: 23, fontWeight: '800', textAlign: 'center', writingDirection: 'ltr' },
-  keyTextOp: { color: '#FFFFFF', fontSize: 24 },
+  keyText: { color: ui.text, fontSize: 22, fontWeight: '800', textAlign: 'center', writingDirection: 'ltr' },
+  keyTextOp: { color: '#FFFFFF', fontSize: 23 },
   keyTextClear: { color: '#FFFFFF' },
   keyTextPercent: { color: '#ECEFF1' },
-  equals: { height: 56, borderRadius: 15, backgroundColor: '#1E9E63', borderWidth: 1.5, borderColor: '#167A4C', alignItems: 'center', justifyContent: 'center', marginTop: 12 },
+  equals: { height: 52, borderRadius: 15, backgroundColor: '#1E9E63', borderWidth: 1.5, borderColor: '#167A4C', alignItems: 'center', justifyContent: 'center', marginTop: 12 },
   equalsText: { color: '#FFFFFF', fontSize: 17, fontWeight: '800' },
 
   panel: { backgroundColor: ui.surface, borderWidth: 1, borderColor: ui.border, borderRadius: 20, padding: 16, gap: 11 },
