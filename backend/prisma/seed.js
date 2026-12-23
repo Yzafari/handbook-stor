@@ -5,21 +5,59 @@ import { ensureDefaultServices } from '../src/services/services.service.js';
 
 const prisma = new PrismaClient();
 
-async function main() {
-  const email = process.env.SEED_SUPER_ADMIN_EMAIL?.trim().toLowerCase();
-  const password = process.env.SEED_SUPER_ADMIN_PASSWORD;
-  if (email && password) {
-    const passwordHash = await bcrypt.hash(password, 12);
-    await prisma.user.upsert({
-      where: { email },
-      update: {},
-      create: { email, password: passwordHash, name: 'مدیر ارشد سیستم', role: 'SUPER_ADMIN' },
-    });
-    console.info('Configured super administrator is ready.');
-  } else {
-    console.info('Super administrator seed skipped: set SEED_SUPER_ADMIN_EMAIL and SEED_SUPER_ADMIN_PASSWORD.');
+async function seedUser({ phone, password, name, role, label }) {
+  const cleanPhone = phone?.trim();
+  if (!cleanPhone || !password) {
+    console.info(`${label} seed skipped: phone or password not set.`);
+    return;
   }
 
+  const passwordHash = await bcrypt.hash(password, 12);
+  await prisma.user.upsert({
+    where: { phoneNumber: cleanPhone },
+    update: {},
+    create: {
+      phoneNumber: cleanPhone,
+      identifier: cleanPhone,
+      password: passwordHash,
+      name,
+      role,
+      status: 'Active',
+      isActive: true,
+    },
+  });
+  console.info(`${label} is ready (${cleanPhone}).`);
+}
+
+async function main() {
+  // ۱. سوپر ادمین
+  await seedUser({
+    phone: process.env.SEED_SUPER_ADMIN_PHONE,
+    password: process.env.SEED_SUPER_ADMIN_PASSWORD,
+    name: 'مدیر ارشد سیستم',
+    role: 'SUPER_ADMIN',
+    label: 'Configured super administrator',
+  });
+
+  // ۲. ادمین اول
+  await seedUser({
+    phone: process.env.SEED_ADMIN_1_PHONE,
+    password: process.env.SEED_ADMIN_1_PASSWORD,
+    name: process.env.SEED_ADMIN_1_NAME || 'ادمین اول',
+    role: 'ADMIN',
+    label: 'Configured admin #1',
+  });
+
+  // ۳. ادمین دوم
+  await seedUser({
+    phone: process.env.SEED_ADMIN_2_PHONE,
+    password: process.env.SEED_ADMIN_2_PASSWORD,
+    name: process.env.SEED_ADMIN_2_NAME || 'ادمین دوم',
+    role: 'ADMIN',
+    label: 'Configured admin #2',
+  });
+
+  // پلن‌های پیش‌فرض
   await prisma.plan.upsert({
     where: { id: 'default-plan-1' },
     update: {},
@@ -39,5 +77,11 @@ async function main() {
   await ensureDefaultServices();
 }
 
-main().catch((error) => { console.error('Database seed failed:', error.message); process.exitCode = 1; })
-  .finally(async () => { await prisma.$disconnect(); });
+main()
+  .catch((error) => {
+    console.error('Database seed failed:', error.message);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });
