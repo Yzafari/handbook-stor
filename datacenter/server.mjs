@@ -4,8 +4,8 @@ import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { randomUUID, timingSafeEqual, createHmac, createHash } from 'node:crypto';
 
-const PORT = Number(process.env.DATACENTER_PORT || 8081);
-const HOST = process.env.DATACENTER_HOST || '127.0.0.1';
+const PORT = Number(process.env.DATACENTER_PORT || 3000);
+const HOST = process.env.DATACENTER_HOST || '0.0.0.0';
 const ROOT = path.resolve(process.env.DATACENTER_STORAGE_DIR || '/var/lib/handbook-documents');
 const TOKEN = process.env.DATACENTER_INTERNAL_TOKEN || '';
 const SIGNING_SECRET = process.env.DATACENTER_SIGNING_SECRET || '';
