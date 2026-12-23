@@ -10,8 +10,9 @@ import { formatJalaliDate, toPersianDigits } from '../../utils/format.js';
 
 const STATUS_LABELS = {
   OPEN: 'باز',
-  PENDING: 'در انتظار',
+  IN_PROGRESS: 'در حال بررسی',
   ANSWERED: 'پاسخ داده‌شده',
+  RESOLVED: 'حل‌شده',
   CLOSED: 'بسته',
 };
 
@@ -72,7 +73,7 @@ export default function Tickets() {
   const openReply = (ticket) => {
     setSelected(ticket);
     setReplyText('');
-    setReplyStatus(ticket.status === 'OPEN' || ticket.status === 'PENDING' ? 'ANSWERED' : ticket.status || 'ANSWERED');
+    setReplyStatus(ticket.status === 'OPEN' || ticket.status === 'IN_PROGRESS' ? 'ANSWERED' : ticket.status || 'ANSWERED');
     setReplyError('');
   };
 

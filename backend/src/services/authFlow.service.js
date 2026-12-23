@@ -1,0 +1,714 @@
+import prisma from '../config/database.js';
+import crypto from 'node:crypto';
+import { AppError } from '../utils/response.util.js';
+import { signAccessToken, generateRefreshToken, hashToken } from '../utils/jwt.util.js';
+import { logEvent } from './audit.service.js';
+import logger from '../utils/logger.util.js';
+import redis from '../config/redis.js';
+
+const PENDING_TTL_MS = 5 * 60 * 1000;
+const ACTIVATION_MAX_ATTEMPTS = Number(process.env.ACTIVATION_MAX_ATTEMPTS || 5);
+const CHALLENGE_TTL_MS = 5 * 60 * 1000;
+const PUSH_COOLDOWN_MS = 30 * 1000;
+const lastPushAt = new Map();
+
+function getPushCooldownModel() {
+  return prisma.pushCooldown || prisma.pushDedup || prisma.authPushCooldown || prisma.loginPushCooldown || prisma.pushCooldownEntry || null;
+}
+
+export async function acquirePushCooldown(userId) {
+  const key = `push:cooldown:${userId}`;
+  // Prefer Redis for cluster-safe cooldown.
+  try {
+    if (redis && typeof redis.set === 'function' && (redis.isReady || redis.isOpen)) {
+      const res = await redis.set(key, '1', { NX: true, PX: PUSH_COOLDOWN_MS });
+      if (res === 'OK' || res === true) return true;
+      return false;
+    }
+  } catch (e) {
+    // fall through to DB
+  }
+  const model = getPushCooldownModel();
+  if (model) {
+    try {
+      const now = new Date();
+      const existing = await model.findUnique({ where: { key } });
+      if (existing && existing.expiresAt && new Date(existing.expiresAt) > now) {
+        return false;
+      }
+      await model.upsert({
+        where: { key },
+        create: { key, expiresAt: new Date(now.getTime() + PUSH_COOLDOWN_MS) },
+        update: { expiresAt: new Date(now.getTime() + PUSH_COOLDOWN_MS) },
+      });
+      return true;
+    } catch (e) {
+      // fall through
+    }
+  }
+  // Last-resort process-local fallback.
+  const now = Date.now();
+  const last = lastPushAt.get(userId) || 0;
+  if (now - last < PUSH_COOLDOWN_MS) return false;
+  lastPushAt.set(userId, now);
+  return true;
+}
+
+function getIp(req) {
+  return req?.ip || null;
+}
+function getUa(req) {
+  return req?.headers?.['user-agent'] || null;
+}
+function getAcceptLanguage(req) {
+  return req?.headers?.['accept-language'] || null;
+}
+
+function validatePublicKey(publicKey) {
+  if (publicKey == null) return null;
+  const key = String(publicKey).trim();
+  if (!key) return null;
+  let parsed;
+  try {
+    if (key.includes('BEGIN')) {
+      parsed = crypto.createPublicKey(key);
+    } else {
+      parsed = crypto.createPublicKey({ key: Buffer.from(key, 'base64'), format: 'der', type: 'spki' });
+    }
+  } catch {
+    throw new AppError(400, 'INVALID_PUBLIC_KEY', 'کلید عمومی نامعتبر است');
+  }
+  const type = parsed?.asymmetricKeyType;
+  if (type !== 'rsa') {
+    throw new AppError(400, 'INVALID_PUBLIC_KEY', 'فقط کلید RSA پشتیبانی می‌شود');
+  }
+  const details = parsed.export({ format: 'jwk' });
+  // modulus length check via key size
+  const modulus = parsed.export({ type: 'spki', format: 'der' });
+  if (!modulus || modulus.length < 256) {
+    throw new AppError(400, 'WEAK_PUBLIC_KEY', 'کلید عمومی ضعیف است');
+  }
+  return key;
+}
+
+async function findOrCreateUser(identifier) {
+  let user = await prisma.user.findUnique({ where: { identifier } });
+  if (!user) {
+    user = await prisma.user.create({
+      data: { identifier, name: identifier, status: 'Active', role: 'USER' },
+    });
+  }
+  return user;
+}
+
+export async function deviceRegister(body = {}, req = null) {
+  const identifier = body.identifier;
+  if (!identifier) throw new AppError(400, 'VALIDATION_ERROR', 'identifier الزامی است');
+  const installationId = body.installation_id || body.installationId;
+  if (!installationId) throw new AppError(400, 'VALIDATION_ERROR', 'installation_id الزامی است');
+  const publicKey = validatePublicKey(body.public_key || body.publicKey || null);
+  const deviceInfo = body.device_info || body.deviceInfo || {};
+  const user = await findOrCreateUser(identifier);
+
+  const trustedDevices = await prisma.device.findMany({
+    where: { userId: user.id, isTrusted: true, isActive: true },
+  });
+
+  if (trustedDevices.length > 0) {
+    const pending = await prisma.pendingLogin.create({
+      data: {
+        userId: user.id,
+        installationId,
+        publicKey,
+        platform: deviceInfo.platform || null,
+        model: deviceInfo.model || null,
+        osVersion: deviceInfo.os_version || deviceInfo.osVersion || null,
+        appVersion: deviceInfo.app_version || deviceInfo.appVersion || null,
+        ipAddress: getIp(req),
+        userAgent: getUa(req),
+        status: 'PENDING',
+        expiresAt: new Date(Date.now() + PENDING_TTL_MS),
+      },
+    });
+    await prisma.adminNotification.create({
+      data: {
+        pendingLoginId: pending.id,
+        type: 'LoginRequest',
+        payload: {
+          userId: user.id,
+          installationId,
+          ipAddress: getIp(req),
+          userAgent: getUa(req),
+          model: deviceInfo.model || null,
+        },
+      },
+    });
+    // Push notification to trusted devices (best effort), with cooldown.
+    try {
+      const cooldownOk = await acquirePushCooldown(user.id);
+      if (cooldownOk) {
+        const trustedWithTokens = await prisma.device.findMany({
+          where: { userId: user.id, isTrusted: true, isActive: true, fcmToken: { not: null } },
+          select: { fcmToken: true },
+        });
+        const tokens = trustedWithTokens.map((d) => d.fcmToken).filter(Boolean);
+        if (tokens.length) {
+          const { sendFcmBatch } = await import('./fcm.service.js');
+          const result = await sendFcmBatch({
+            tokens,
+            title: 'درخواست ورود جدید',
+            body: `IP: ${getIp(req) || '-'}`,
+            data: { pendingLoginId: pending.id, type: 'LoginRequest' },
+          });
+          if (result?.configured === false) {
+            logger.warn('FCM not configured; pending login created without push', { reason: result.reason, pendingLoginId: pending.id });
+          } else {
+            const okCount = (result?.results || []).filter((r) => r.success).length;
+            const failCount = (result?.results || []).filter((r) => !r.success).length;
+            logger.info('Push dispatch for pending login', { pendingLoginId: pending.id, okCount, failCount });
+            for (const r of result?.results || []) {
+              if (!r.success) logger.warn('FCM dispatch failure', { token: r.token?.slice(0, 8), errorCode: r.errorCode, kind: r.kind });
+            }
+          }
+        }
+      }
+    } catch (e) {
+      logger.warn('Push dispatch failed (best effort)', { message: e?.message });
+    }
+    await logEvent({ userId: user.id, action: 'PENDING_LOGIN_CREATED', req });
+    return { status: 'pending', pending_login_id: pending.id };
+  }
+
+  return { requires_activation_code: true };
+}
+
+export async function activate(body = {}, req = null) {
+  const identifier = body.identifier;
+  const installationId = body.installation_id || body.installationId;
+  const code = body.code;
+  if (!identifier || !installationId || !code) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'identifier, installation_id و code الزامی هستند');
+  }
+  const user = await prisma.user.findUnique({ where: { identifier } });
+  if (!user) throw new AppError(404, 'NOT_FOUND', 'کاربر یافت نشد');
+
+  const ac = await prisma.activationCode.findUnique({ where: { code } });
+  if (!ac) throw new AppError(400, 'INVALID_CODE', 'کد فعال‌سازی نامعتبر است');
+  const maxAttempts = ac.maxAttempts || ACTIVATION_MAX_ATTEMPTS;
+  const attempts = ac.attempts || 0;
+  if (ac.status === 'LOCKED' || attempts >= maxAttempts) {
+    if (ac.status !== 'LOCKED') {
+      await prisma.activationCode.update({ where: { id: ac.id }, data: { status: 'LOCKED', lockedAt: new Date() } });
+    }
+    throw new AppError(423, 'CODE_LOCKED', 'کد فعال‌سازی قفل شده است');
+  }
+  if (ac.status !== 'ACTIVE' || ac.usedAt) {
+    throw new AppError(400, 'CODE_USED', 'کد فعال‌سازی قبلاً استفاده شده است');
+  }
+  if (ac.expiresAt < new Date()) {
+    await prisma.activationCode.update({ where: { id: ac.id }, data: { status: 'EXPIRED' } });
+    throw new AppError(400, 'CODE_EXPIRED', 'کد فعال‌سازی منقضی شده است');
+  }
+  if (ac.userId && ac.userId !== user.id) {
+    await prisma.activationCode.update({ where: { id: ac.id }, data: { attempts: { increment: 1 } } });
+    const fresh = await prisma.activationCode.findUnique({ where: { id: ac.id } });
+    if ((fresh?.attempts || 0) >= maxAttempts) {
+      await prisma.activationCode.update({ where: { id: ac.id }, data: { status: 'LOCKED', lockedAt: new Date() } });
+    }
+    throw new AppError(400, 'INVALID_CODE', 'کد فعال‌سازی نامعتبر است');
+  }
+
+  await prisma.activationCode.update({
+    where: { id: ac.id },
+    data: { status: 'USED', usedAt: new Date(), userId: user.id, attempts },
+  });
+
+  // upsert device as trusted
+  const deviceInfo = body.device_info || body.deviceInfo || {};
+  const platform = (deviceInfo.platform || 'android').toLowerCase();
+  const platEnum = platform === 'web' ? 'WEB' : 'MOBILE';
+  const platValue = platEnum;
+
+  let device = await prisma.device.findUnique({
+    where: { userId_platform_installationId: { userId: user.id, platform: platValue, installationId } },
+  });
+  if (device) {
+    device = await prisma.device.update({
+      where: { id: device.id },
+      data: {
+        status: 'ACTIVE',
+        isTrusted: true,
+        isActive: true,
+        revokedAt: null,
+        publicKey: validatePublicKey(body.public_key || body.publicKey || device.publicKey),
+        ipAddress: getIp(req),
+        userAgent: getUa(req),
+        acceptLanguage: getAcceptLanguage(req),
+        lastSeenAt: new Date(),
+        lastActivityAt: new Date(),
+      },
+    });
+  } else {
+    device = await prisma.device.create({
+      data: {
+        userId: user.id,
+        platform: platValue,
+        installationId,
+        status: 'ACTIVE',
+        isTrusted: true,
+        isActive: true,
+        publicKey: validatePublicKey(body.public_key || body.publicKey || null),
+        ipAddress: getIp(req),
+        userAgent: getUa(req),
+        acceptLanguage: getAcceptLanguage(req),
+        lastSeenAt: new Date(),
+        lastActivityAt: new Date(),
+        deviceModel: deviceInfo.model || null,
+        os: deviceInfo.os_version || deviceInfo.osVersion || null,
+        appVersion: deviceInfo.app_version || deviceInfo.appVersion || null,
+      },
+    });
+  }
+
+  // issue tokens
+  const { token: refreshToken, tokenHash, expiresAt } = generateRefreshToken();
+  await prisma.refreshToken.create({
+    data: {
+      userId: user.id,
+      deviceId: device.id,
+      tokenHash,
+      platform: platValue === 'WEB' ? 'WEB' : 'MOBILE',
+      status: 'ACTIVE',
+      expiresAt,
+      ip: getIp(req),
+      userAgent: getUa(req),
+    },
+  });
+
+  const accessToken = signAccessToken({
+    user_id: user.id,
+    device_id: device.id,
+    session_id: null,
+    sub: user.id,
+    role: user.role,
+  });
+
+  // Generate single-use recovery codes (best effort) for trusted-device loss.
+  let recoveryCodes = [];
+  if (prisma.recoveryCode) {
+    try {
+      for (let i = 0; i < 8; i += 1) {
+        const plain = crypto.randomBytes(10).toString('hex').toUpperCase();
+        const pepper = process.env.RECOVERY_CODE_PEPPER || process.env.JWT_ACCESS_SECRET || 'recovery-pepper';
+        const hash = crypto.createHmac('sha256', pepper).update(plain).digest('hex');
+        await prisma.recoveryCode.create({ data: { userId: user.id, codeHash: hash, expiresAt: null } });
+        recoveryCodes.push(plain);
+      }
+    } catch (e) {
+      logger.warn('Recovery code generation failed', { message: e?.message });
+      recoveryCodes = [];
+    }
+  }
+
+  await logEvent({ userId: user.id, action: 'DEVICE_ACTIVATED', req });
+  return { access_token: accessToken, refresh_token: refreshToken, device_id: device.id, recovery_codes: recoveryCodes };
+}
+
+export async function loginInit(body = {}, req = null) {
+  return deviceRegister(body, req);
+}
+
+export async function listPendingLogins(userId) {
+  return prisma.pendingLogin.findMany({
+    where: { userId, status: 'PENDING' },
+    orderBy: { createdAt: 'desc' },
+  });
+}
+
+export async function approvePendingLogin(id, req = null) {
+  const pending = await prisma.pendingLogin.findUnique({ where: { id } });
+  if (!pending) throw new AppError(404, 'NOT_FOUND', 'درخواست یافت نشد');
+  if (pending.status !== 'PENDING') throw new AppError(400, 'INVALID_STATUS', 'وضعیت نامعتبر است');
+  if (pending.expiresAt < new Date()) {
+    await prisma.pendingLogin.update({ where: { id }, data: { status: 'EXPIRED', resolvedAt: new Date() } });
+    throw new AppError(400, 'EXPIRED', 'درخواست منقضی شده است');
+  }
+
+  // create trusted device + session
+  const user = await prisma.user.findUnique({ where: { id: pending.userId } });
+  const platform = (pending.platform || 'android').toLowerCase();
+  const platEnum = platform === 'web' ? 'WEB' : 'MOBILE';
+  const platValue = platEnum;
+
+  let device = await prisma.device.findUnique({
+    where: { userId_platform_installationId: { userId: user.id, platform: platValue, installationId: pending.installationId } },
+  });
+  if (device) {
+    device = await prisma.device.update({
+      where: { id: device.id },
+      data: { status: 'ACTIVE', isTrusted: true, isActive: true, publicKey: pending.publicKey, ipAddress: pending.ipAddress, userAgent: pending.userAgent, lastSeenAt: new Date(), lastActivityAt: new Date() },
+    });
+  } else {
+    device = await prisma.device.create({
+      data: {
+        userId: user.id,
+        platform: platValue,
+        installationId: pending.installationId,
+        status: 'ACTIVE',
+        isTrusted: true,
+        isActive: true,
+        publicKey: pending.publicKey,
+        ipAddress: pending.ipAddress,
+        userAgent: pending.userAgent,
+        lastSeenAt: new Date(),
+        lastActivityAt: new Date(),
+        deviceModel: pending.model,
+        os: pending.osVersion,
+        appVersion: pending.appVersion,
+      },
+    });
+  }
+
+  const { token: refreshToken, tokenHash, expiresAt } = generateRefreshToken();
+  await prisma.refreshToken.create({
+    data: {
+      userId: user.id,
+      deviceId: device.id,
+      tokenHash,
+      platform: platValue === 'WEB' ? 'WEB' : 'MOBILE',
+      status: 'ACTIVE',
+      expiresAt,
+      ip: pending.ipAddress,
+      userAgent: pending.userAgent,
+    },
+  });
+
+  const accessToken = signAccessToken({
+    user_id: user.id,
+    device_id: device.id,
+    session_id: null,
+    sub: user.id,
+    role: user.role,
+  });
+
+  await prisma.pendingLogin.update({
+    where: { id },
+    data: { status: 'APPROVED', resolvedAt: new Date() },
+  });
+
+  await logEvent({ userId: user.id, action: 'PENDING_LOGIN_APPROVED', req });
+  return { access_token: accessToken, refresh_token: refreshToken, device_id: device.id };
+}
+
+export async function rejectPendingLogin(id) {
+  const pending = await prisma.pendingLogin.findUnique({ where: { id } });
+  if (!pending) throw new AppError(404, 'NOT_FOUND', 'درخواست یافت نشد');
+  if (pending.status !== 'PENDING') throw new AppError(400, 'INVALID_STATUS', 'وضعیت نامعتبر است');
+  await prisma.pendingLogin.update({ where: { id }, data: { status: 'REJECTED', resolvedAt: new Date() } });
+  await logEvent({ userId: pending.userId, action: 'PENDING_LOGIN_REJECTED' });
+  return { success: true };
+}
+
+export async function issueChallenge(body = {}, req = null) {
+  const installationId = body.installation_id || body.installationId;
+  const pendingLoginId = body.pending_login_id || body.pendingLoginId || null;
+  const platformRaw = body.platform || body.device_platform || body.devicePlatform;
+  if (!installationId) throw new AppError(400, 'VALIDATION_ERROR', 'installation_id الزامی است');
+
+  const purposeRaw = body.purpose || body.challenge_purpose || body.challengePurpose || body.type || null;
+  let purpose = purposeRaw ? String(purposeRaw).toUpperCase() : null;
+  if (!purpose) {
+    const path = String(req?.path || req?.originalUrl || req?.url || '').toLowerCase();
+    if (path.includes('/login/')) purpose = 'LOGIN';
+    else if (path.includes('/device/')) purpose = 'DEVICE_REGISTER';
+    else purpose = 'OTHER';
+  }
+  if (purpose === 'LOGIN_CHALLENGE' || purpose === 'SIGN_IN') purpose = 'LOGIN';
+  if (purpose === 'DEVICE' || purpose === 'REGISTER_DEVICE') purpose = 'DEVICE_REGISTER';
+
+  const device = await prisma.device.findFirst({ where: { installationId, isActive: true } });
+  if (!device || !device.publicKey) throw new AppError(401, 'UNAUTHORIZED', 'دستگاه نامعتبر است');
+  if (platformRaw) {
+    const p = String(platformRaw).toUpperCase();
+    if (p !== device.platform) throw new AppError(400, 'INVALID_PLATFORM', 'پلتفرم نامعتبر است');
+  }
+
+  if (purpose === 'LOGIN') {
+    if (!pendingLoginId) {
+      throw new AppError(400, 'INVALID_PENDING_LOGIN', 'pending_login_id الزامی است');
+    }
+  }
+  if (pendingLoginId) {
+    const pl = await prisma.pendingLogin.findUnique({ where: { id: pendingLoginId } });
+    if (!pl || pl.userId !== device.userId || pl.status !== 'PENDING' || pl.expiresAt < new Date()) {
+      throw new AppError(400, 'INVALID_PENDING_LOGIN', 'درخواست ورود نامعتبر یا منقضی است');
+    }
+    if (pl.installationId && pl.installationId !== installationId) {
+      throw new AppError(400, 'INVALID_PENDING_LOGIN', 'درخواست ورود نامعتبر است');
+    }
+  }
+
+  // Server generates a cryptographically random single-use challenge.
+  const challenge = crypto.randomBytes(32).toString('hex');
+  const challengeHash = crypto.createHash('sha256').update(challenge).digest('hex');
+  const expiresAt = new Date(Date.now() + CHALLENGE_TTL_MS);
+
+  const rec = await prisma.deviceChallenge.create({
+    data: {
+      userId: device.userId,
+      platform: device.platform,
+      installationId,
+      purpose,
+      otpHash: challengeHash,
+      expiresAt,
+      pendingLoginId: purpose === 'LOGIN' ? pendingLoginId : (pendingLoginId || null),
+      attempts: 0,
+      maxAttempts: 5,
+    },
+  });
+
+  await logEvent({ userId: device.userId, action: 'CHALLENGE_ISSUED', req });
+  return {
+    challenge_id: rec.id,
+    challengeId: rec.id,
+    challenge,
+    nonce: challenge,
+    expires_at: expiresAt,
+    expiresAt,
+  };
+}
+
+// Aliases for compatibility.
+export const requestChallenge = issueChallenge;
+export const createChallenge = issueChallenge;
+export const issueDeviceChallenge = issueChallenge;
+export const checkPushCooldown = acquirePushCooldown;
+export const tryPushCooldown = acquirePushCooldown;
+
+export async function verifyChallenge(body = {}, req = null) {
+  const installationId = body.installation_id || body.installationId;
+  const signature = body.signature;
+  const pendingLoginId = body.pending_login_id || body.pendingLoginId || null;
+  const challengeId = body.challenge_id || body.challengeId || body.challengeID || body.id || null;
+  const challenge = body.challenge || body.nonce || null;
+
+  if (!installationId || !signature) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'installation_id و signature الزامی هستند');
+  }
+  if (!challengeId) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'challenge_id الزامی است');
+  }
+
+  const device = await prisma.device.findFirst({ where: { installationId, isActive: true } });
+  if (!device || !device.publicKey) throw new AppError(401, 'UNAUTHORIZED', 'دستگاه نامعتبر است');
+
+  let ch = null;
+  if (prisma.deviceChallenge) {
+    ch = await prisma.deviceChallenge.findUnique({ where: { id: challengeId } });
+  }
+  if (!ch) throw new AppError(400, 'INVALID_CHALLENGE', 'چالش نامعتبر یا ناشناخته است');
+  if (ch.userId !== device.userId || ch.platform !== device.platform || ch.installationId !== installationId) {
+    throw new AppError(400, 'UNBOUND_CHALLENGE', 'چالش به این دستگاه بسته نیست');
+  }
+  if (ch.verifiedAt) throw new AppError(409, 'REPLAY_DETECTED', 'چالش قبلاً استفاده شده است');
+  if (ch.expiresAt < new Date()) throw new AppError(400, 'CHALLENGE_EXPIRED', 'چالش منقضی شده است');
+  const max = ch.maxAttempts || 5;
+  if ((ch.attempts || 0) >= max) throw new AppError(423, 'CHALLENGE_LOCKED', 'چالش قفل شده است');
+
+  const purpose = String(ch.purpose || body.purpose || body.challenge_purpose || body.challengePurpose || '').toUpperCase() || (ch.pendingLoginId ? 'LOGIN' : 'OTHER');
+  const isLogin = purpose === 'LOGIN' || String(req?.path || req?.originalUrl || '').toLowerCase().includes('login') || Boolean(body.login);
+
+  if (isLogin || ch.pendingLoginId || pendingLoginId) {
+    const plId = pendingLoginId || ch.pendingLoginId;
+    if (!plId) {
+      throw new AppError(400, 'INVALID_PENDING_LOGIN', 'pending_login_id الزامی است');
+    }
+    if (ch.pendingLoginId && pendingLoginId && ch.pendingLoginId !== pendingLoginId) {
+      throw new AppError(400, 'INVALID_PENDING_LOGIN', 'درخواست ورود نامعتبر است');
+    }
+    if (isLogin && !ch.pendingLoginId) {
+      throw new AppError(400, 'INVALID_PENDING_LOGIN', 'چالش به درخواست ورود بسته نیست');
+    }
+    const pl = await prisma.pendingLogin.findUnique({ where: { id: plId } });
+    if (!pl || pl.userId !== device.userId || pl.status !== 'PENDING' || pl.expiresAt < new Date()) {
+      throw new AppError(400, 'INVALID_PENDING_LOGIN', 'درخواست ورود نامعتبر یا منقضی است');
+    }
+    if (pl.installationId && pl.installationId !== installationId) {
+      throw new AppError(400, 'INVALID_PENDING_LOGIN', 'درخواست ورود نامعتبر است');
+    }
+  }
+
+  // Verify the challenge value matches the stored hash. If client omitted the
+  // nonce, fall back to the challenge id itself (server-issued token).
+  const challengeValue = challenge || challengeId;
+  const challengeHash = crypto.createHash('sha256').update(String(challengeValue)).digest('hex');
+  if (challengeHash !== ch.otpHash) {
+    if (challenge) {
+      await prisma.deviceChallenge.update({ where: { id: ch.id }, data: { attempts: { increment: 1 } } }).catch(() => {});
+      const fresh = await prisma.deviceChallenge.findUnique({ where: { id: ch.id } });
+      if ((fresh?.attempts || 0) >= (fresh?.maxAttempts || 5)) {
+        await prisma.deviceChallenge.update({ where: { id: ch.id }, data: { expiresAt: new Date(0) } }).catch(() => {});
+      }
+      throw new AppError(400, 'INVALID_CHALLENGE', 'چالش نامعتبر است');
+    }
+    throw new AppError(400, 'INVALID_CHALLENGE', 'چالش نامعتبر است');
+  }
+
+  const ts = body.timestamp || body.ts;
+  if (ts) {
+    const t = new Date(ts);
+    if (!Number.isNaN(t.getTime())) {
+      const age = Date.now() - t.getTime();
+      if (age > CHALLENGE_TTL_MS || age < -60 * 1000) {
+        throw new AppError(400, 'STALE_CHALLENGE', 'چالش منقضی شده است');
+      }
+    }
+  }
+
+  let valid = false;
+  const messageToVerify = challenge || challengeId;
+  try {
+    let key = device.publicKey;
+    if (typeof key === 'string' && !key.includes('BEGIN')) {
+      try {
+        key = crypto.createPublicKey({ key: Buffer.from(key, 'base64'), format: 'der', type: 'spki' });
+      } catch {
+        // keep original; may be PEM-like or unsupported
+      }
+    }
+    valid = crypto.verify('sha256', Buffer.from(messageToVerify), key, Buffer.from(signature, 'base64'));
+  } catch (e) {
+    valid = false;
+  }
+  if (!valid) {
+    await prisma.deviceChallenge.update({ where: { id: ch.id }, data: { attempts: { increment: 1 } } }).catch(() => {});
+    const fresh = await prisma.deviceChallenge.findUnique({ where: { id: ch.id } });
+    if ((fresh?.attempts || 0) >= (fresh?.maxAttempts || 5)) {
+      await prisma.deviceChallenge.update({ where: { id: ch.id }, data: { expiresAt: new Date(0) } }).catch(() => {});
+    }
+    throw new AppError(401, 'UNAUTHORIZED', 'امضای نامعتبر است');
+  }
+
+  const consumed = await prisma.deviceChallenge.updateMany({
+    where: { id: ch.id, verifiedAt: null },
+    data: { verifiedAt: new Date() },
+  });
+  if (!consumed || consumed.count !== 1) {
+    throw new AppError(409, 'REPLAY_DETECTED', 'چالش قبلاً استفاده شده است');
+  }
+
+  const user = await prisma.user.findUnique({ where: { id: device.userId } });
+  const { token: refreshToken, tokenHash, expiresAt } = generateRefreshToken();
+  await prisma.refreshToken.create({
+    data: {
+      userId: user.id,
+      deviceId: device.id,
+      tokenHash,
+      platform: device.platform === 'WEB' ? 'WEB' : 'MOBILE',
+      status: 'ACTIVE',
+      expiresAt,
+      ip: req?.ip ?? null,
+      userAgent: req?.headers?.['user-agent'] ?? null,
+    },
+  });
+  const accessToken = signAccessToken({
+    user_id: user.id,
+    device_id: device.id,
+    session_id: null,
+    sub: user.id,
+    role: user.role,
+  });
+  if (ch.pendingLoginId) {
+    await prisma.pendingLogin.update({ where: { id: ch.pendingLoginId }, data: { status: 'APPROVED', resolvedAt: new Date() } }).catch(() => {});
+  }
+  await logEvent({ userId: user.id, action: 'CHALLENGE_VERIFIED', req });
+  return { access_token: accessToken, refresh_token: refreshToken, device_id: device.id };
+}
+
+// Recovery flow: redeem a single-use recovery code to regain access.
+export async function redeemRecoveryCode(body = {}, req = null) {
+  const identifier = body.identifier;
+  const installationId = body.installation_id || body.installationId;
+  const recoveryCode = body.recovery_code || body.recoveryCode || body.code;
+  if (!identifier || !installationId || !recoveryCode) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'identifier, installation_id و recovery_code الزامی هستند');
+  }
+  const user = await prisma.user.findUnique({ where: { identifier } });
+  if (!user) throw new AppError(404, 'NOT_FOUND', 'کاربر یافت نشد');
+
+  if (!prisma.recoveryCode) throw new AppError(503, 'NOT_AVAILABLE', 'بازیابی در دسترس نیست');
+
+  const pepper = process.env.RECOVERY_CODE_PEPPER || process.env.JWT_ACCESS_SECRET || 'recovery-pepper';
+  const codeHash = crypto.createHmac('sha256', pepper).update(String(recoveryCode)).digest('hex');
+  const rc = await prisma.recoveryCode.findUnique({ where: { codeHash } });
+  if (!rc || rc.userId !== user.id) throw new AppError(400, 'INVALID_RECOVERY_CODE', 'کد بازیابی نامعتبر است');
+  const max = rc.maxAttempts || 5;
+  if (rc.lockedAt || (rc.attempts || 0) >= max) {
+    if (!rc.lockedAt) await prisma.recoveryCode.update({ where: { id: rc.id }, data: { lockedAt: new Date() } });
+    throw new AppError(423, 'RECOVERY_CODE_LOCKED', 'کد بازیابی قفل شده است');
+  }
+  if (rc.usedAt) throw new AppError(400, 'RECOVERY_CODE_USED', 'کد بازیابی قبلاً استفاده شده است');
+  if (rc.expiresAt && new Date(rc.expiresAt) < new Date()) {
+    throw new AppError(400, 'RECOVERY_CODE_EXPIRED', 'کد بازیابی منقضی شده است');
+  }
+
+  const consumed = await prisma.recoveryCode.updateMany({ where: { id: rc.id, usedAt: null }, data: { usedAt: new Date() } });
+  if (!consumed || consumed.count !== 1) throw new AppError(409, 'RECOVERY_CODE_USED', 'کد بازیابی قبلاً استفاده شده است');
+
+  // Activate device as trusted.
+  const deviceInfo = body.device_info || body.deviceInfo || {};
+  const platform = (deviceInfo.platform || 'android').toLowerCase();
+  const platEnum = platform === 'web' ? 'WEB' : 'MOBILE';
+  const platValue = platEnum;
+
+  let device = await prisma.device.findUnique({
+    where: { userId_platform_installationId: { userId: user.id, platform: platValue, installationId } },
+  });
+  if (device) {
+    device = await prisma.device.update({
+      where: { id: device.id },
+      data: { status: 'ACTIVE', isTrusted: true, isActive: true, revokedAt: null, lastSeenAt: new Date(), lastActivityAt: new Date() },
+    });
+  } else {
+    device = await prisma.device.create({
+      data: {
+        userId: user.id,
+        platform: platValue,
+        installationId,
+        status: 'ACTIVE',
+        isTrusted: true,
+        isActive: true,
+        lastSeenAt: new Date(),
+        lastActivityAt: new Date(),
+      },
+    });
+  }
+
+  const { token: refreshToken, tokenHash, expiresAt } = generateRefreshToken();
+  await prisma.refreshToken.create({
+    data: {
+      userId: user.id,
+      deviceId: device.id,
+      tokenHash,
+      platform: platValue === 'WEB' ? 'WEB' : 'MOBILE',
+      status: 'ACTIVE',
+      expiresAt,
+      ip: getIp(req),
+      userAgent: getUa(req),
+    },
+  });
+  const accessToken = signAccessToken({
+    user_id: user.id,
+    device_id: device.id,
+    session_id: null,
+    sub: user.id,
+    role: user.role,
+  });
+  await logEvent({ userId: user.id, action: 'RECOVERY_CODE_REDEEMED', req });
+  return { access_token: accessToken, refresh_token: refreshToken, device_id: device.id };
+}
+
+// Aliases for recovery.
+export const recoverWithCode = redeemRecoveryCode;
+export const recoveryRedeem = redeemRecoveryCode;
+export const useRecoveryCode = redeemRecoveryCode;

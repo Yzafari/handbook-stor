@@ -81,10 +81,18 @@ export function classifyFcmError(error) {
   return 'permanent';
 }
 
+const SENSITIVE_KEY = /(nonce|challenge|hash|signature|token|jwt|otp|password|secret|email|phone|pii)/i;
+function isSensitiveValue(value) {
+  return typeof value === 'string' && /(nonce|challenge|hash|signature|token|jwt|otp|password)/i.test(value);
+}
 function buildMessage({ tokens, title, body, data = {}, link = null, frontendUrl = '' }) {
   const stringData = {};
   for (const [key, value] of Object.entries(data)) {
-    if (value !== undefined && value !== null) stringData[key] = String(value);
+    if (SENSITIVE_KEY.test(String(key))) continue;
+    if (value === undefined || value === null) continue;
+    const str = String(value);
+    if (isSensitiveValue(str)) continue;
+    stringData[key] = str;
   }
   const message = {
     tokens,

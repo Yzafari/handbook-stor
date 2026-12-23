@@ -66,3 +66,32 @@ test('recent calculations and refresh are removed from the calculator', () => {
   assert.doesNotMatch(source, /refreshBtn/);
   assert.doesNotMatch(source, /historyRow/);
 });
+
+test('display expression and result use high-contrast light text inside the card', () => {
+  assert.match(styleRule('expression'), /color: '#FFFFFF'/);
+  assert.match(styleRule('expression'), /fontSize: 2[6-9]/);
+  assert.match(styleRule('result'), /color: '#7CFFB2'/);
+  assert.match(styleRule('result'), /fontSize: 3[0-9]/);
+  assert.match(styleRule('displayBody'), /direction: 'ltr'/);
+});
+
+test('equals button is rendered inside the display card, before the keypad', () => {
+  const idxEquals = source.indexOf('onPress={calculate}');
+  const idxGridWrap = source.indexOf('s.gridWrap');
+  assert.ok(idxEquals >= 0, 'equals button must exist');
+  assert.ok(idxGridWrap >= 0, 'keypad must exist');
+  assert.ok(idxEquals < idxGridWrap, 'equals must be inside the display card, above the keypad');
+});
+
+test('C, backspace and percent keys use high-contrast colors', () => {
+  assert.match(styleRule('keyClear'), /backgroundColor: '#E53935'/);
+  assert.match(styleRule('keyTextClear'), /color: '#FFFFFF'/);
+  assert.match(styleRule('keyDel'), /backgroundColor: '#455A64'/);
+  assert.match(styleRule('keyPercent'), /backgroundColor: '#455A64'/);
+  assert.match(styleRule('keyTextPercent'), /color: '#ECEFF1'/);
+});
+
+test('mode buttons distinguish active state', () => {
+  assert.match(styleRule('settingSelected'), /backgroundColor: '#FFFFFF'/);
+  assert.match(styleRule('settingTextSelected'), /color: '#0B2F63'/);
+});

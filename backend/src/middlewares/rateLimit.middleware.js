@@ -38,11 +38,20 @@ const globalLimiter = jsonLimiter({
 // 15 minutes locked out users who had only opened the app a few times.
 // Brute force is still bounded per account by AUTH.MAX_FAILED (account lock),
 // and this limit keeps its role of stopping bulk abuse.
+function authKey(req) {
+  const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+  const identifier = req.body?.identifier || req.body?.phoneNumber || req.body?.email || '';
+  const device = req.body?.installation_id || req.body?.installationId || '';
+  return `${ip}:${req.path || ''}:${identifier}:${device}`;
+}
+
 const authLimiter = jsonLimiter({
   name: 'auth',
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 30, // limit each IP to 30 credential requests per windowMs
   message: 'تعداد تلاش‌های ورود بیش از حد مجاز است؛ چند دقیقه بعد دوباره امتحان کنید',
+  keyGenerator: authKey,
+  requireShared: process.env.NODE_ENV === 'production',
 });
 
 // Session rotation (refresh/logout). Every app start refreshes the session, so

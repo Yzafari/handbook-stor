@@ -113,18 +113,16 @@ export default function HomeScreen() {
           </Pressable>
         </Pressable>
 
-        {guestLocked ? (
-          <Pressable
-            style={{ marginHorizontal: 16, marginTop: 14, padding: 14, borderRadius: 16, backgroundColor: '#FFF4D6', borderWidth: 1, borderColor: '#F0C64A' }}
-            onPress={() => router.push('/guest-locked' as Href)}
-            accessibilityRole="button"
-          >
-            <Text style={{ color: '#6B4E00', fontWeight: '800', textAlign: 'right' }}>دورهٔ مهمان ۷ روزه تمام شد</Text>
-            <Text style={{ color: '#7A5C10', marginTop: 6, textAlign: 'right', fontSize: 12, lineHeight: 19 }}>
-              برای دسترسی کامل، لطفاً اشتراک تهیه کنید یا وارد شوید. بازار نرم‌افزار باز است.
-            </Text>
-          </Pressable>
-        ) : null}
+        <Pressable
+          style={{ marginHorizontal: 16, marginTop: 14, padding: 14, borderRadius: 16, backgroundColor: '#E8F0FE', borderWidth: 1, borderColor: '#9BB7F0' }}
+          onPress={() => router.push('/tickets' as Href)}
+          accessibilityRole="button"
+        >
+          <Text style={{ color: '#0B3D91', fontWeight: '800', textAlign: 'right' }}>تیکت به ادمین / پشتیبانی</Text>
+          <Text style={{ color: '#1D4F91', marginTop: 6, textAlign: 'right', fontSize: 12, lineHeight: 19 }}>
+            ارسال تیکت و پیگیری پاسخ ادمین.
+          </Text>
+        </Pressable>
 
         <View style={s.pad}>
           <View style={s.sectionHead}>

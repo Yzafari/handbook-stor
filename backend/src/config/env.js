@@ -156,6 +156,25 @@ const schema = z
     if (!v.OPENSEARCH_USERNAME || !v.OPENSEARCH_PASSWORD) bad('OPENSEARCH_USERNAME', 'OpenSearch credentials are required in production');
     if (!v.REDIS_URL) bad('REDIS_URL', 'Redis is required in production for shared rate limits and cache');
     else if (!v.REDIS_URL.startsWith('rediss://')) bad('REDIS_URL', 'TLS Redis URL is required in production');
+    if (v.REDIS_URL && !/^rediss?:\/\//.test(v.REDIS_URL)) bad('REDIS_URL', 'Redis URL must start with redis:// or rediss://');
+
+    // Firebase push config: optional, but if partially provided it must be valid.
+    const hasFbBase64 = Boolean(String(v.FIREBASE_SERVICE_ACCOUNT_BASE64 || '').trim());
+    const hasFbJson = Boolean(String(v.FIREBASE_SERVICE_ACCOUNT_JSON || '').trim());
+    if (hasFbBase64 || hasFbJson) {
+      let account = null;
+      try {
+        const raw = hasFbBase64
+          ? Buffer.from(String(v.FIREBASE_SERVICE_ACCOUNT_BASE64).trim(), 'base64').toString('utf8')
+          : String(v.FIREBASE_SERVICE_ACCOUNT_JSON).trim();
+        account = JSON.parse(raw);
+      } catch {
+        bad('FIREBASE_SERVICE_ACCOUNT_JSON', 'Firebase service account must be valid JSON');
+      }
+      if (account && (!account.project_id || !account.client_email || !account.private_key)) {
+        bad('FIREBASE_SERVICE_ACCOUNT_JSON', 'Firebase service account is missing required fields');
+      }
+    }
   });
 
 const parsed = schema.safeParse(process.env);
@@ -196,5 +215,12 @@ if (process.env.NODE_ENV !== 'test') {
   }
   if (!env.PUBLIC_API_URL) {
     warn('PUBLIC_API_URL is empty: upload links fall back to APP_BASE_URL.');
+  }
+  if (!env.REDIS_URL) {
+    warn('REDIS_URL is empty: rate limiting and cache use per-instance fallback (degraded mode).');
+  }
+  const hasFb = Boolean(String(env.FIREBASE_SERVICE_ACCOUNT_BASE64 || '').trim() || String(env.FIREBASE_SERVICE_ACCOUNT_JSON || '').trim());
+  if (!hasFb) {
+    warn('Firebase service account is not configured: push notifications are disabled.');
   }
 }

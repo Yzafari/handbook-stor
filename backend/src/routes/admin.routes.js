@@ -240,4 +240,22 @@ router.patch('/services/:id', authorizeRoles(ROLES.SUPER_ADMIN), validate({ para
 router.post('/services/:id/toggle', authorizeRoles(ROLES.SUPER_ADMIN), validate({ params: idParamSchema }), adminController.toggleServiceItem);
 router.delete('/services/:id', authorizeRoles(ROLES.SUPER_ADMIN), validate({ params: idParamSchema }), adminController.deleteServiceItem);
 
+// Tickets (alias paths)
+router.get('/tickets', validate({ query: supportTicketQuery }), adminController.listSupportTickets);
+router.get('/tickets/:id', validate({ params: idParamSchema }), adminController.getSupportTicket);
+router.post('/tickets/:id/messages', validate({ params: idParamSchema }), adminController.adminAddTicketMessage);
+router.patch('/tickets/:id', validate({ params: idParamSchema }), adminController.updateSupportTicket);
+
+router.get('/support-tickets/:id', validate({ params: idParamSchema }), adminController.getSupportTicket);
+router.post('/support-tickets/:id/messages', validate({ params: idParamSchema }), adminController.adminAddTicketMessage);
+router.patch('/support-tickets/:id', validate({ params: idParamSchema }), adminController.updateSupportTicket);
+
+// Activation codes
+router.post('/activation-codes', adminController.createActivationCodes);
+router.get('/activation-codes', adminController.listActivationCodes);
+router.post('/activation-codes/:id/revoke', validate({ params: idParamSchema }), adminController.revokeActivationCode);
+
+// Manual notifications
+router.post('/notifications/send', adminController.sendNotification);
+
 export default router;

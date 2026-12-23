@@ -94,6 +94,42 @@ export async function runWithDbLeaseLock(jobName, ttlMs, job) {
   }
 }
 
+export async function revokeIdleSessions() {
+  const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  await prisma.refreshToken.updateMany({
+    where: { lastActivityAt: { lt: cutoff }, revokedAt: null, status: 'ACTIVE' },
+    data: { revokedAt: new Date(), status: 'Expired' },
+  });
+}
+
+export async function expireActivationCodes() {
+  await prisma.activationCode.updateMany({
+    where: { status: 'ACTIVE', expiresAt: { lt: new Date() } },
+    data: { status: 'EXPIRED' },
+  });
+}
+
+export async function expirePendingLogins() {
+  await prisma.pendingLogin.updateMany({
+    where: { status: 'PENDING', expiresAt: { lt: new Date() } },
+    data: { status: 'EXPIRED', resolvedAt: new Date() },
+  });
+}
+
+export async function expireDeviceChallenges() {
+  // Mark expired, single-use challenges as consumed so they cannot be replayed.
+  await prisma.deviceChallenge.updateMany({
+    where: { verifiedAt: null, expiresAt: { lt: new Date() } },
+    data: { expiresAt: new Date(0) },
+  });
+}
+
+export async function cleanupPushCooldowns() {
+  const model = prisma.pushCooldown;
+  if (!model) return;
+  await model.deleteMany({ where: { expiresAt: { lt: new Date() } } });
+}
+
 export function startCronJobs() {
   // در محیط تست، کرون‌جاب‌ها اجرا نشوند
   if (env.NODE_ENV === 'test') {
@@ -185,6 +221,26 @@ export function startCronJobs() {
       logger.error('Purchase gift retry failed', { error: error.message });
     } finally {
       isGiftJobRunning = false;
+    }
+  });
+
+  // Auth cleanup: idle sessions, expired activation codes, expired pending logins (every 15 min).
+  let isAuthCleanupRunning = false;
+  cron.schedule('*/15 * * * *', async () => {
+    if (isAuthCleanupRunning) return;
+    isAuthCleanupRunning = true;
+    try {
+      await runWithCronLock('auth-cleanup', 10 * 60 * 1000, async () => {
+        await revokeIdleSessions();
+        await expireActivationCodes();
+        await expirePendingLogins();
+        await expireDeviceChallenges();
+        await cleanupPushCooldowns();
+      });
+    } catch (error) {
+      logger.error('Auth cleanup failed', { error: error.message });
+    } finally {
+      isAuthCleanupRunning = false;
     }
   });
 }

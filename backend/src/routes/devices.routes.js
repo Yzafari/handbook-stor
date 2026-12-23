@@ -12,4 +12,5 @@ router.get('/', controller.list);
 router.post('/register', validate({ body: registerDeviceSchema }), controller.register);
 router.delete('/:id', validate({ params: deviceIdParamSchema }), controller.revoke);
 router.post('/:id/notification-receipts', validate({ params: deviceIdParamSchema, body: notificationReceiptsSchema }), userController.recordNotificationReceipts);
+router.post('/push-token', controller.pushToken);
 export default router;

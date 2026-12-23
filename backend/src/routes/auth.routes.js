@@ -8,6 +8,7 @@ import {
   deleteAccountHandler,
   exportAccountHandler,
 } from '../controllers/auth.controller.js';
+import * as authFlow from '../controllers/authFlow.controller.js';
 import { phoneAuthWeb, phoneLoginWeb, phoneRegisterWeb } from '../controllers/auth.web.js';
 import { authenticate } from '../middlewares/auth.middleware.js';
 import { authLimiter, sessionLimiter } from '../middlewares/rateLimit.middleware.js';
@@ -46,5 +47,24 @@ router.post('/logout', sessionLimiter, csrfProtect, logoutHandler);
 router.post('/change-password', authLimiter, authenticate, validate(changePasswordSchema), changePasswordHandler);
 router.post('/account/delete', authLimiter, authenticate, deleteAccountHandler);
 router.get('/account/export', authLimiter, authenticate, exportAccountHandler);
+
+// Passwordless device flow (Phase 1-2)
+router.post('/device/register', authLimiter, authFlow.deviceRegisterHandler);
+router.post('/activate', authLimiter, authFlow.activateHandler);
+router.post('/login/init', authLimiter, authFlow.loginInitHandler);
+router.post('/login/verify-challenge', authLimiter, authFlow.verifyChallengeHandler);
+router.post('/login/challenge', authLimiter, authFlow.issueChallengeHandler);
+router.post('/login/issue-challenge', authLimiter, authFlow.issueChallengeHandler);
+router.post('/device/challenge', authLimiter, authFlow.issueChallengeHandler);
+router.post('/challenge', authLimiter, authFlow.issueChallengeHandler);
+router.post('/recovery/redeem', authLimiter, authFlow.redeemRecoveryCodeHandler);
+router.post('/recovery', authLimiter, authFlow.redeemRecoveryCodeHandler);
+router.post('/recover', authLimiter, authFlow.redeemRecoveryCodeHandler);
+router.get('/me', authenticate, authFlow.meHandler);
+
+// Pending login approvals (requires auth)
+router.get('/pending-logins', authLimiter, authenticate, authFlow.listPendingLoginsHandler);
+router.post('/pending-logins/:id/approve', authLimiter, authenticate, authFlow.approvePendingLoginHandler);
+router.post('/pending-logins/:id/reject', authLimiter, authenticate, authFlow.rejectPendingLoginHandler);
 
 export default router;

@@ -8,6 +8,7 @@ import paymentRoutes from './payment.routes.js';
 import adminRoutes from './admin.routes.js';
 import calculationHistoryRoutes from './calculationHistory.routes.js';
 import deviceRoutes from './devices.routes.js';
+import ticketsRoutes from './tickets.routes.js';
 import notificationCampaignRoutes from './notification-campaign.routes.js';
 
 const router = Router();
@@ -23,6 +24,8 @@ router.use('/payment', paymentRoutes);
 router.use('/admin', adminRoutes);
 router.use('/calculation-history', calculationHistoryRoutes);
 router.use('/devices', deviceRoutes);
+router.use('/tickets', ticketsRoutes);
+router.use('/support/tickets', ticketsRoutes);
 router.use('/notification-campaigns', notificationCampaignRoutes);
 
 export default router;

@@ -68,6 +68,7 @@ import SafetyMessages from '../pages/admin/SafetyMessages.jsx';
 import JobAds from '../pages/admin/JobAds.jsx';
 import PublicChatMembers from '../pages/admin/PublicChatMembers.jsx';
 import Tickets from '../pages/admin/Tickets.jsx';
+import UserTickets from '../pages/Tickets.jsx';
 
 const ADMIN_ROLES = ['ADMIN', 'SUPER_ADMIN'];
 
@@ -76,6 +77,7 @@ export function AppRoutes() {
     <Routes>
       <Route element={<Layout />}>
         <Route path="/" element={<Home />} />
+        <Route path="/tickets" element={<UserTickets />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />

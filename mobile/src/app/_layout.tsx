@@ -16,6 +16,7 @@ import { GuestGuard } from '../core/guest/GuestGuard';
 import { AppSettingsProvider, useAppSettings } from '../core/settings/AppSettingsContext';
 import { ThemeProvider } from '../core/theme/ThemeContext';
 import { getApiBaseUrl } from '../core/network/api';
+import PushBootstrap from '../core/push/PushBootstrap';
 import '../../global.css';
 
 /**
@@ -98,6 +99,7 @@ export default function RootLayout() {
           <GuestAccessProvider>
             <ErrorBoundary>
               <GuestGuard>
+                <PushBootstrap />
                 <AppNavigator />
               </GuestGuard>
             </ErrorBoundary>

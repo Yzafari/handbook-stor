@@ -59,6 +59,9 @@ enum DocumentVisibility {
 
 model User {
   id               String    @id @default(cuid())
+  // Identifier used by the passwordless auth flow (national code / username).
+  identifier       String?   @unique
+  status           String    @default("Active")
   // Email is kept only for legacy and web-panel accounts. Mobile accounts use
   // the phone number as their login identifier, so both remain optional.
   email            String?   @unique
@@ -100,6 +103,9 @@ model User {
   linemanProfile     LinemanProfile?
   devices            Device[]
   deviceChallenges   DeviceChallenge[]
+  activationCodes    ActivationCode[]
+  pendingLogins      PendingLogin[]
+  recoveryCodes      RecoveryCode[]
   securityEvents     SecurityEvent[]
   notificationCampaigns NotificationCampaign[] @relation("CampaignCreator")
 
@@ -215,7 +221,9 @@ model RefreshToken {
   id            String    @id @default(cuid())
   tokenHash     String    @unique
   userId        String
+  deviceId      String?
   platform      String    @default("WEB")
+  status        String    @default("ACTIVE")
   expiresAt     DateTime
   createdAt     DateTime  @default(now())
   revokedAt     DateTime?
@@ -1114,22 +1122,44 @@ model CronLease {
 }
 
 model SupportTicket {
-  id          String   @id @default(cuid())
-  userId      String
-  subject     String
-  message     String   @db.Text
-  status      String   @default("OPEN")
-  reply       String?  @db.Text
-  repliedAt   DateTime?
-  repliedById String?
-  createdAt   DateTime @default(now())
+  id              String   @id @default(cuid())
+  userId          String?
+  guestIdentifier String?
+  subject         String
+  message         String   @db.Text
+  category        String   @default("Other")
+  status          String   @default("OPEN")
+  priority        String   @default("Normal")
+  trackingCode    String?  @unique
+  reply           String?  @db.Text
+  repliedAt       DateTime?
+  repliedById     String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
-  user      User  @relation("SupportTicketUser", fields: [userId], references: [id], onDelete: Cascade)
-  repliedBy User? @relation("SupportTicketRepliedBy", fields: [repliedById], references: [id], onDelete: SetNull)
+  user      User?  @relation("SupportTicketUser", fields: [userId], references: [id], onDelete: Cascade)
+  repliedBy User?  @relation("SupportTicketRepliedBy", fields: [repliedById], references: [id], onDelete: SetNull)
+  messages  SupportTicketMessage[]
 
   @@index([userId, createdAt])
   @@index([status, createdAt])
   @@index([repliedById])
+  @@index([trackingCode])
+}
+
+model SupportTicketMessage {
+  id         String   @id @default(cuid())
+  ticketId   String
+  senderType String   @default("User")
+  senderId   String?
+  message    String   @db.Text
+  attachments Json?
+  createdAt  DateTime @default(now())
+  readAt     DateTime?
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, createdAt])
 }
 
 model ActivityLog {
@@ -1222,6 +1252,12 @@ model Device {
   os             String?
   deviceModel    String?
   appVersion     String?
+  ipAddress      String?
+  userAgent      String?       @db.Text
+  acceptLanguage String?
+  isTrusted      Boolean       @default(false)
+  isActive       Boolean       @default(true)
+  lastSeenAt     DateTime?     @default(now())
   publicKey      String?       @db.Text
   // Push token stays server-side and is never returned by device APIs.
   fcmToken       String?       @unique @db.Text
@@ -1318,15 +1354,49 @@ model DeviceChallenge {
   userId         String
   platform       DevicePlatform
   installationId String
+  purpose        String        @default("OTHER")
   otpHash        String
   expiresAt      DateTime
   verifiedAt     DateTime?
   attempts       Int           @default(0)
+  maxAttempts    Int           @default(5)
+  pendingLoginId String?
   createdAt      DateTime      @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, platform, createdAt])
+  @@index([userId, platform, installationId])
+  @@index([installationId])
+  @@index([pendingLoginId])
+  @@index([purpose, expiresAt])
+  @@index([expiresAt])
+  @@index([verifiedAt])
+}
+
+model PushCooldown {
+  key        String   @id
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+
+  @@index([expiresAt])
+  @@index([key, expiresAt])
+}
+
+model RecoveryCode {
+  id          String    @id @default(cuid())
+  userId      String
+  codeHash    String    @unique
+  usedAt      DateTime?
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(5)
+  lockedAt    DateTime?
+  expiresAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
   @@index([expiresAt])
 }
 
@@ -1388,4 +1458,86 @@ model ServiceItemAudit {
 
   @@index([serviceItemId, createdAt])
   @@index([createdAt])
+}
+
+enum ActivationCodeStatus {
+  ACTIVE
+  USED
+  EXPIRED
+  REVOKED
+}
+
+enum PendingLoginStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+enum AdminNotificationType {
+  LoginRequest
+  TicketNew
+  TicketReply
+  Other
+}
+
+model ActivationCode {
+  id                String               @id @default(cuid())
+  code              String               @unique
+  userId            String?
+  expiresAt         DateTime
+  usedAt            DateTime?
+  status            ActivationCodeStatus @default(ACTIVE)
+  attempts          Int                  @default(0)
+  maxAttempts       Int                  @default(5)
+  lockedAt          DateTime?
+  createdByAdminId  String?
+  createdAt         DateTime             @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([status, expiresAt])
+  @@index([userId])
+}
+
+model PendingLogin {
+  id             String             @id @default(cuid())
+  userId         String
+  installationId String
+  publicKey      String?            @db.Text
+  platform       String?
+  model          String?
+  osVersion      String?
+  appVersion     String?
+  ipAddress      String?
+  userAgent      String?            @db.Text
+  status         PendingLoginStatus @default(PENDING)
+  attempts       Int                @default(0)
+  maxAttempts    Int                @default(5)
+  expiresAt      DateTime
+  createdAt      DateTime           @default(now())
+  resolvedAt     DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  adminNotifications AdminNotification[]
+
+  @@index([userId, status])
+  @@index([userId, status, expiresAt])
+  @@index([installationId])
+  @@index([expiresAt])
+}
+
+model AdminNotification {
+  id             String               @id @default(cuid())
+  pendingLoginId String?
+  type           AdminNotificationType @default(Other)
+  payload        Json?
+  sentAt         DateTime             @default(now())
+  readAt         DateTime?
+
+  pendingLogin PendingLogin? @relation(fields: [pendingLoginId], references: [id], onDelete: SetNull)
+
+  @@index([pendingLoginId])
+  @@index([type, sentAt])
 }

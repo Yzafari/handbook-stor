@@ -22,6 +22,25 @@ export const register = asyncHandler(async (req, res) => {
   return ok(res, result);
 });
 
+export const pushToken = asyncHandler(async (req, res) => {
+  const { default: p } = await import('../config/database.js');
+  const deviceId = req.body?.deviceId || req.body?.device_id;
+  const token = req.body?.token || req.body?.fcmToken || req.body?.pushToken;
+  if (deviceId) {
+    const updated = await p.device.update({ where: { id: deviceId }, data: { fcmToken: token } });
+    return ok(res, updated);
+  }
+  const result = await service.registerDevice({
+    userId: req.user.id,
+    platform: req.body?.platform || 'WEB',
+    installationId: req.body?.installationId || req.body?.installation_id || `push-${Date.now()}`,
+    fcmToken: token,
+    ip: req.ip,
+    userAgent: req.headers['user-agent'] || null,
+  });
+  return ok(res, result);
+});
+
 export const revoke = asyncHandler(async (req, res) => {
   const result = await service.revokeDevice({
     userId: req.user.id,

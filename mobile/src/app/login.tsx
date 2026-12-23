@@ -56,6 +56,12 @@ export default function LoginScreen() {
             <Pressable style={[styles.primary, loading && styles.disabled]} onPress={submit} disabled={loading}>
               {loading ? <ActivityIndicator color="#04140E" /> : <Text style={styles.primaryText}>{t('login')}</Text>}
             </Pressable>
+            <Pressable style={styles.secondary} onPress={() => router.push('/passwordless-login' as any)}>
+              <Text style={styles.secondaryText}>ورود بدون رمز</Text>
+            </Pressable>
+            <Pressable style={styles.secondary} onPress={() => router.push('/recovery' as any)}>
+              <Text style={styles.secondaryText}>بازیابی دستگاه</Text>
+            </Pressable>
             <Pressable style={styles.secondary} onPress={() => router.replace('/signup')}>
               <Text style={styles.secondaryText}>حساب ندارید؟ ثبت‌نام کنید</Text>
             </Pressable>

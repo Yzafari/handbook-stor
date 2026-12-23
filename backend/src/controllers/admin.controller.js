@@ -294,3 +294,49 @@ export const deleteServiceItem = asyncHandler(async (req, res) => {
   await svc.deleteService({ id: req.params.id, actor: req.user });
   return ok(res, null);
 });
+
+import * as ticketService from '../services/ticket.service.js';
+
+export const getSupportTicket = asyncHandler(async (req, res) => {
+  const { default: p } = await import('../config/database.js');
+  const t = await p.supportTicket.findUnique({ where: { id: req.params.id }, include: { messages: { orderBy: { createdAt: 'asc' } }, user: { select: { id: true, email: true, name: true } } } });
+  if (!t) throw new (await import('../utils/response.util.js')).AppError(404, 'NOT_FOUND', 'تیکت یافت نشد');
+  return ok(res, t);
+});
+
+export const adminAddTicketMessage = asyncHandler(async (req, res) => {
+  const msg = await ticketService.addMessageToTicket(req.params.id, req.body, 'Admin', req.user?.id);
+  return created(res, msg, 'message added');
+});
+
+export const updateSupportTicket = asyncHandler(async (req, res) => {
+  const ticket = await adminService.updateSupportTicket({ id: req.params.id, body: req.body, actor: req.user, req });
+  return ok(res, ticket);
+});
+
+export const createActivationCodes = asyncHandler(async (req, res) => {
+  const codes = await adminService.createActivationCodes({ body: req.body, actor: req.user, req });
+  return created(res, { codes });
+});
+
+export const listActivationCodes = asyncHandler(async (req, res) => {
+  const result = await adminService.listActivationCodes(req.query);
+  return ok(res, result.items, undefined, result.meta);
+});
+
+export const revokeActivationCode = asyncHandler(async (req, res) => {
+  const code = await adminService.revokeActivationCode(req.params.id);
+  return ok(res, code);
+});
+
+export const sendNotification = asyncHandler(async (req, res) => {
+  // Minimal: store admin notification; real push optional
+  const { default: p } = await import('../config/database.js');
+  const n = await p.adminNotification.create({
+    data: {
+      type: req.body.type || 'Other',
+      payload: req.body.payload || req.body,
+    },
+  });
+  return created(res, n, 'sent');
+});

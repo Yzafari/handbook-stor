@@ -298,7 +298,7 @@ export default function CalculatorScreen(props?: { onClose?: () => void }) {
         </Pressable>
       </View>
 
-      <ScrollView style={s.scroll} contentContainerStyle={[s.content, tab === 'Calc' && s.calcContent]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <ScrollView style={s.scroll} contentContainerStyle={[s.content, tab === 'Calc' && s.calcContent]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} scrollEnabled={true}>
         <View style={s.tabs}>
           {TAB_ORDER.map(item => (
                           <Pressable key={item} onPress={() => { setTab(item); setError(''); }} style={[s.tab, tab === item && s.tabActive]}
@@ -316,10 +316,10 @@ export default function CalculatorScreen(props?: { onClose?: () => void }) {
                   <Text style={s.settingText}>{angleMode}</Text>
                 </Pressable>
                 {(['ENG', 'SCI', 'FIX'] as const).map(item => (
-                  <Pressable key={item} onPress={() => setNotation(item)} style={[s.settingPill, notation === item && s.settingSelected]}>
-                    <Text style={s.settingText}>{item}</Text>
-                  </Pressable>
-                ))}
+				  <Pressable key={item} onPress={() => setNotation(item)} style={[s.settingPill, notation === item && s.settingSelected]}>
+					<Text style={[s.settingText, notation === item && s.settingTextSelected]}>{item}</Text>
+				  </Pressable>
+				))}
                 <Pressable onPress={() => setFixDigits(value => value >= 8 ? 0 : value + 1)} style={[s.settingPill, s.settingDigits]}>
                   <Text style={s.settingText}>{toFa(String(fixDigits))}</Text>
                 </Pressable>
@@ -327,13 +327,18 @@ export default function CalculatorScreen(props?: { onClose?: () => void }) {
 
               <View style={s.displayBody}>
                 <Text style={s.expression} numberOfLines={2} allowFontScaling={false}>
-                  {ltrIsolate(expression ? pretty(expression) : toFa('0'))}
+                  {expression ? ltrIsolate(pretty(expression)) : '0'}
                 </Text>
                 <Text style={[s.result, result === null && s.resultPreview]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} allowFontScaling={false}>
                   {shown ? ltrIsolate(`= ${toFa(shown)}`) : ' '}
                 </Text>
                 {!!error && <Text style={s.error} numberOfLines={2}>{error}</Text>}
               </View>
+
+              <Pressable onPress={calculate} accessibilityRole="button" accessibilityLabel={t('calculate')}
+                style={s.equals}>
+                <Text style={s.equalsText} numberOfLines={1} allowFontScaling={false}>= {t('calculate')}</Text>
+              </Pressable>
             </LinearGradient>
 
             <View style={s.gridWrap}>
@@ -364,18 +369,21 @@ export default function CalculatorScreen(props?: { onClose?: () => void }) {
                       const isOperator = key === '÷' || key === '×' || key === '−' || key === '+';
                       return (
                         <Pressable key={key} onPress={() => pressKey(key)}
-                          accessibilityRole="button"
-                          accessibilityLabel={isDel ? 'delete' : key}
-                          style={({ pressed }) => [
-                            s.key,
-                            isOperator && s.keyOp,
-                            isClear && s.keyClear,
-                            isDel && s.keyDel,
-                            isPercent && s.keyPercent,
-                            pressed && s.keyPressed,
+						  accessibilityRole="button"
+						  accessibilityLabel={isDel ? 'delete' : key}
+						  style={[
+							s.key,
+							isOperator && s.keyOp,
+							isClear && s.keyClear,
+							isDel && s.keyDel,
+							isPercent && s.keyPercent,
+						  ]}>
+						  {isDel
+							? <Delete size={22} color="#ECEFF1" />
+							: (
                           ]}>
                           {isDel
-                            ? <Delete size={22} color="#43536A" />
+                            ? <Delete size={22} color="#ECEFF1" />
                             : (
                               <Text
                                 style={[
@@ -400,11 +408,6 @@ export default function CalculatorScreen(props?: { onClose?: () => void }) {
               </View>
               </View>
             </View>
-
-            <Pressable onPress={calculate} accessibilityRole="button" accessibilityLabel={t('calculate')}
-              style={({ pressed }) => [s.equals, pressed && s.keyPressed]}>
-              <Text style={s.equalsText} numberOfLines={1} allowFontScaling={false}>= {t('calculate')}</Text>
-            </Pressable>
           </>
         )}
 
@@ -608,7 +611,7 @@ const createStyles = (ui: Ui, row: 'row' | 'row-reverse', align: 'left' | 'right
   content: { padding: 16, paddingBottom: 40 },
   // On the calculator tab the content grows to fill the screen so the display
   // takes the free space and the keypad sits at the bottom.
-  calcContent: { flexGrow: 1, paddingBottom: 20 },
+  calcContent: { flex: 1, paddingBottom: 20 },
   tabs: { flexDirection: 'row-reverse', justifyContent: 'space-between', marginBottom: 14 },
   tab: { width: KEY_WIDTH, minWidth: 0, minHeight: 44, paddingVertical: 10, paddingHorizontal: 4, borderRadius: 14, backgroundColor: ui.surface, borderWidth: 1, borderColor: ui.border, alignItems: 'center', justifyContent: 'center' },
   tabActive: { backgroundColor: ui.accentSoft, borderColor: ui.accent },
@@ -617,15 +620,16 @@ const createStyles = (ui: Ui, row: 'row' | 'row-reverse', align: 'left' | 'right
 
   // Display: dark navy block with the small mode keys on top. It grows to
   // take the empty space above the keypad.
-  display: { flex: 1, borderRadius: 22, padding: 18, minHeight: 170, borderWidth: 1, borderColor: '#16304F' },
+  display: { flex: 1, borderRadius: 22, padding: 18, minHeight: 150, borderWidth: 1, borderColor: '#16304F', overflow: 'visible' },
   settingsRow: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 7, marginBottom: 14 },
   settingPill: { minWidth: 40, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 8, backgroundColor: '#2FA36B', alignItems: 'center', justifyContent: 'center' },
-  settingSelected: { backgroundColor: '#4BD396' },
+  settingSelected: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#FFFFFF' },
+  settingTextSelected: { color: '#0B2F63' },
   settingDigits: { backgroundColor: '#1E7A4F' },
   settingText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
-  displayBody: { flex: 1, alignSelf: 'stretch', justifyContent: 'flex-end' },
-  expression: { color: '#8FB3D9', fontSize: 24, lineHeight: 34, textAlign: 'right', minHeight: 36, fontVariant: ['tabular-nums'], writingDirection: 'ltr' },
-  result: { color: '#5FE3A1', fontSize: 38, lineHeight: 50, fontWeight: '800', textAlign: 'right', alignSelf: 'stretch', marginTop: 6, fontVariant: ['tabular-nums'], writingDirection: 'ltr' },
+  displayBody: { flex: 1, alignSelf: 'stretch', justifyContent: 'flex-end', overflow: 'visible', direction: 'ltr' },
+  expression: { color: '#FFFFFF', fontSize: 28, lineHeight: 36, textAlign: 'right', minHeight: 36, fontVariant: ['tabular-nums'], writingDirection: 'ltr' },
+  result: { color: '#7CFFB2', fontSize: 34, lineHeight: 44, fontWeight: '800', textAlign: 'right', alignSelf: 'stretch', marginTop: 6, fontVariant: ['tabular-nums'], writingDirection: 'ltr' },
   resultPreview: { color: 'rgba(95,227,161,0.55)' },
   error: { color: '#FFB4AB', fontSize: 12, lineHeight: 18, marginTop: 8, textAlign: align },
 
@@ -646,14 +650,14 @@ const createStyles = (ui: Ui, row: 'row' | 'row-reverse', align: 'left' | 'right
   keyRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'stretch' },
   key: { width: KEY_WIDTH, flexShrink: 0, height: 56, borderRadius: 15, backgroundColor: ui.surface, borderWidth: 1.5, borderColor: isDark ? '#3A6699' : '#B9CCE0', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 0 },
   keyOp: { backgroundColor: '#2FA36B', borderColor: '#1E7A4F' },
-  keyClear: { backgroundColor: '#FFE5E5', borderColor: '#F3B8B8' },
-  keyDel: { backgroundColor: '#EEF2F7', borderColor: '#C9D6E4' },
-  keyPercent: { backgroundColor: '#E9EDF3', borderColor: '#C4D0DE' },
+  keyClear: { backgroundColor: '#E53935', borderColor: '#B71C1C' },
+  keyDel: { backgroundColor: '#455A64', borderColor: '#37474F' },
+  keyPercent: { backgroundColor: '#455A64', borderColor: '#37474F' },
   keyPressed: { opacity: 0.75, transform: [{ scale: 0.97 }] },
   keyText: { color: ui.text, fontSize: 23, fontWeight: '800', textAlign: 'center', writingDirection: 'ltr' },
   keyTextOp: { color: '#FFFFFF', fontSize: 24 },
-  keyTextClear: { color: '#D32F2F' },
-  keyTextPercent: { color: '#3A4A5E' },
+  keyTextClear: { color: '#FFFFFF' },
+  keyTextPercent: { color: '#ECEFF1' },
   equals: { height: 56, borderRadius: 15, backgroundColor: '#1E9E63', borderWidth: 1.5, borderColor: '#167A4C', alignItems: 'center', justifyContent: 'center', marginTop: 12 },
   equalsText: { color: '#FFFFFF', fontSize: 17, fontWeight: '800' },
 

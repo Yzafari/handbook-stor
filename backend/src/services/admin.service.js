@@ -393,6 +393,33 @@ export async function listSupportTickets(filters = {}) {
   };
 }
 
+export async function updateSupportTicket({ id: ticketId, body = {}, actor, req } = {}) {
+  const id = ensureId(ticketId, 'شناسه تیکت');
+  const existing = await prisma.supportTicket.findUnique({ where: { id } });
+  if (!existing) throw new AppError(404, 'NOT_FOUND', 'تیکت یافت نشد');
+  const data = {};
+  if (body.status) {
+    const status = String(body.status).toUpperCase();
+    const fromStatus = String(existing.status || '').toUpperCase();
+    const allowedTransitions = {
+      OPEN: ['OPEN', 'IN_PROGRESS', 'ANSWERED', 'RESOLVED', 'CLOSED'],
+      IN_PROGRESS: ['IN_PROGRESS', 'ANSWERED', 'RESOLVED', 'CLOSED'],
+      ANSWERED: ['ANSWERED', 'RESOLVED', 'CLOSED', 'OPEN'],
+      RESOLVED: ['RESOLVED', 'CLOSED'],
+      CLOSED: ['CLOSED'],
+    };
+    if (!allowedTransitions[fromStatus]?.includes(status)) {
+      throw new AppError(400, 'INVALID_TRANSITION', 'انتقال وضعیت نامعتبر است');
+    }
+    data.status = status;
+  }
+  if (body.priority) data.priority = body.priority;
+  if (body.category) data.category = body.category;
+  const ticket = await prisma.supportTicket.update({ where: { id }, data });
+  await safeLog({ userId: actor?.id, action: 'ADMIN_TICKET_UPDATED', entity: 'SupportTicket', entityId: id, req, metadata: { fields: Object.keys(data) } });
+  return ticket;
+}
+
 export async function replyToSupportTicket({ id: ticketId, body = {}, actor, req } = {}) {
   const id = ensureId(ticketId, 'شناسه تیکت');
   const existing = await prisma.supportTicket.findUnique({ where: { id } });
@@ -400,6 +427,17 @@ export async function replyToSupportTicket({ id: ticketId, body = {}, actor, req
   const reply = String(body.reply ?? '').trim();
   if (!reply) throw new AppError(400, 'VALIDATION_ERROR', 'متن پاسخ الزامی است');
   const status = body.status ? String(body.status).toUpperCase() : 'ANSWERED';
+  const fromStatus = String(existing.status || '').toUpperCase();
+  const allowedTransitions = {
+    OPEN: ['OPEN', 'IN_PROGRESS', 'ANSWERED', 'RESOLVED', 'CLOSED'],
+    IN_PROGRESS: ['IN_PROGRESS', 'ANSWERED', 'RESOLVED', 'CLOSED'],
+    ANSWERED: ['ANSWERED', 'RESOLVED', 'CLOSED', 'OPEN'],
+    RESOLVED: ['RESOLVED', 'CLOSED'],
+    CLOSED: ['CLOSED'],
+  };
+  if (!allowedTransitions[fromStatus]?.includes(status)) {
+    throw new AppError(400, 'INVALID_TRANSITION', 'انتقال وضعیت نامعتبر است');
+  }
   const repliedAt = new Date();
   const repliedById = actor?.id ?? null;
   const ticket = await prisma.supportTicket.update({
@@ -1015,4 +1053,52 @@ export async function resetUserSubscription({ id, actor, req } = {}) {
   });
   await safeLog({ userId: actor?.id, action: 'ADMIN_SUBSCRIPTION_RESET', entity: 'User', entityId: userId, req });
   return { userId, reset: true };
+}
+
+// Activation codes (passwordless auth)
+export async function createActivationCodes({ body = {}, actor, req } = {}) {
+  const count = Math.min(100, Math.max(1, Number(body.count) || 1));
+  const expiresInHours = Math.max(1, Number(body.expires_in_hours || body.expiresInHours) || 24);
+  const userId = body.user_id || body.userId || null;
+  const expiresAt = new Date(Date.now() + expiresInHours * 60 * 60 * 1000);
+  const codes = [];
+  for (let i = 0; i < count; i++) {
+    let code = String(Math.floor(10000000 + Math.random() * 90000000));
+    // ensure unique
+    for (let j = 0; j < 5; j++) {
+      const exists = await prisma.activationCode.findUnique({ where: { code } });
+      if (!exists) break;
+      code = String(Math.floor(10000000 + Math.random() * 90000000));
+    }
+    const rec = await prisma.activationCode.create({
+      data: {
+        code,
+        userId,
+        expiresAt,
+        status: 'ACTIVE',
+        createdByAdminId: actor?.id || null,
+      },
+    });
+    codes.push(rec);
+  }
+  await safeLog({ userId: actor?.id, action: 'ADMIN_ACTIVATION_CODES_CREATED', entity: 'ActivationCode', req, metadata: { count } });
+  return codes;
+}
+
+export async function listActivationCodes(filters = {}) {
+  const page = safePage(filters.page, 1);
+  const limit = safeLimit(filters.limit, 20);
+  const where = {};
+  if (filters.status) where.status = filters.status;
+  const [items, total] = await Promise.all([
+    prisma.activationCode.findMany({ where, orderBy: { createdAt: 'desc' }, skip: (page - 1) * limit, take: limit }),
+    prisma.activationCode.count({ where }),
+  ]);
+  return { items, meta: paginationMeta(page, limit, total) };
+}
+
+export async function revokeActivationCode(id) {
+  const code = await prisma.activationCode.findUnique({ where: { id } });
+  if (!code) throw new AppError(404, 'NOT_FOUND', 'کد یافت نشد');
+  return prisma.activationCode.update({ where: { id }, data: { status: 'REVOKED' } });
 }
