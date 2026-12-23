@@ -378,10 +378,6 @@ export default function CalculatorScreen(props?: { onClose?: () => void }) {
 							isDel && s.keyDel,
 							isPercent && s.keyPercent,
 						  ]}>
-						  {isDel
-							? <Delete size={22} color="#ECEFF1" />
-							: (
-                          ]}>
                           {isDel
                             ? <Delete size={22} color="#ECEFF1" />
                             : (
