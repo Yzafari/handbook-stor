@@ -49,7 +49,7 @@ test('key labels are plain text and the number display stays isolated LTR', () =
   // Single-character keys need no bidi isolate marks; the expression and the
   // result do, so mixed Persian digits and operators keep their typed order.
   assert.doesNotMatch(source, /ltrIsolate\(key\)/);
-  assert.match(source, /\{ltrIsolate\(expression \? pretty\(expression\) : toFa\('0'\)\)\}/);
+  assert.match(source, /\{expression \? ltrIsolate\(pretty\(expression\)\) : '0'\}/);
   assert.match(source, /\{shown \? ltrIsolate\(`= \$\{toFa\(shown\)\}`\) : ' '\}/);
   assert.match(source, /s\.result[^\n]*adjustsFontSizeToFit/);
 });
