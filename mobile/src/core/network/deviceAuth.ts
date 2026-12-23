@@ -175,8 +175,19 @@ export async function rejectPendingLogin(pendingLoginId: string): Promise<any> {
 
 export async function getPendingLoginStatus(pendingLoginId: string): Promise<PendingLoginSummary> {
   const installationId = await getOrCreateInstallationId();
+  const { privateKeyPem } = await getOrCreateDeviceKeyPair();
+  const timestamp = String(Date.now());
+  const proof = await signChallenge(
+    privateKeyPem,
+    `login-status:${pendingLoginId}:${installationId}:${timestamp}`,
+  );
   const response = await api.get('/auth/login/status', {
     params: { pending_login_id: pendingLoginId, installation_id: installationId },
+    headers: {
+      'x-installation-id': installationId,
+      'x-device-timestamp': timestamp,
+      'x-device-signature': proof,
+    },
   });
   const row = unwrap<any>(response.data) || {};
   const normalized = normalizePendingLoginRow({ pendingLoginId, ...row });

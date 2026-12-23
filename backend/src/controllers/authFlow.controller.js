@@ -57,8 +57,13 @@ export const rejectPendingLoginHandler = asyncHandler(async (req, res) => {
 export const pendingLoginStatusHandler = asyncHandler(async (req, res) => {
   const pendingLoginId = req.query?.pending_login_id || req.query?.pendingLoginId || req.params?.id;
   const installationId = req.query?.installation_id || req.query?.installationId || req.headers?.['x-installation-id'];
+  const timestamp = req.headers?.['x-device-timestamp'] ?? req.query?.timestamp ?? req.query?.ts ?? null;
+  const signature = req.headers?.['x-device-signature'] ?? req.query?.signature ?? null;
   const result = await svc.getPendingLoginStatus(String(pendingLoginId || ''), {
     installationId: installationId ? String(installationId) : null,
+    userId: req.user?.id || null,
+    timestamp: timestamp != null ? String(timestamp) : null,
+    signature: signature != null ? String(signature) : null,
   });
   return ok(res, result, 'pending login status');
 });

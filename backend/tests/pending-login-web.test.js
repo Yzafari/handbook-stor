@@ -157,6 +157,24 @@ function callHandler(handler, req) {
   });
 }
 
+function statusProof(pendingLoginId, installationId, privateKey, timestamp = Date.now()) {
+  const ts = String(timestamp);
+  const message = `login-status:${pendingLoginId}:${installationId}:${ts}`;
+  return {
+    timestamp: ts,
+    signature: crypto.sign('sha256', Buffer.from(message), privateKey).toString('base64'),
+  };
+}
+
+function proofHeaders(pendingLoginId, installationId, privateKey, timestamp = Date.now()) {
+  const { timestamp: ts, signature } = statusProof(pendingLoginId, installationId, privateKey, timestamp);
+  return {
+    'x-installation-id': installationId,
+    'x-device-timestamp': ts,
+    'x-device-signature': signature,
+  };
+}
+
 test('GET /pending-logins lists only active PENDING rows with safe metadata', async () => {
   PENDING.clear();
   CHALLENGES.clear();
@@ -186,38 +204,89 @@ test('GET /pending-logins lists only active PENDING rows with safe metadata', as
 test('GET /login/status returns PENDING then EXPIRED and hides secrets', async () => {
   PENDING.clear();
   CHALLENGES.clear();
-  PENDING.set('pl-web', fakePending());
+  const keys = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const publicKey = keys.publicKey.export({ type: 'spki', format: 'pem' }).toString();
+  PENDING.set('pl-web', fakePending({ publicKey }));
 
   const pendingRes = await callHandler(controller.pendingLoginStatusHandler, {
     query: { pending_login_id: 'pl-web', installation_id: 'inst-web-secret' },
     params: {},
-    headers: {},
+    headers: proofHeaders('pl-web', 'inst-web-secret', keys.privateKey),
   });
   assert.equal(pendingRes.statusCode, 200);
   assert.equal(pendingRes.body.data.status, 'PENDING');
   assert.ok(!JSON.stringify(pendingRes.body.data).includes('SECRETKEYMATERIAL'));
 
-  PENDING.set('pl-web', fakePending({ expiresAt: new Date(Date.now() - 1000) }));
+  PENDING.set('pl-web', fakePending({ publicKey, expiresAt: new Date(Date.now() - 1000) }));
   const expiredRes = await callHandler(controller.pendingLoginStatusHandler, {
     query: { pending_login_id: 'pl-web', installation_id: 'inst-web-secret' },
     params: {},
-    headers: {},
+    headers: proofHeaders('pl-web', 'inst-web-secret', keys.privateKey),
   });
   assert.equal(expiredRes.body.data.status, 'EXPIRED');
   assert.equal(PENDING.get('pl-web').status, 'EXPIRED');
 });
 
+test('GET /login/status rejects unauthorized polling with only pending id and installation id', async () => {
+  PENDING.clear();
+  CHALLENGES.clear();
+  const keys = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const publicKey = keys.publicKey.export({ type: 'spki', format: 'pem' }).toString();
+  const otherKeys = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  PENDING.set('pl-web', fakePending({ publicKey }));
+
+  // No proof at all: guessed id + installation id must not reveal metadata.
+  await assert.rejects(
+    () => callHandler(controller.pendingLoginStatusHandler, {
+      query: { pending_login_id: 'pl-web', installation_id: 'inst-web-secret' },
+      params: {},
+      headers: {},
+    }),
+    (error) => error.status === 401 && error.code === 'UNAUTHORIZED',
+  );
+
+  // Forged proof signed by another device key is rejected.
+  await assert.rejects(
+    () => callHandler(controller.pendingLoginStatusHandler, {
+      query: { pending_login_id: 'pl-web', installation_id: 'inst-web-secret' },
+      params: {},
+      headers: proofHeaders('pl-web', 'inst-web-secret', otherKeys.privateKey),
+    }),
+    (error) => error.status === 401 && error.code === 'UNAUTHORIZED',
+  );
+
+  // Stale proof is rejected even with the correct initiating key.
+  await assert.rejects(
+    () => callHandler(controller.pendingLoginStatusHandler, {
+      query: { pending_login_id: 'pl-web', installation_id: 'inst-web-secret' },
+      params: {},
+      headers: proofHeaders('pl-web', 'inst-web-secret', keys.privateKey, Date.now() - 10 * 60 * 1000),
+    }),
+    (error) => error.status === 401 && error.code === 'UNAUTHORIZED',
+  );
+  assert.equal(PENDING.get('pl-web').status, 'PENDING');
+});
+
 test('GET /login/status rejects another installation and unknown ids', async () => {
   PENDING.clear();
   CHALLENGES.clear();
-  PENDING.set('pl-web', fakePending());
+  const keys = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const publicKey = keys.publicKey.export({ type: 'spki', format: 'pem' }).toString();
+  PENDING.set('pl-web', fakePending({ publicKey }));
 
   await assert.rejects(
-    () => svc.getPendingLoginStatus('pl-web', { installationId: 'other-install' }),
-    (error) => error.status === 404 && error.code === 'NOT_FOUND',
+    () => svc.getPendingLoginStatus('pl-web', {
+      installationId: 'other-install',
+      ...statusProof('pl-web', 'other-install', keys.privateKey),
+    }),
+    (error) => error.status === 401 && error.code === 'UNAUTHORIZED',
   );
   await assert.rejects(
-    () => svc.getPendingLoginStatus('missing-id', { installationId: 'inst-web-secret' }),
+    () => svc.getPendingLoginStatus('missing-id', { userId: 'user-1' }),
+    (error) => error.status === 404,
+  );
+  await assert.rejects(
+    () => svc.getPendingLoginStatus('pl-web', { userId: 'user-2' }),
     (error) => error.status === 404,
   );
   await assert.rejects(
@@ -360,7 +429,10 @@ test('trusted device approves via verify-challenge without tokens, initiating we
   assert.equal(REFRESH_TOKENS[0].deviceId, webDevice.id);
   assert.equal(PENDING.get('pl-web').status, 'CONSUMED');
 
-  const status = await svc.getPendingLoginStatus('pl-web', { installationId: 'inst-web-secret' });
+  const status = await svc.getPendingLoginStatus('pl-web', {
+    installationId: 'inst-web-secret',
+    ...statusProof('pl-web', 'inst-web-secret', webKeys.privateKey),
+  });
   assert.equal(status.status, 'CONSUMED');
 
   // A second claim is refused.
@@ -425,8 +497,65 @@ test('status endpoint returns persisted CONSUMED status directly', async () => {
   PENDING.clear();
   CHALLENGES.clear();
   PENDING.set('pl-consumed', fakePending({ id: 'pl-consumed', status: 'CONSUMED' }));
-  const res = await svc.getPendingLoginStatus('pl-consumed', { installationId: 'inst-web-secret' });
+  const res = await svc.getPendingLoginStatus('pl-consumed', { userId: 'user-1' });
   assert.equal(res.status, 'CONSUMED');
+});
+
+test('two simultaneous LOGIN_CLAIM verifications cannot both receive tokens', async () => {
+  PENDING.clear();
+  CHALLENGES.clear();
+  DEVICES.length = 0;
+  REFRESH_TOKENS.length = 0;
+
+  const webKeys = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const webPublicPem = webKeys.publicKey.export({ type: 'spki', format: 'pem' }).toString();
+  PENDING.set('pl-web', fakePending({ publicKey: webPublicPem, installationId: 'inst-web-secret', platform: 'web', status: 'APPROVED' }));
+  DEVICES.push({
+    id: 'dev-web',
+    userId: 'user-1',
+    platform: 'WEB',
+    installationId: 'inst-web-secret',
+    isTrusted: true,
+    isActive: true,
+    publicKey: webPublicPem,
+    status: 'ACTIVE',
+  });
+
+  const claimA = await svc.issueChallenge(
+    { installation_id: 'inst-web-secret', purpose: 'LOGIN_CLAIM', pending_login_id: 'pl-web', platform: 'WEB' },
+    { path: '/api/auth/login/challenge' },
+  );
+  const claimB = await svc.issueChallenge(
+    { installation_id: 'inst-web-secret', purpose: 'LOGIN_CLAIM', pending_login_id: 'pl-web', platform: 'WEB' },
+    { path: '/api/auth/login/challenge' },
+  );
+  assert.notEqual(claimA.challenge_id, claimB.challenge_id);
+
+  const verifyClaim = (claim) => svc.verifyChallenge(
+    {
+      installation_id: 'inst-web-secret',
+      challenge_id: claim.challenge_id,
+      challenge: claim.challenge,
+      signature: crypto.sign('sha256', Buffer.from(claim.challenge), webKeys.privateKey).toString('base64'),
+      pending_login_id: 'pl-web',
+    },
+    { path: '/api/auth/login/verify-challenge', headers: {} },
+  );
+
+  const results = await Promise.allSettled([verifyClaim(claimA), verifyClaim(claimB)]);
+  const fulfilled = results.filter((r) => r.status === 'fulfilled');
+  const rejected = results.filter((r) => r.status === 'rejected');
+  assert.equal(fulfilled.length, 1);
+  assert.equal(rejected.length, 1);
+  assert.ok(fulfilled[0].value.access_token);
+  assert.ok(fulfilled[0].value.refresh_token);
+  assert.equal(REFRESH_TOKENS.length, 1);
+  assert.equal(PENDING.get('pl-web').status, 'CONSUMED');
+  const reason = rejected[0].reason;
+  assert.ok(
+    reason?.status === 409 || reason?.code === 'CONSUMED' || reason?.code === 'INVALID_PENDING_LOGIN',
+    `unexpected rejection: ${reason?.code}`,
+  );
 });
 
 test('a non-trusted different device cannot approve another installation pending login', async () => {

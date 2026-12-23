@@ -7,6 +7,7 @@ import logger from '../utils/logger.util.js';
 import redis from '../config/redis.js';
 
 const PENDING_TTL_MS = 5 * 60 * 1000;
+const STATUS_PROOF_TTL_MS = 5 * 60 * 1000;
 const ACTIVATION_MAX_ATTEMPTS = Number(process.env.ACTIVATION_MAX_ATTEMPTS || 5);
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const PUSH_COOLDOWN_MS = 30 * 1000;
@@ -442,21 +443,55 @@ export async function listPendingLogins(userId) {
   return (Array.isArray(rows) ? rows : []).map(toSafePendingLogin);
 }
 
+function verifyStatusProof(pending, options = {}) {
+  const installationId = options.installationId;
+  const timestamp = options.timestamp;
+  const signature = options.signature;
+  if (!installationId || !timestamp || !signature) return false;
+  if (!pending.publicKey) return false;
+  if (!pending.installationId || pending.installationId !== installationId) return false;
+  const ts = Number(timestamp);
+  if (!Number.isFinite(ts) || Math.abs(Date.now() - ts) > STATUS_PROOF_TTL_MS) return false;
+  const message = `login-status:${pending.id}:${installationId}:${timestamp}`;
+  try {
+    let key = pending.publicKey;
+    if (typeof key === 'string' && !key.includes('BEGIN')) {
+      key = crypto.createPublicKey({ key: Buffer.from(key, 'base64'), format: 'der', type: 'spki' });
+    }
+    return crypto.verify(
+      'sha256',
+      Buffer.from(message),
+      key,
+      Buffer.from(String(signature), 'base64'),
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function getPendingLoginStatus(pendingLoginId, options = {}) {
   const id = typeof pendingLoginId === 'string' ? pendingLoginId.trim() : '';
   if (!id) throw new AppError(400, 'VALIDATION_ERROR', 'pending_login_id الزامی است');
   const installationId = options.installationId || null;
   const userId = options.userId || null;
+  const timestamp = options.timestamp || null;
+  const signature = options.signature || null;
   if (!installationId && !userId) {
     throw new AppError(400, 'VALIDATION_ERROR', 'installation_id الزامی است');
   }
+  // An unauthenticated caller must prove possession of the initiating device
+  // key. A guessed pending_login_id plus installation_id is not enough.
+  if (!userId && !(installationId && timestamp && signature)) {
+    throw new AppError(401, 'UNAUTHORIZED', 'احراز هویت لازم است');
+  }
   const pending = await prisma.pendingLogin.findUnique({ where: { id } });
   if (!pending) throw new AppError(404, 'NOT_FOUND', 'درخواست ورود یافت نشد');
-  if (installationId && pending.installationId && pending.installationId !== installationId) {
-    throw new AppError(404, 'NOT_FOUND', 'درخواست ورود یافت نشد');
-  }
-  if (userId && pending.userId !== userId) {
-    throw new AppError(404, 'NOT_FOUND', 'درخواست ورود یافت نشد');
+  if (userId) {
+    if (pending.userId !== userId) {
+      throw new AppError(404, 'NOT_FOUND', 'درخواست ورود یافت نشد');
+    }
+  } else if (!verifyStatusProof(pending, { installationId, timestamp, signature })) {
+    throw new AppError(401, 'UNAUTHORIZED', 'احراز هویت لازم است');
   }
 
   let status = String(pending.status || 'PENDING').toUpperCase();

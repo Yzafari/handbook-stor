@@ -10,7 +10,7 @@ import {
 } from '../controllers/auth.controller.js';
 import * as authFlow from '../controllers/authFlow.controller.js';
 import { phoneAuthWeb, phoneLoginWeb, phoneRegisterWeb } from '../controllers/auth.web.js';
-import { authenticate } from '../middlewares/auth.middleware.js';
+import { authenticate, optionalAuthenticate } from '../middlewares/auth.middleware.js';
 import { authLimiter, sessionLimiter, pendingLoginLimiter, pendingLoginStatusLimiter } from '../middlewares/rateLimit.middleware.js';
 import { csrfProtect } from '../middlewares/security.middleware.js';
 import { issueCsrfToken } from '../middlewares/security.middleware.js';
@@ -66,8 +66,9 @@ router.get('/me', authenticate, authFlow.meHandler);
 router.get('/pending-logins', pendingLoginLimiter, authenticate, authFlow.listPendingLoginsHandler);
 router.post('/pending-logins/:id/approve', authLimiter, authenticate, authFlow.approvePendingLoginHandler);
 router.post('/pending-logins/:id/reject', authLimiter, authenticate, authFlow.rejectPendingLoginHandler);
-// Initiating device polls the status of its own pending login (bound to
-// installation_id; never returns tokens or secrets).
-router.get('/login/status', pendingLoginStatusLimiter, authFlow.pendingLoginStatusHandler);
+// Initiating device polls the status of its own pending login. Requires either
+// an authenticated owner or a signed proof from the initiating device key.
+// Never returns tokens or secrets.
+router.get('/login/status', pendingLoginStatusLimiter, optionalAuthenticate, authFlow.pendingLoginStatusHandler);
 
 export default router;
