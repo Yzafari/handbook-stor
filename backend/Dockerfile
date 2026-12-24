@@ -30,4 +30,4 @@ HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=5 \
 # Apply pending migrations before serving, so any host that starts this image
 # directly still gets its schema created on boot. docker-compose.yml passes the
 # same command, so both paths behave identically.
-CMD ["sh", "-c", "npx prisma migrate deploy && exec node src/server.js"]
+CMD ["sh", "-c", "npx prisma db push --skip-generate && exec node src/server.js"]
