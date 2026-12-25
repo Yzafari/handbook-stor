@@ -1,7 +1,8 @@
 import 'dotenv/config';
-import { ensureDefaultServices } from '../src/services/services.service.js';
+import { ensureDefaultServiceCategories, ensureDefaultServices } from '../src/services/services.service.js';
 
 async function main() {
+  await ensureDefaultServiceCategories();
   const created = await ensureDefaultServices();
   console.log('Seeded service items. Created:', created, 'Total:', (await import('../src/services/services.service.js')).DEFAULT_SERVICE_ITEMS.length);
 }

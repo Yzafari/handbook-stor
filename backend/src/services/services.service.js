@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import prisma from '../config/database.js';
 import { AppError } from '../utils/response.util.js';
 
@@ -10,6 +11,133 @@ export const SERVICE_CATEGORIES = [
   { key: 'vehicle', label: 'خدمات خودرو و راهور' },
   { key: 'identity', label: 'خدمات هویت و استعلام' },
 ];
+
+const cleanText = (value) => (typeof value === 'string' ? value.trim() : '');
+
+const CATEGORY_ORDER = [{ sortOrder: 'asc' }, { createdAt: 'asc' }];
+
+/**
+ * Public tab list used by the web and mobile useful-links pages.
+ * Falls back to the built-in tabs only when no category exists yet (for
+ * example before the first migration or seed has run).
+ */
+export async function listPublicCategories() {
+  try {
+    const rows = await prisma.serviceCategory.findMany({
+      orderBy: CATEGORY_ORDER,
+      select: { key: true, label: true },
+    });
+    if (rows.length) return rows;
+  } catch {
+    // fall through to the built-in defaults
+  }
+  return SERVICE_CATEGORIES;
+}
+
+/** Seeds the built-in tabs only when the table is completely empty, so admin edits and deletions survive restarts. */
+export async function ensureDefaultServiceCategories() {
+  const count = await prisma.serviceCategory.count();
+  if (count > 0) return 0;
+  await prisma.serviceCategory.createMany({
+    data: SERVICE_CATEGORIES.map((category, index) => ({
+      key: category.key,
+      label: category.label,
+      sortOrder: index,
+    })),
+    skipDuplicates: true,
+  });
+  return SERVICE_CATEGORIES.length;
+}
+
+export async function listAllCategories() {
+  const [rows, counts] = await Promise.all([
+    prisma.serviceCategory.findMany({ orderBy: CATEGORY_ORDER }),
+    prisma.serviceItem.groupBy({ by: ['category'], _count: { _all: true } }),
+  ]);
+  const countsByKey = new Map(counts.map((row) => [row.category, row._count?._all ?? 0]));
+  return rows.map((row) => ({ ...row, itemCount: countsByKey.get(row.key) ?? 0 }));
+}
+
+export function buildCategoryKey(label) {
+  const ascii = cleanText(label)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+  return ascii || `cat-${randomUUID().slice(0, 8)}`;
+}
+
+async function uniqueCategoryKey(label) {
+  const base = buildCategoryKey(label);
+  let key = base;
+  let suffix = 2;
+  while (await prisma.serviceCategory.findUnique({ where: { key } })) {
+    key = `${base}-${suffix}`;
+    suffix += 1;
+  }
+  return key;
+}
+
+export async function createServiceCategory({ data }) {
+  const label = cleanText(data?.label);
+  if (!label) throw new AppError(400, 'VALIDATION_ERROR', 'نام تب الزامی است.');
+
+  const explicitKey = cleanText(data?.key);
+  if (explicitKey && !/^[a-z0-9][a-z0-9-_]*$/.test(explicitKey)) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'کلید دسته‌بندی فقط می‌تواند شامل حروف انگلیسی کوچک، عدد، خط تیره و زیرخط باشد.');
+  }
+  if (explicitKey) {
+    const duplicate = await prisma.serviceCategory.findUnique({ where: { key: explicitKey } });
+    if (duplicate) throw new AppError(409, 'SERVICE_CATEGORY_EXISTS', 'دسته‌بندی با این کلید از قبل وجود دارد.');
+  }
+  const key = explicitKey || (await uniqueCategoryKey(label));
+
+  const sorted = await prisma.serviceCategory.aggregate({ _max: { sortOrder: true } });
+  const nextOrder = (sorted?._max?.sortOrder ?? -1) + 1;
+  const sortOrder = Number.isFinite(data?.sortOrder) ? data.sortOrder : nextOrder;
+
+  return prisma.serviceCategory.create({ data: { key, label, sortOrder } });
+}
+
+export async function updateServiceCategory({ id, data }) {
+  const existing = await prisma.serviceCategory.findUnique({ where: { id } });
+  if (!existing) throw new AppError(404, 'SERVICE_CATEGORY_NOT_FOUND', 'دسته‌بندی یافت نشد.');
+
+  const patch = {};
+  if (data?.label !== undefined) {
+    const label = cleanText(data.label);
+    if (!label) throw new AppError(400, 'VALIDATION_ERROR', 'نام تب الزامی است.');
+    patch.label = label;
+  }
+  if (data?.sortOrder !== undefined && Number.isFinite(data.sortOrder)) {
+    patch.sortOrder = data.sortOrder;
+  }
+  return prisma.serviceCategory.update({ where: { id }, data: patch });
+}
+
+export async function deleteServiceCategory({ id }) {
+  const existing = await prisma.serviceCategory.findUnique({ where: { id } });
+  if (!existing) throw new AppError(404, 'SERVICE_CATEGORY_NOT_FOUND', 'دسته‌بندی یافت نشد.');
+
+  const itemCount = await prisma.serviceItem.count({ where: { category: existing.key } });
+  if (itemCount > 0) {
+    throw new AppError(409, 'SERVICE_CATEGORY_IN_USE', 'این تب هنوز لینک دارد. اول لینک‌های آن را حذف یا به تب دیگری منتقل کنید.');
+  }
+  const total = await prisma.serviceCategory.count();
+  if (total <= 1) {
+    throw new AppError(409, 'SERVICE_CATEGORY_LAST', 'حداقل یک تب باید باقی بماند.');
+  }
+  await prisma.serviceCategory.delete({ where: { id } });
+  return existing;
+}
+
+async function assertCategoryKey(category) {
+  const key = cleanText(category);
+  if (!key) throw new AppError(400, 'VALIDATION_ERROR', 'دسته‌بندی الزامی است.');
+  const exists = await prisma.serviceCategory.findUnique({ where: { key } });
+  if (!exists) throw new AppError(400, 'VALIDATION_ERROR', 'دسته‌بندی انتخاب‌شده معتبر نیست.');
+  return key;
+}
 
 export async function listPublicServices({ category, search } = {}) {
   const where = { isActive: true };
@@ -54,18 +182,22 @@ export async function getServiceById(id) {
 }
 
 export async function createService({ data, actor }) {
+  const title = cleanText(data.title);
+  if (!title) throw new AppError(400, 'VALIDATION_ERROR', 'عنوان لینک الزامی است.');
+  const category = await assertCategoryKey(data.category);
+
   const item = await prisma.serviceItem.create({
     data: {
       kind: data.kind || 'LINK',
-      title: data.title,
-      description: data.description || null,
-      url: data.url || null,
-      endpoint: data.endpoint || null,
-      category: data.category,
-      icon: data.icon || null,
+      title,
+      description: cleanText(data.description) || null,
+      url: cleanText(data.url) || null,
+      endpoint: cleanText(data.endpoint) || null,
+      category,
+      icon: cleanText(data.icon) || null,
       sortOrder: Number.isFinite(data.sortOrder) ? data.sortOrder : 0,
       isActive: data.isActive !== false,
-      docsUrl: data.docsUrl || null,
+      docsUrl: cleanText(data.docsUrl) || null,
     },
   });
   await prisma.serviceItemAudit.create({
@@ -81,19 +213,27 @@ export async function createService({ data, actor }) {
 
 export async function updateService({ id, data, actor }) {
   const previous = await getServiceById(id);
+
+  let title;
+  if (data.title !== undefined) {
+    title = cleanText(data.title);
+    if (!title) throw new AppError(400, 'VALIDATION_ERROR', 'عنوان لینک الزامی است.');
+  }
+  const category = data.category !== undefined ? await assertCategoryKey(data.category) : undefined;
+
   const updated = await prisma.serviceItem.update({
     where: { id },
     data: {
       ...(data.kind ? { kind: data.kind } : {}),
-      ...(data.title !== undefined ? { title: data.title } : {}),
-      ...(data.description !== undefined ? { description: data.description } : {}),
-      ...(data.url !== undefined ? { url: data.url } : {}),
-      ...(data.endpoint !== undefined ? { endpoint: data.endpoint } : {}),
-      ...(data.category !== undefined ? { category: data.category } : {}),
-      ...(data.icon !== undefined ? { icon: data.icon } : {}),
+      ...(title !== undefined ? { title } : {}),
+      ...(data.description !== undefined ? { description: cleanText(data.description) || null } : {}),
+      ...(data.url !== undefined ? { url: cleanText(data.url) || null } : {}),
+      ...(data.endpoint !== undefined ? { endpoint: cleanText(data.endpoint) || null } : {}),
+      ...(category !== undefined ? { category } : {}),
+      ...(data.icon !== undefined ? { icon: cleanText(data.icon) || null } : {}),
       ...(data.sortOrder !== undefined ? { sortOrder: data.sortOrder } : {}),
       ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
-      ...(data.docsUrl !== undefined ? { docsUrl: data.docsUrl } : {}),
+      ...(data.docsUrl !== undefined ? { docsUrl: cleanText(data.docsUrl) || null } : {}),
     },
   });
   await prisma.serviceItemAudit.create({

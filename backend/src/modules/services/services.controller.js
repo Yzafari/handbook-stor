@@ -8,7 +8,7 @@ export const listPublic = asyncHandler(async (req, res) => {
 });
 
 export const categories = asyncHandler(async (req, res) => {
-  return ok(res, service.SERVICE_CATEGORIES);
+  return ok(res, await service.listPublicCategories());
 });
 
 export const use = asyncHandler(async (req, res) => {

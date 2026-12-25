@@ -1134,6 +1134,8 @@ model SupportTicket {
   reply           String?  @db.Text
   repliedAt       DateTime?
   repliedById     String?
+  closedAt        DateTime?
+  closedById      String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
@@ -1458,6 +1460,17 @@ model ServiceItemAudit {
 
   @@index([serviceItemId, createdAt])
   @@index([createdAt])
+}
+
+model ServiceCategory {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  label     String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([sortOrder])
 }
 
 enum ActivationCodeStatus {

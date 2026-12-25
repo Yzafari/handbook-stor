@@ -77,7 +77,6 @@ export function AppRoutes() {
     <Routes>
       <Route element={<Layout />}>
         <Route path="/" element={<Home />} />
-        <Route path="/tickets" element={<UserTickets />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
@@ -123,6 +122,7 @@ export function AppRoutes() {
           <Route path="/market/products/:id" element={<MarketProduct />} />
 
           <Route path="/notifications" element={<Notifications />} />
+          <Route path="/tickets" element={<UserTickets />} />
           <Route path="/subscription" element={<Subscription />} />
           <Route path="/settings" element={<Navigate to="/profile" replace />} />
         </Route>

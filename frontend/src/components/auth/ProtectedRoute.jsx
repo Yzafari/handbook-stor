@@ -18,7 +18,7 @@ export default function ProtectedRoute({ allowedRoles }) {
 
   // Authenticated non-admin users without an active subscription may only use
   // the shop, subscription, profile and settings areas.
-  const ALLOWED_WITHOUT_SUBSCRIPTION = ['/market', '/subscription', '/profile', '/settings', '/checkout', '/pricing', '/payment'];
+  const ALLOWED_WITHOUT_SUBSCRIPTION = ['/market', '/subscription', '/profile', '/settings', '/checkout', '/pricing', '/payment', '/tickets'];
   const [accessReason, setAccessReason] = useState(null);
   useEffect(() => {
     if (!isAuthenticated || !user || isAdmin) {

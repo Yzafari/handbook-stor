@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { Bell, Ticket } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -63,6 +64,8 @@ export default function Profile() {
   const [paymentsLoading, setPaymentsLoading] = useState(false);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [unreadTickets, setUnreadTickets] = useState(0);
 
   const { register: registerProfile, handleSubmit: handleSubmitProfile, reset: resetProfile, formState: { errors: profileErrors, isSubmitting: profileSubmitting } } = useForm({
     resolver: zodResolver(profileSchema),
@@ -117,6 +120,25 @@ export default function Profile() {
   useEffect(() => {
     fetchUser();
   }, [fetchUser]);
+
+  // Unread badges for the notifications and ticket shortcuts.
+  useEffect(() => {
+    let active = true;
+    api.get('/tickets/unread-count')
+      .then((res) => { if (active) setUnreadTickets(Number(res?.data?.data?.unread) || 0); })
+      .catch(() => {});
+    api.get('/v1/users/me/dashboard')
+      .then((res) => { if (active) setUnreadNotifications(Number(res?.data?.data?.unreadNotifications) || 0); })
+      .catch(() => {});
+    const onUnreadChange = (event) => {
+      if (typeof event?.detail === 'number') setUnreadTickets(event.detail);
+    };
+    window.addEventListener('ticket-unread-changed', onUnreadChange);
+    return () => {
+      active = false;
+      window.removeEventListener('ticket-unread-changed', onUnreadChange);
+    };
+  }, []);
 
   useEffect(() => {
     fetchMySubscription()
@@ -236,6 +258,38 @@ export default function Profile() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6" dir="rtl">
       <h1 className="text-2xl font-bold text-gray-900">پروفایل و تنظیمات</h1>
       <p className="text-sm text-gray-500">اطلاعات حساب، تنظیمات برنامه و اعلان‌ها</p>
+
+      {/* Ticket entry lives here next to notifications (moved from Home). */}
+      <div className="grid max-w-lg grid-cols-2 gap-3">
+        <Link to="/notifications" className="ticket-card flex items-center gap-3 !p-4 transition hover:opacity-90">
+          <span className="relative inline-flex size-10 shrink-0 items-center justify-center rounded-xl" style={{ background: 'var(--surface-2)', color: 'var(--primary)' }}>
+            <Bell className="size-5" />
+            {unreadNotifications > 0 && (
+              <span className="absolute -left-1 -top-1 flex min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-5 text-white">
+                {unreadNotifications}
+              </span>
+            )}
+          </span>
+          <span className="min-w-0">
+            <span className="block text-sm font-extrabold" style={{ color: 'var(--text)' }}>اعلان‌ها</span>
+            <span className="block text-[11px]" style={{ color: 'var(--text-muted)' }}>پیام‌ها و رویدادها</span>
+          </span>
+        </Link>
+        <Link to="/tickets" className="ticket-card flex items-center gap-3 !p-4 transition hover:opacity-90">
+          <span className="relative inline-flex size-10 shrink-0 items-center justify-center rounded-xl" style={{ background: 'var(--surface-2)', color: 'var(--primary)' }}>
+            <Ticket className="size-5" />
+            {unreadTickets > 0 && (
+              <span className="absolute -left-1 -top-1 flex min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-5 text-white">
+                {unreadTickets}
+              </span>
+            )}
+          </span>
+          <span className="min-w-0">
+            <span className="block text-sm font-extrabold" style={{ color: 'var(--text)' }}>تیکت‌ها</span>
+            <span className="block text-[11px]" style={{ color: 'var(--text-muted)' }}>پشتیبانی و پیگیری</span>
+          </span>
+        </Link>
+      </div>
 
       {/* Tabs */}
       <div className="border-b border-gray-200">
@@ -449,29 +503,52 @@ export default function Profile() {
             </div>
           </section>
 
-          <section className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
-            <h2 className="text-lg font-medium text-gray-900 mb-4">اعلان‌ها</h2>
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <p className="text-sm font-bold text-gray-900">اعلان‌ها</p>
-                <p className="mt-1 text-xs leading-5 text-gray-500">
-                  {notificationsEnabled
-                    ? 'اعلان‌ها فعال است و زنگ اعلان در صفحهٔ اصلی نمایش داده می‌شود.'
-                    : 'اعلان‌ها غیرفعال است.'}
-                </p>
+          <div className="grid gap-4 md:grid-cols-2">
+            <section className="ticket-card">
+              <h2 className="mb-4 text-lg font-bold" style={{ color: 'var(--text)' }}>اعلان‌ها</h2>
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <p className="text-sm font-bold" style={{ color: 'var(--text)' }}>اعلان‌ها</p>
+                  <p className="mt-1 text-xs leading-5" style={{ color: 'var(--text-muted)' }}>
+                    {notificationsEnabled
+                      ? 'اعلان‌ها فعال است و زنگ اعلان در صفحهٔ اصلی نمایش داده می‌شود.'
+                      : 'اعلان‌ها غیرفعال است.'}
+                  </p>
+                </div>
+                <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-bold" style={{ color: 'var(--text)' }}>
+                  <input
+                    type="checkbox"
+                    checked={notificationsEnabled}
+                    onChange={(event) => setNotificationsEnabled(event.target.checked)}
+                    aria-label="فعال یا غیرفعال کردن اعلان‌ها"
+                    className="size-5 accent-indigo-600"
+                  />
+                  {notificationsEnabled ? 'فعال' : 'غیرفعال'}
+                </label>
               </div>
-              <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-bold text-gray-700">
-                <input
-                  type="checkbox"
-                  checked={notificationsEnabled}
-                  onChange={(event) => setNotificationsEnabled(event.target.checked)}
-                  aria-label="فعال یا غیرفعال کردن اعلان‌ها"
-                  className="size-5 accent-indigo-600"
-                />
-                {notificationsEnabled ? 'فعال' : 'غیرفعال'}
-              </label>
-            </div>
-          </section>
+            </section>
+
+            {/* Ticket shortcut next to notifications, with the unread badge. */}
+            <section className="ticket-card flex flex-col justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="relative inline-flex size-10 items-center justify-center rounded-xl" style={{ background: 'var(--surface-2)', color: 'var(--primary)' }}>
+                  <Ticket className="size-5" />
+                  {unreadTickets > 0 && (
+                    <span className="absolute -left-1 -top-1 flex min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-5 text-white">
+                      {unreadTickets}
+                    </span>
+                  )}
+                </span>
+                <div>
+                  <p className="text-sm font-bold" style={{ color: 'var(--text)' }}>تیکت‌های پشتیبانی</p>
+                  <p className="mt-1 text-xs leading-5" style={{ color: 'var(--text-muted)' }}>ارسال تیکت و پیگیری پاسخ پشتیبانی</p>
+                </div>
+              </div>
+              <button type="button" onClick={() => navigate('/tickets')} className="ticket-btn-primary w-full">
+                <Ticket className="size-4" /> ورود به تیکت‌ها
+              </button>
+            </section>
+          </div>
 
           <section className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 space-y-4">
             <h2 className="text-lg font-medium text-gray-900">اشتراک و حساب</h2>

@@ -50,3 +50,22 @@ export async function adminToggleService(id, isActive, reason) {
 export async function adminDeleteService(id) {
   await api.delete(`/admin/services/${encodeURIComponent(id)}`);
 }
+
+export async function adminListServiceCategories() {
+  const response = await api.get('/admin/services/categories');
+  return response?.data?.data ?? [];
+}
+
+export async function adminCreateServiceCategory(input) {
+  const response = await api.post('/admin/services/categories', input);
+  return response?.data?.data?.category ?? response?.data?.data;
+}
+
+export async function adminUpdateServiceCategory(id, input) {
+  const response = await api.patch(`/admin/services/categories/${encodeURIComponent(id)}`, input);
+  return response?.data?.data?.category ?? response?.data?.data;
+}
+
+export async function adminDeleteServiceCategory(id) {
+  await api.delete(`/admin/services/categories/${encodeURIComponent(id)}`);
+}

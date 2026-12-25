@@ -189,9 +189,12 @@ export const auditQuery = z.object({
   ),
 });
 
-const supportTicketStatusEnum = z.enum(['OPEN', 'ANSWERED', 'CLOSED'], {
-  errorMap: () => ({ message: 'status must be one of OPEN, ANSWERED, CLOSED' }),
-});
+const supportTicketStatusEnum = z.preprocess(
+  (value) => (typeof value === 'string' ? value.trim().toUpperCase() : value),
+  z.enum(['OPEN', 'IN_PROGRESS', 'ANSWERED', 'RESOLVED', 'CLOSED'], {
+    errorMap: () => ({ message: 'status must be one of OPEN, IN_PROGRESS, ANSWERED, RESOLVED, CLOSED' }),
+  })
+);
 
 export const supportTicketQuery = paginationQuerySchema.extend({
   status: z.preprocess(emptyToUndefined, supportTicketStatusEnum.optional()),
@@ -208,6 +211,8 @@ export const replyTicketSchema = z.object({
     .min(1, 'reply must not be empty')
     .max(5000, 'reply must be at most 5000 characters'),
   status: z.preprocess(emptyToUndefined, supportTicketStatusEnum.optional()),
+  attachmentUrl: z.preprocess(emptyToUndefined, z.string().trim().max(1000).optional()),
+  attachmentName: z.preprocess(emptyToUndefined, z.string().trim().max(255).optional()),
 });
 
 const safetyMessageStatusEnum = z.enum(['PENDING', 'APPROVED', 'REJECTED'], {
@@ -326,6 +331,20 @@ export const idParamSchema = z.object({
   id: z.preprocess(emptyToUndefined, z.string().trim().min(1).max(128)),
 });
 
+export const serviceCategoryCreateSchema = z.object({
+  label: z.string().trim().min(1, 'نام تب الزامی است.').max(80, 'نام تب حداکثر ۸۰ کاراکتر است.'),
+  key: z.preprocess(
+    emptyToUndefined,
+    z.string().trim().max(60).regex(/^[a-z0-9][a-z0-9-_]*$/, 'کلید دسته‌بندی فقط می‌تواند شامل حروف انگلیسی کوچک، عدد، خط تیره و زیرخط باشد.').optional(),
+  ),
+  sortOrder: z.coerce.number().int().optional(),
+});
+
+export const serviceCategoryUpdateSchema = z.object({
+  label: z.string().trim().min(1, 'نام تب الزامی است.').max(80, 'نام تب حداکثر ۸۰ کاراکتر است.').optional(),
+  sortOrder: z.coerce.number().int().optional(),
+});
+
 // Aliases matching the names imported by backend/src/routes/admin.routes.js.
 export const updateUserBody = updateUserSchema;
 export const revenueQuery = revenueQuerySchema;
@@ -358,4 +377,6 @@ export default {
   updateSubscriptionDatesBody,
   activatePaidSubscriptionBody,
   subscriptionReasonBody,
+  serviceCategoryCreateSchema,
+  serviceCategoryUpdateSchema,
 };

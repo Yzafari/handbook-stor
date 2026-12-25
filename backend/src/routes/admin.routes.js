@@ -27,6 +27,8 @@ import {
   updateSubscriptionDatesBody,
   activatePaidSubscriptionBody,
   subscriptionReasonBody,
+  serviceCategoryCreateSchema,
+  serviceCategoryUpdateSchema,
 } from '../validators/admin.validator.js';
 
 import * as adminController from '../controllers/admin.controller.js';
@@ -117,11 +119,16 @@ router.get(
   validate({ query: supportTicketQuery }),
   adminController.listSupportTickets,
 );
+router.get('/support-tickets/unread-count', adminController.unreadSupportTickets);
 router.post(
   '/support-tickets/:id/reply',
-  authorizeRoles(ROLES.SUPER_ADMIN),
   validate({ params: idParamSchema, body: replyTicketSchema }),
   adminController.replyToSupportTicket,
+);
+router.post(
+  '/support-tickets/:id/close',
+  validate({ params: idParamSchema }),
+  adminController.closeSupportTicket,
 );
 
 router.get(
@@ -232,18 +239,25 @@ router.delete(
   adminController.deletePlan,
 );
 
-// Service items (useful links & APIs) management - SUPER_ADMIN for writes.
+// Useful-links tabs and links: ADMIN and SUPER_ADMIN can edit both.
+const canEditServices = authorizeRoles(ROLES.ADMIN, ROLES.SUPER_ADMIN);
+router.get('/services/categories', adminController.listServiceCategories);
+router.post('/services/categories', canEditServices, validate({ body: serviceCategoryCreateSchema }), adminController.createServiceCategory);
+router.patch('/services/categories/:id', canEditServices, validate({ params: idParamSchema, body: serviceCategoryUpdateSchema }), adminController.updateServiceCategory);
+router.delete('/services/categories/:id', canEditServices, validate({ params: idParamSchema }), adminController.deleteServiceCategory);
 router.get('/services', adminController.listServiceItems);
 router.get('/services/:id', validate({ params: idParamSchema }), adminController.getServiceItem);
-router.post('/services', authorizeRoles(ROLES.SUPER_ADMIN), adminController.createServiceItem);
-router.patch('/services/:id', authorizeRoles(ROLES.SUPER_ADMIN), validate({ params: idParamSchema }), adminController.updateServiceItem);
-router.post('/services/:id/toggle', authorizeRoles(ROLES.SUPER_ADMIN), validate({ params: idParamSchema }), adminController.toggleServiceItem);
-router.delete('/services/:id', authorizeRoles(ROLES.SUPER_ADMIN), validate({ params: idParamSchema }), adminController.deleteServiceItem);
+router.post('/services', canEditServices, adminController.createServiceItem);
+router.patch('/services/:id', canEditServices, validate({ params: idParamSchema }), adminController.updateServiceItem);
+router.post('/services/:id/toggle', canEditServices, validate({ params: idParamSchema }), adminController.toggleServiceItem);
+router.delete('/services/:id', canEditServices, validate({ params: idParamSchema }), adminController.deleteServiceItem);
 
 // Tickets (alias paths)
+router.get('/tickets/unread-count', adminController.unreadSupportTickets);
 router.get('/tickets', validate({ query: supportTicketQuery }), adminController.listSupportTickets);
 router.get('/tickets/:id', validate({ params: idParamSchema }), adminController.getSupportTicket);
 router.post('/tickets/:id/messages', validate({ params: idParamSchema }), adminController.adminAddTicketMessage);
+router.post('/tickets/:id/close', validate({ params: idParamSchema }), adminController.closeSupportTicket);
 router.patch('/tickets/:id', validate({ params: idParamSchema }), adminController.updateSupportTicket);
 
 router.get('/support-tickets/:id', validate({ params: idParamSchema }), adminController.getSupportTicket);

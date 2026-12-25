@@ -13,14 +13,31 @@ export const myTicketsHandler = asyncHandler(async (req, res) => {
   return ok(res, items, 'my tickets');
 });
 
+export const unreadTicketsCountHandler = asyncHandler(async (req, res) => {
+  const unread = await svc.countMyUnreadTickets(req.user?.id);
+  return ok(res, { unread }, 'unread tickets');
+});
+
+export const getMyTicketHandler = asyncHandler(async (req, res) => {
+  const ticket = await svc.getTicketForUser(req.user?.id, req.params.id);
+  return ok(res, ticket, 'ticket');
+});
+
 export const getTicketByTrackingCodeHandler = asyncHandler(async (req, res) => {
   const ticket = await svc.getTicketByTrackingCode(req.params.tracking_code || req.params.trackingCode);
   return ok(res, ticket, 'ticket');
 });
 
 export const addMessageHandler = asyncHandler(async (req, res) => {
-  const userId = req.user?.id || null;
-  const senderType = userId ? 'User' : 'User';
-  const msg = await svc.addMessageToTicket(req.params.id, req.body, senderType, userId);
+  if (!req.user?.id) throw new AppError(401, 'UNAUTHORIZED', 'برای ارسال پاسخ وارد حساب شوید');
+  const ticket = await svc.getTicketForUser(req.user.id, req.params.id);
+  if (ticket.status === 'closed') throw new AppError(400, 'TICKET_CLOSED', 'این تیکت بسته شده است و امکان ارسال پاسخ جدید وجود ندارد');
+  const msg = await svc.addMessageToTicket(req.params.id, req.body, 'User', req.user.id);
   return created(res, msg, 'message added');
+});
+
+export const closeMyTicketHandler = asyncHandler(async (req, res) => {
+  if (!req.user?.id) throw new AppError(401, 'UNAUTHORIZED', 'برای بستن تیکت وارد حساب شوید');
+  const ticket = await svc.closeTicket({ ticketId: req.params.id, actor: req.user, isAdmin: false });
+  return ok(res, svc.serializeTicket({ ...ticket, messages: [] }), 'ticket closed');
 });

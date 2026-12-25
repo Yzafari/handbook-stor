@@ -12,10 +12,10 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
-import { Camera } from 'lucide-react-native';
+import { Bell, Camera, Ticket } from 'lucide-react-native';
 import { AppScreen, Card, SectionTitle } from '../features/common/AppScreen';
 import { ConnectionTestCard } from '../features/diagnostics/ConnectionTestCard';
 import { useAuth } from '../core/auth/AuthContext';
@@ -53,6 +53,8 @@ export default function ProfileScreen() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [subscription, setSubscription] = useState<any>(null);
+  const [unreadTickets, setUnreadTickets] = useState(0);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
 
   const [profileName, setProfileName] = useState(user?.name ?? '');
   const [contactPhone, setContactPhone] = useState('');
@@ -68,6 +70,26 @@ export default function ProfileScreen() {
     setProfileName(user?.name ?? '');
     setAvatarUrl(user?.avatarUrl ?? null);
   }, [user?.id, user?.name, user?.avatarUrl]);
+
+  // Unread badges for notifications and tickets. Reload on every focus so the
+  // profile stays in sync after opening or closing a ticket.
+  const loadUnread = useCallback(() => {
+    if (!user) {
+      setUnreadTickets(0);
+      setUnreadNotifications(0);
+      return undefined;
+    }
+    let active = true;
+    api.get('/tickets/unread-count')
+      .then((response) => { if (active) setUnreadTickets(Number(response.data?.data?.unread) || 0); })
+      .catch(() => {});
+    api.get('/users/me/dashboard')
+      .then((response) => { if (active) setUnreadNotifications(Number(response.data?.data?.unreadNotifications) || 0); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [user?.id]);
+
+  useFocusEffect(useCallback(() => loadUnread(), [loadUnread]));
 
   useEffect(() => {
     if (!user) { setSubscription(null); setContactPhone(''); return; }
@@ -233,6 +255,44 @@ export default function ProfileScreen() {
         )}
       </Card>
 
+      {/* Same quick links as web: notifications and tickets side by side with red badges. */}
+      <View style={[s.quickRow, { flexDirection: rowDirection }]}>
+        <Pressable
+          style={[s.quickCard, { backgroundColor: ui.surface, borderColor: ui.border }]}
+          onPress={() => router.push('/notifications')}
+          accessibilityRole="button"
+          accessibilityLabel="اعلان‌ها"
+        >
+          <View style={[s.quickIconWrap, { backgroundColor: ui.accentSoft }]}>
+            <Bell size={18} color={ui.accent} />
+            {unreadNotifications > 0 && (
+              <View style={s.ticketBadge}>
+                <Text style={s.ticketBadgeText}>{unreadNotifications > 99 ? '99+' : String(unreadNotifications)}</Text>
+              </View>
+            )}
+          </View>
+          <Text style={[s.quickTitle, { color: ui.text, textAlign }]}>اعلان‌ها</Text>
+          <Text style={[s.quickHint, { color: ui.muted, textAlign }]}>پیام‌ها و رویدادها</Text>
+        </Pressable>
+        <Pressable
+          style={[s.quickCard, { backgroundColor: ui.surface, borderColor: ui.border }]}
+          onPress={() => router.push('/tickets' as any)}
+          accessibilityRole="button"
+          accessibilityLabel="تیکت‌ها"
+        >
+          <View style={[s.quickIconWrap, { backgroundColor: ui.accentSoft }]}>
+            <Ticket size={18} color={ui.accent} />
+            {unreadTickets > 0 && (
+              <View style={s.ticketBadge}>
+                <Text style={s.ticketBadgeText}>{unreadTickets > 99 ? '99+' : String(unreadTickets)}</Text>
+              </View>
+            )}
+          </View>
+          <Text style={[s.quickTitle, { color: ui.text, textAlign }]}>تیکت‌ها</Text>
+          <Text style={[s.quickHint, { color: ui.muted, textAlign }]}>پشتیبانی و پیگیری</Text>
+        </Pressable>
+      </View>
+
       {user && (
         <>
           <SectionTitle ui={ui} align={textAlign}>اطلاعات حساب</SectionTitle>
@@ -316,6 +376,30 @@ export default function ProfileScreen() {
             thumbColor="#FFFFFF"
           />
         </View>
+
+        {/* Ticket shortcut lives right next to notifications, with the red unread badge. */}
+        <Pressable
+          style={[s.ticketRow, { flexDirection: rowDirection, borderTopColor: ui.border }]}
+          onPress={() => router.push('/tickets' as any)}
+          accessibilityRole="button"
+          accessibilityLabel="تیکت‌های پشتیبانی"
+        >
+          <View style={[s.ticketIconWrap, { backgroundColor: ui.accentSoft }]}>
+            <Ticket size={18} color={ui.accent} />
+            {unreadTickets > 0 && (
+              <View style={s.ticketBadge}>
+                <Text style={s.ticketBadgeText}>{unreadTickets > 99 ? '99+' : String(unreadTickets)}</Text>
+              </View>
+            )}
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[s.rowTitle, { color: ui.text, textAlign }]}>تیکت‌های پشتیبانی</Text>
+            <Text style={[s.rowHint, { color: ui.muted, textAlign }]}>
+              ارسال تیکت و پیگیری پاسخ پشتیبانی
+            </Text>
+          </View>
+          <Text style={[s.chevron, { color: ui.accent }]}>‹</Text>
+        </Pressable>
       </Card>
 
       <SectionTitle ui={ui} align={textAlign}>{t('settings')}</SectionTitle>
@@ -425,6 +509,15 @@ const createStyles = (ui: Ui, align: 'left' | 'right', row: 'row' | 'row-reverse
   website: { color: '#0077C8', textDecorationLine: 'underline', marginTop: 8, fontSize: 12 },
   note: { fontSize: 10, lineHeight: 17, marginTop: 9 },
   switchRow: { flexDirection: row, alignItems: 'center', gap: 12 },
+  quickRow: { gap: 10, marginTop: 4 },
+  quickCard: { flex: 1, borderWidth: 1, borderRadius: 16, padding: 13, gap: 7 },
+  quickIconWrap: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  quickTitle: { fontSize: 14, fontWeight: '800' },
+  quickHint: { fontSize: 11, lineHeight: 18 },
+  ticketRow: { alignItems: 'center', gap: 12, marginTop: 14, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth },
+  ticketIconWrap: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  ticketBadge: { position: 'absolute', top: -5, left: -5, minWidth: 19, height: 19, borderRadius: 10, backgroundColor: '#DC2626', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  ticketBadgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
   option: { minHeight: 50, flexDirection: row, alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   optionText: { fontSize: 14, fontWeight: '700', flex: 1 },
   check: { fontSize: 20, fontWeight: '900' },

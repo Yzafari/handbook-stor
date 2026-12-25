@@ -3,6 +3,288 @@
 @import "tailwindcss/utilities";
 @import "vazirmatn/Vazirmatn-font-face.css";
 
+/* ------------------------------------------------------------------------- *
+ * Theme tokens (light / dark / auto).
+ * data-theme holds the manual choice; auto follows prefers-color-scheme.
+ * Every text token keeps at least 4.5:1 contrast on its surface.
+ * ------------------------------------------------------------------------- */
+:root,
+html[data-theme="light"] {
+  --page-bg: #f8fafc;
+  --surface: #ffffff;
+  --surface-2: #f1f5f9;
+  --border: #cbd5e1;
+  --text: #0f172a;
+  --text-muted: #475569;
+  --text-subtle: #64748b;
+  --input-bg: #ffffff;
+  --input-text: #0f172a;
+  --input-placeholder: #64748b;
+  --input-border: #94a3b8;
+  --primary: #4338ca;
+  --primary-hover: #3730a3;
+  --primary-text: #ffffff;
+  --bubble-user-bg: #eef2ff;
+  --bubble-user-text: #1e1b4b;
+  --bubble-admin-bg: #ecfdf5;
+  --bubble-admin-text: #064e3b;
+  --danger: #b91c1c;
+  --danger-bg: #fef2f2;
+  --danger-border: #fecaca;
+  --danger-text: #991b1b;
+  --success-bg: #ecfdf5;
+  --success-text: #065f46;
+  --focus: #6d28d9;
+}
+
+html[data-theme="dark"] {
+  --page-bg: #020617;
+  --surface: #0f172a;
+  --surface-2: #1e293b;
+  --border: #334155;
+  --text: #f8fafc;
+  --text-muted: #cbd5e1;
+  --text-subtle: #a8b8cc;
+  --input-bg: #0b1220;
+  --input-text: #f8fafc;
+  --input-placeholder: #94a3b8;
+  --input-border: #475569;
+  --primary: #818cf8;
+  --primary-hover: #a5b4fc;
+  --primary-text: #0b1220;
+  --bubble-user-bg: #1e1b4b;
+  --bubble-user-text: #e0e7ff;
+  --bubble-admin-bg: #052e2b;
+  --bubble-admin-text: #d1fae5;
+  --danger: #f87171;
+  --danger-bg: #2a1414;
+  --danger-border: #7f1d1d;
+  --danger-text: #fecaca;
+  --success-bg: #052e2b;
+  --success-text: #a7f3d0;
+  --focus: #a5b4fc;
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] {
+    --page-bg: #020617;
+    --surface: #0f172a;
+    --surface-2: #1e293b;
+    --border: #334155;
+    --text: #f8fafc;
+    --text-muted: #cbd5e1;
+    --text-subtle: #a8b8cc;
+    --input-bg: #0b1220;
+    --input-text: #f8fafc;
+    --input-placeholder: #94a3b8;
+    --input-border: #475569;
+    --primary: #818cf8;
+    --primary-hover: #a5b4fc;
+    --primary-text: #0b1220;
+    --bubble-user-bg: #1e1b4b;
+    --bubble-user-text: #e0e7ff;
+    --bubble-admin-bg: #052e2b;
+    --bubble-admin-text: #d1fae5;
+    --danger: #f87171;
+    --danger-bg: #2a1414;
+    --danger-border: #7f1d1d;
+    --danger-text: #fecaca;
+    --success-bg: #052e2b;
+    --success-text: #a7f3d0;
+    --focus: #a5b4fc;
+  }
+}
+
+/* Ticket page components: all colors come from the theme tokens above. */
+.ticket-page {
+  background: var(--page-bg);
+  color: var(--text);
+}
+.ticket-card {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  padding: 1.25rem;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+}
+.ticket-text {
+  color: var(--text);
+}
+.ticket-muted {
+  color: var(--text-muted);
+}
+.ticket-subtle {
+  color: var(--text-subtle);
+}
+.ticket-input,
+.ticket-textarea {
+  width: 100%;
+  background: var(--input-bg);
+  color: var(--input-text);
+  border: 1px solid var(--input-border);
+  border-radius: 0.75rem;
+  padding: 0.65rem 0.85rem;
+  font-size: 0.9rem;
+  outline: none;
+}
+.ticket-input::placeholder,
+.ticket-textarea::placeholder {
+  color: var(--input-placeholder);
+  opacity: 1;
+}
+.ticket-input:focus,
+.ticket-textarea:focus {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 25%, transparent);
+}
+.ticket-input:disabled,
+.ticket-textarea:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+.ticket-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border-radius: 0.75rem;
+  background: var(--primary);
+  color: var(--primary-text);
+  padding: 0.6rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 800;
+  border: 1px solid transparent;
+}
+.ticket-btn-primary:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+.ticket-btn-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border-radius: 0.75rem;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--input-border);
+  padding: 0.6rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.ticket-btn-outline:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+.ticket-btn-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border-radius: 0.75rem;
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  border: 1px solid var(--danger-border);
+  padding: 0.6rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+.ticket-btn-primary:disabled,
+.ticket-btn-outline:disabled,
+.ticket-btn-danger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.ticket-status {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0.2rem 0.7rem;
+  font-size: 0.75rem;
+  font-weight: 800;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+}
+.ticket-status--open {
+  background: #fef3c7;
+  color: #78350f;
+  border-color: #fcd34d;
+}
+.ticket-status--in_progress {
+  background: #e0f2fe;
+  color: #075985;
+  border-color: #7dd3fc;
+}
+.ticket-status--answered {
+  background: var(--success-bg);
+  color: var(--success-text);
+  border-color: #6ee7b7;
+}
+.ticket-status--closed {
+  background: var(--surface-2);
+  color: var(--text-muted);
+}
+html[data-theme="dark"] .ticket-status--open { background: #422006; color: #fde68a; border-color: #854d0e; }
+html[data-theme="dark"] .ticket-status--in_progress { background: #082f49; color: #bae6fd; border-color: #075985; }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] .ticket-status--open { background: #422006; color: #fde68a; border-color: #854d0e; }
+  html[data-theme="auto"] .ticket-status--in_progress { background: #082f49; color: #bae6fd; border-color: #075985; }
+}
+.ticket-bubble-user {
+  background: var(--bubble-user-bg);
+  color: var(--bubble-user-text);
+  border: 1px solid var(--border);
+}
+.ticket-bubble-admin {
+  background: var(--bubble-admin-bg);
+  color: var(--bubble-admin-text);
+  border: 1px solid var(--border);
+}
+.ticket-divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--text-subtle);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.ticket-divider::before,
+.ticket-divider::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: var(--border);
+}
+.ticket-alert-danger {
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  border: 1px solid var(--danger-border);
+  border-radius: 0.75rem;
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.ticket-rules {
+  background: var(--surface-2);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  padding: 0.85rem 1rem;
+  font-size: 0.8rem;
+  line-height: 1.9rem;
+}
+.ticket-link {
+  color: var(--primary);
+  font-weight: 700;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+html[data-theme="auto"] .ticket-link { color: var(--primary); }
+.ticket-quote {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 :root {
   font-family: "Vazirmatn", Tahoma, Arial, sans-serif;
   font-synthesis: none;

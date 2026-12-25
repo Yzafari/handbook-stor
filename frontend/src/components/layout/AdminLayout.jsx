@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
   ArrowLeft,
@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth.js';
 import { useToast } from '../../hooks/useToast.js';
+import api from '../../utils/api.js';
 import Button from '../ui/Button';
 import { ThemeToggle } from '../common/ThemeToggle.jsx';
 
@@ -126,11 +127,12 @@ const ADMIN_NAVIGATION = [
   }
 ];
 
-function NavigationLinks({ onNavigate, isSuperAdmin = false }) {
+function NavigationLinks({ onNavigate, isSuperAdmin = false, unreadTickets = 0 }) {
   return (
     <nav aria-label="منوی مدیریت" className="space-y-1 px-3 py-4">
       {ADMIN_NAVIGATION.filter((item) => !item.superAdminOnly || isSuperAdmin).map((item) => {
         const Icon = item.icon;
+        const showTicketBadge = item.to === '/admin/tickets' && unreadTickets > 0;
 
         return (
           <NavLink
@@ -147,7 +149,12 @@ function NavigationLinks({ onNavigate, isSuperAdmin = false }) {
             ].join(' ')}
           >
             <Icon className="size-4 shrink-0" aria-hidden="true" />
-            <span>{item.label}</span>
+            <span className="flex-1">{item.label}</span>
+            {showTicketBadge && (
+              <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-[11px] font-bold leading-5 text-white" aria-label={`${unreadTickets} تیکت خوانده‌نشده`}>
+                {unreadTickets}
+              </span>
+            )}
           </NavLink>
         );
       })}
@@ -155,7 +162,7 @@ function NavigationLinks({ onNavigate, isSuperAdmin = false }) {
   );
 }
 
-function SidebarContent({ user, onNavigate, onLogout, logoutLoading, isSuperAdmin = false }) {
+function SidebarContent({ user, onNavigate, onLogout, logoutLoading, isSuperAdmin = false, unreadTickets = 0 }) {
   return (
     <div className="flex h-full flex-col">
       <div className="border-b border-slate-100 px-5 py-5 dark:border-slate-800">
@@ -170,7 +177,7 @@ function SidebarContent({ user, onNavigate, onLogout, logoutLoading, isSuperAdmi
         </div>
       </div>
 
-      <NavigationLinks onNavigate={onNavigate} isSuperAdmin={isSuperAdmin} />
+      <NavigationLinks onNavigate={onNavigate} isSuperAdmin={isSuperAdmin} unreadTickets={unreadTickets} />
 
       <div className="mt-auto border-t border-slate-100 p-4 dark:border-slate-800">
         <Link
@@ -212,8 +219,31 @@ export default function AdminLayout() {
   const isSuperAdmin = String(user?.role ?? '').toUpperCase() === 'SUPER_ADMIN';
   const toast = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [logoutLoading, setLogoutLoading] = useState(false);
+  const [unreadTickets, setUnreadTickets] = useState(0);
+
+  // TODO(api): GET /admin/support-tickets/unread-count — red badge beside the tickets menu item.
+  const loadTicketUnread = useCallback(async () => {
+    try {
+      const res = await api.get('/admin/support-tickets/unread-count');
+      setUnreadTickets(Number(res?.data?.data?.unread) || 0);
+    } catch { /* badge is best effort */ }
+  }, []);
+
+  useEffect(() => {
+    loadTicketUnread();
+    const timer = window.setInterval(loadTicketUnread, 20000);
+    const onUnreadChange = (event) => {
+      if (typeof event?.detail === 'number') setUnreadTickets(event.detail);
+    };
+    window.addEventListener('ticket-unread-changed', onUnreadChange);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('ticket-unread-changed', onUnreadChange);
+    };
+  }, [loadTicketUnread, location.pathname]);
 
   const handleLogout = async () => {
     if (logoutLoading) return;
@@ -240,6 +270,7 @@ export default function AdminLayout() {
           onLogout={handleLogout}
           logoutLoading={logoutLoading}
           isSuperAdmin={isSuperAdmin}
+          unreadTickets={unreadTickets}
         />
       </aside>
 
@@ -268,6 +299,7 @@ export default function AdminLayout() {
               onLogout={handleLogout}
               logoutLoading={logoutLoading}
               isSuperAdmin={isSuperAdmin}
+              unreadTickets={unreadTickets}
             />
           </aside>
         </div>

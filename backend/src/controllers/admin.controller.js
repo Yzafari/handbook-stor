@@ -260,7 +260,30 @@ export const deletePlan = asyncHandler(async (req, res) => {
   return ok(res, null);
 });
 
-// Service items (useful links & APIs) management.
+// Service categories (useful-links tabs) and items management.
+export const listServiceCategories = asyncHandler(async (req, res) => {
+  const svc = await import('../services/services.service.js');
+  return ok(res, await svc.listAllCategories());
+});
+
+export const createServiceCategory = asyncHandler(async (req, res) => {
+  const svc = await import('../services/services.service.js');
+  const category = await svc.createServiceCategory({ data: req.body });
+  return created(res, { category });
+});
+
+export const updateServiceCategory = asyncHandler(async (req, res) => {
+  const svc = await import('../services/services.service.js');
+  const category = await svc.updateServiceCategory({ id: req.params.id, data: req.body });
+  return ok(res, { category });
+});
+
+export const deleteServiceCategory = asyncHandler(async (req, res) => {
+  const svc = await import('../services/services.service.js');
+  await svc.deleteServiceCategory({ id: req.params.id });
+  return ok(res, null);
+});
+
 export const listServiceItems = asyncHandler(async (req, res) => {
   const items = await (await import('../services/services.service.js')).listAllServices(req.query);
   return ok(res, items);
@@ -298,15 +321,34 @@ export const deleteServiceItem = asyncHandler(async (req, res) => {
 import * as ticketService from '../services/ticket.service.js';
 
 export const getSupportTicket = asyncHandler(async (req, res) => {
-  const { default: p } = await import('../config/database.js');
-  const t = await p.supportTicket.findUnique({ where: { id: req.params.id }, include: { messages: { orderBy: { createdAt: 'asc' } }, user: { select: { id: true, email: true, name: true } } } });
-  if (!t) throw new (await import('../utils/response.util.js')).AppError(404, 'NOT_FOUND', 'تیکت یافت نشد');
-  return ok(res, t);
+  const ticket = await adminService.getAdminSupportTicket(req.params.id);
+  return ok(res, ticket);
+});
+
+export const unreadSupportTickets = asyncHandler(async (req, res) => {
+  const unread = await adminService.countUnreadSupportTickets();
+  return ok(res, { unread });
 });
 
 export const adminAddTicketMessage = asyncHandler(async (req, res) => {
-  const msg = await ticketService.addMessageToTicket(req.params.id, req.body, 'Admin', req.user?.id);
+  const isSuper = String(req.user?.role || '').toUpperCase() === 'SUPER_ADMIN';
+  const msg = await ticketService.addMessageToTicket(
+    req.params.id,
+    req.body,
+    isSuper ? 'SuperAdmin' : 'Admin',
+    req.user?.id,
+  );
   return created(res, msg, 'message added');
+});
+
+export const closeSupportTicket = asyncHandler(async (req, res) => {
+  const ticket = await adminService.updateSupportTicket({
+    id: req.params.id,
+    body: { status: 'CLOSED' },
+    actor: req.user,
+    req,
+  });
+  return ok(res, ticket, 'ticket closed');
 });
 
 export const updateSupportTicket = asyncHandler(async (req, res) => {

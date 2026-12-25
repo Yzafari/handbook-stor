@@ -91,13 +91,13 @@ export default function Home() {
         </div>
       </div>
 
-      <main className="mx-auto max-w-6xl px-4 pb-28 pt-6">
-        {/* Modules */}
-        <div className="mb-3 flex items-baseline justify-between">
+      <main className="mx-auto max-w-6xl px-4 pb-28 pt-7">
+        {/* Modules — the freed ticket banner space goes to this main section */}
+        <div className="mb-4 flex items-baseline justify-between">
           <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">ماژول‌ها</h2>
           <span className="text-xs text-slate-500">دسترسی سریع به خدمات</span>
         </div>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
           {MODULES.map((m) => {
             const Icon = m.icon;
             return (
@@ -166,22 +166,6 @@ export default function Home() {
 
         {/* Auctions and job ads */}
         <OpportunitiesSection />
-
-        {/* Ticket card */}
-        <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-300">
-              <MessageCircle className="h-5 w-5" />
-            </div>
-            <div className="flex-1">
-              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">تیکت به ادمین</h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">پشتیبانی و پیگیری</p>
-            </div>
-          </div>
-          <Link to="/tickets" className="mt-4 flex w-full items-center justify-center rounded-xl bg-indigo-600 px-4 py-3 text-sm font-extrabold text-white transition hover:bg-indigo-700">
-            ارسال تیکت
-          </Link>
-        </div>
 
         <p className="mt-8 text-center text-xs text-slate-400">
           {isAuthenticated ? 'نسخه وب هندبوک توزیع' : 'برای دسترسی کامل وارد شوید'}

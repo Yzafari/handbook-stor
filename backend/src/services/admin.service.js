@@ -375,21 +375,99 @@ export async function listSupportTickets(filters = {}) {
   if (filters.search) where.OR = [
     { subject: { contains: filters.search, mode: 'insensitive' } },
     { message: { contains: filters.search, mode: 'insensitive' } },
+    { trackingCode: { contains: filters.search, mode: 'insensitive' } },
     { user: { email: { contains: filters.search, mode: 'insensitive' } } },
+    { user: { name: { contains: filters.search, mode: 'insensitive' } } },
+    { user: { phoneNumber: { contains: filters.search, mode: 'insensitive' } } },
   ];
   const repliedBySelect = { id: true, email: true, name: true };
   const [items, total] = await Promise.all([
-    prisma.supportTicket.findMany({ where, orderBy: { createdAt: filters.sortOrder === 'asc' ? 'asc' : 'desc' }, skip: (page - 1) * limit, take: limit,
-      include: { user: { select: { id: true, email: true, name: true } }, repliedBy: { select: repliedBySelect } } }),
+    prisma.supportTicket.findMany({
+      where,
+      orderBy: { createdAt: filters.sortOrder === 'asc' ? 'asc' : 'desc' },
+      skip: (page - 1) * limit,
+      take: limit,
+      include: {
+        user: { select: { id: true, email: true, name: true, phoneNumber: true } },
+        repliedBy: { select: repliedBySelect },
+        messages: { orderBy: { createdAt: 'asc' } },
+      },
+    }),
     prisma.supportTicket.count({ where }),
   ]);
   return {
-    items: items.map(t => ({
-      ...t,
-      user: { ...t.user, fullName: t.user.name },
-      repliedBy: t.repliedBy ? { ...t.repliedBy, fullName: t.repliedBy.name } : null,
-    })),
+    items: items.map(t => {
+      const messages = (t.messages || []).map(m => ({
+        id: m.id,
+        senderId: m.senderId || '',
+        senderRole: String(m.senderType || 'User').toLowerCase() === 'user'
+          ? 'user'
+          : String(m.senderType || '').toLowerCase().includes('super') ? 'super_admin' : 'admin',
+        text: m.message || '',
+        attachmentUrl: m.attachments?.url || m.attachments?.attachmentUrl || '',
+        attachmentName: m.attachments?.name || '',
+        createdAt: m.createdAt,
+        readAt: m.readAt || null,
+      }));
+      const unreadCount = messages.filter(m => m.senderRole === 'user' && !m.readAt).length;
+      return {
+        ...t,
+        user: t.user ? { ...t.user, fullName: t.user.name } : null,
+        repliedBy: t.repliedBy ? { ...t.repliedBy, fullName: t.repliedBy.name } : null,
+        messages,
+        unreadCount,
+      };
+    }),
     meta: paginationMeta(page, limit, total),
+  };
+}
+
+/** Number of tickets that still contain unread messages from the user. */
+export async function countUnreadSupportTickets() {
+  try {
+    return await prisma.supportTicket.count({
+      where: {
+        status: { notIn: ['CLOSED', 'RESOLVED'] },
+        messages: { some: { senderType: 'User', readAt: null } },
+      },
+    });
+  } catch {
+    return 0;
+  }
+}
+
+/** Admin ticket detail. Opening the ticket marks the user's messages as read. */
+export async function getAdminSupportTicket(id) {
+  const ticketId = ensureId(id, 'شناسه تیکت');
+  const ticket = await prisma.supportTicket.findUnique({
+    where: { id: ticketId },
+    include: {
+      messages: { orderBy: { createdAt: 'asc' } },
+      user: { select: { id: true, email: true, name: true, phoneNumber: true } },
+    },
+  });
+  if (!ticket) throw new AppError(404, 'NOT_FOUND', 'تیکت یافت نشد');
+  if (prisma.supportTicketMessage?.updateMany) {
+    await prisma.supportTicketMessage.updateMany({
+      where: { ticketId, senderType: 'User', readAt: null },
+      data: { readAt: new Date() },
+    }).catch(() => {});
+  }
+  const messages = (ticket.messages || []).map(m => ({
+    ...m,
+    senderRole: String(m.senderType || 'User').toLowerCase() === 'user'
+      ? 'user'
+      : String(m.senderType || '').toLowerCase().includes('super') ? 'super_admin' : 'admin',
+    text: m.message || '',
+    attachmentUrl: m.attachments?.url || m.attachments?.attachmentUrl || '',
+    attachmentName: m.attachments?.name || '',
+    readAt: m.readAt || null,
+  }));
+  return {
+    ...ticket,
+    user: ticket.user ? { ...ticket.user, fullName: ticket.user.name } : null,
+    messages,
+    unreadCount: 0,
   };
 }
 
@@ -415,7 +493,32 @@ export async function updateSupportTicket({ id: ticketId, body = {}, actor, req 
   }
   if (body.priority) data.priority = body.priority;
   if (body.category) data.category = body.category;
+  if (data.status === 'CLOSED') {
+    data.closedAt = new Date();
+    data.closedById = actor?.id || null;
+  }
   const ticket = await prisma.supportTicket.update({ where: { id }, data });
+  if (data.status === 'CLOSED') {
+    if (prisma.supportTicketMessage?.updateMany) {
+      await prisma.supportTicketMessage.updateMany({
+        where: { ticketId: id, readAt: null },
+        data: { readAt: new Date() },
+      }).catch(() => {});
+    }
+    // Tell the user that support closed the ticket.
+    try {
+      if (existing.userId) {
+        const { createNotification } = await import('./notification.service.js');
+        await createNotification({
+          userId: existing.userId,
+          type: 'TICKET',
+          title: 'تیکت بسته شد',
+          body: `تیکت «${existing.subject}» توسط پشتیبانی بسته شد.`,
+          link: `/tickets?ticket=${encodeURIComponent(id)}`,
+        });
+      }
+    } catch { /* notification is best effort */ }
+  }
   await safeLog({ userId: actor?.id, action: 'ADMIN_TICKET_UPDATED', entity: 'SupportTicket', entityId: id, req, metadata: { fields: Object.keys(data) } });
   return ticket;
 }
@@ -440,11 +543,51 @@ export async function replyToSupportTicket({ id: ticketId, body = {}, actor, req
   }
   const repliedAt = new Date();
   const repliedById = actor?.id ?? null;
+  const updateData = { status, reply, repliedAt, repliedById };
+  if (status === 'CLOSED') {
+    updateData.closedAt = repliedAt;
+    updateData.closedById = repliedById;
+  }
   const ticket = await prisma.supportTicket.update({
     where: { id },
-    data: { status, reply, repliedAt, repliedById },
+    data: updateData,
     include: { repliedBy: { select: { id: true, email: true, name: true } } },
   });
+
+  // Reply is also stored as a conversation message so both panels show the thread.
+  const isSuper = String(actor?.role || '').toUpperCase() === 'SUPER_ADMIN';
+  if (prisma.supportTicketMessage?.create) {
+    const attachmentUrl = body.attachmentUrl || '';
+    await prisma.supportTicketMessage.create({
+      data: {
+        ticketId: id,
+        senderType: isSuper ? 'SuperAdmin' : 'Admin',
+        senderId: repliedById,
+        message: reply,
+        attachments: attachmentUrl ? { url: attachmentUrl, name: body.attachmentName || '' } : undefined,
+        readAt: null,
+      },
+    }).catch(() => {});
+    await prisma.supportTicketMessage.updateMany({
+      where: { ticketId: id, senderType: 'User', readAt: null },
+      data: { readAt: repliedAt },
+    }).catch(() => {});
+  }
+
+  // Notify the user who owns the ticket.
+  try {
+    if (existing.userId) {
+      const { createNotification } = await import('./notification.service.js');
+      await createNotification({
+        userId: existing.userId,
+        type: 'TICKET',
+        title: 'پاسخ جدید پشتیبانی',
+        body: `به تیکت «${existing.subject}» پاسخ داده شد.`,
+        link: `/tickets?ticket=${encodeURIComponent(id)}`,
+      });
+    }
+  } catch { /* notification is best effort */ }
+
   await safeLog({ userId: actor?.id, action: 'ADMIN_TICKET_REPLIED', entity: 'SupportTicket', entityId: id, req, metadata: { status, replyLength: reply.length, repliedById } });
   return {
     ...ticket,

@@ -113,17 +113,6 @@ export default function HomeScreen() {
           </Pressable>
         </Pressable>
 
-        <Pressable
-          style={{ marginHorizontal: 16, marginTop: 14, padding: 14, borderRadius: 16, backgroundColor: '#E8F0FE', borderWidth: 1, borderColor: '#9BB7F0' }}
-          onPress={() => router.push('/tickets' as Href)}
-          accessibilityRole="button"
-        >
-          <Text style={{ color: '#0B3D91', fontWeight: '800', textAlign: 'right' }}>تیکت به ادمین / پشتیبانی</Text>
-          <Text style={{ color: '#1D4F91', marginTop: 6, textAlign: 'right', fontSize: 12, lineHeight: 19 }}>
-            ارسال تیکت و پیگیری پاسخ ادمین.
-          </Text>
-        </Pressable>
-
         <View style={s.pad}>
           <View style={s.sectionHead}>
             <Text style={s.sectionTitle}>{t('modules')}</Text>
@@ -227,12 +216,12 @@ const createStyles = (ui: Ui, row: 'row' | 'row-reverse', align: 'left' | 'right
   search: { flexDirection: row, alignItems: 'center', gap: 10, marginTop: -26, marginHorizontal: 16, paddingHorizontal: 14, minHeight: 54, borderRadius: 18, backgroundColor: ui.surface, borderWidth: 1, borderColor: ui.border, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 6 },
   searchText: { flex: 1, color: ui.muted, fontSize: 13, textAlign: align },
   cameraBtn: { width: 36, height: 36, borderRadius: 12, backgroundColor: ui.accentSoft, alignItems: 'center', justifyContent: 'center' },
-  sectionHead: { flexDirection: row, alignItems: 'baseline', justifyContent: 'space-between', marginTop: 24, marginBottom: 12 },
+  sectionHead: { flexDirection: row, alignItems: 'baseline', justifyContent: 'space-between', marginTop: 22, marginBottom: 14 },
   sectionTitle: { color: ui.text, fontSize: 17, fontWeight: '800', textAlign: align },
   sectionHint: { color: ui.muted, fontSize: 11 },
-  grid: { flexDirection: row, flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10, marginBottom: 18 },
+  grid: { flexDirection: row, flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14, marginBottom: 22 },
   tileWrap: { width: '48.5%' },
-  tile: { height: 124, borderRadius: 20, overflow: 'hidden', padding: 12, justifyContent: 'space-between' },
+  tile: { height: 132, borderRadius: 20, overflow: 'hidden', padding: 12, justifyContent: 'space-between' },
   tileTop: { flexDirection: row, justifyContent: 'space-between', alignItems: 'center' },
   chip: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   tileLabel: { color: '#FFFFFF', fontSize: 14, fontWeight: '800', lineHeight: 20, textAlign: align },
