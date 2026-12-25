@@ -1,5 +1,6 @@
 import { Link, useParams } from 'react-router-dom';
 import { ArrowRight, FileDown } from 'lucide-react';
+import { PhotoReferenceTool } from '../features/technical-tools/PhotoReferenceTool.jsx';
 
 import { findTool } from '../features/technical-tools/registry.js';
 import {
@@ -111,7 +112,9 @@ export default function ToolDetail() {
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 sm:p-6">
-          {id === 'civil.pole-codes' ? (
+          {tool?.photo ? (
+            <PhotoReferenceTool id={id} title={tool.name} />
+          ) : id === 'civil.pole-codes' ? (
             <PoleCodesTool />
           ) : Panel ? (
             <Panel />

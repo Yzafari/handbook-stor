@@ -102,7 +102,8 @@ export const TOOLS = [
     type: 'static',
     category: 'electrical',
     icon: Signal,
-    web: false,
+    web: true,
+    photo: true,
   },
   {
     id: 'electrical.phase-control-relay',
@@ -111,7 +112,8 @@ export const TOOLS = [
     type: 'static',
     category: 'electrical',
     icon: ToggleLeft,
-    web: false,
+    web: true,
+    photo: true,
   },
   {
     id: 'electrical.grounding-systems',
@@ -120,7 +122,8 @@ export const TOOLS = [
     type: 'static',
     category: 'electrical',
     icon: Cable,
-    web: false,
+    web: true,
+    photo: true,
   },
   {
     id: 'electrical.mcb-types',
@@ -129,7 +132,8 @@ export const TOOLS = [
     type: 'static',
     category: 'electrical',
     icon: ShieldCheck,
-    web: false,
+    web: true,
+    photo: true,
   },
   {
     id: 'electrical.mcb-markings',
@@ -138,7 +142,8 @@ export const TOOLS = [
     type: 'static',
     category: 'electrical',
     icon: FileText,
-    web: false,
+    web: true,
+    photo: true,
   },
   {
     id: 'electrical.mv-faults',
@@ -147,7 +152,8 @@ export const TOOLS = [
     type: 'static',
     category: 'electrical',
     icon: ShieldAlert,
-    web: false,
+    web: true,
+    photo: true,
   },
   {
     id: 'electrical.reactance-vs-impedance',
@@ -156,7 +162,8 @@ export const TOOLS = [
     type: 'static',
     category: 'electrical',
     icon: CircuitBoard,
-    web: false,
+    web: true,
+    photo: true,
   },
   {
     id: 'electrical.induction-motor-formulas',
@@ -165,7 +172,8 @@ export const TOOLS = [
     type: 'static',
     category: 'electrical',
     icon: Gauge,
-    web: false,
+    web: true,
+    photo: true,
   },
   {
     id: 'electrical.rms-vs-peak',
@@ -174,7 +182,8 @@ export const TOOLS = [
     type: 'static',
     category: 'electrical',
     icon: Waves,
-    web: false,
+    web: true,
+    photo: true,
   },
   {
     id: 'electrical.ct-vs-pt',
@@ -183,7 +192,8 @@ export const TOOLS = [
     type: 'static',
     category: 'electrical',
     icon: Radio,
-    web: false,
+    web: true,
+    photo: true,
   },
   {
     id: 'electrical.transformer-uk',
@@ -192,7 +202,8 @@ export const TOOLS = [
     type: 'static',
     category: 'electrical',
     icon: Signal,
-    web: false,
+    web: true,
+    photo: true,
   },
   {
     id: 'electrical.distribution-transformer-structure',
@@ -201,7 +212,8 @@ export const TOOLS = [
     type: 'static',
     category: 'electrical',
     icon: Layers,
-    web: false,
+    web: true,
+    photo: true,
   },
   {
     id: 'electrical.step-up-vs-step-down',
@@ -210,7 +222,8 @@ export const TOOLS = [
     type: 'static',
     category: 'electrical',
     icon: ArrowUpDown,
-    web: false,
+    web: true,
+    photo: true,
   },
   {
     id: 'electrical.feeder-analyzer',
