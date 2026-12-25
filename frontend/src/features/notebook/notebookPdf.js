@@ -21,6 +21,23 @@ function isImageAttachment(item) {
   return item.kind === 'image' || (typeof item.mimeType === 'string' && item.mimeType.startsWith('image/'));
 }
 
+function formatJalaliTime(date) {
+  try {
+    return new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
+      timeZone: 'Asia/Tehran',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(date);
+  } catch {
+    try {
+      return date.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit', hour12: false });
+    } catch {
+      return '—';
+    }
+  }
+}
+
 function renderAttachment(item, index) {
   const caption = typeof item.caption === 'string' ? item.caption.trim() : '';
   const name = item.name || `پیوست ${index + 1}`;
@@ -41,6 +58,7 @@ function renderEntry(entry, index) {
   if (imageCount) infoBits.push(`${imageCount} تصویر`);
   if (fileCount) infoBits.push(`${fileCount} فایل`);
 
+  const body = typeof entry.body === 'string' ? entry.body.trim() : '';
   return `<article class="note">
     <header class="note-head">
       <span class="note-index">یادداشت ${index + 1}</span>
@@ -52,7 +70,7 @@ function renderEntry(entry, index) {
         ${infoBits.length ? `<span>پیوست‌ها: ${infoBits.join(' · ')}</span>` : ''}
       </div>
     </header>
-    <div class="note-body">${textLines(entry.body || '')}</div>
+    ${body ? `<div class="note-body">${textLines(entry.body)}</div>` : ''}
     ${attachments.length ? `<div class="attachments">${attachments.map(renderAttachment).join('')}</div>` : ''}
   </article>`;
 }
@@ -63,17 +81,17 @@ function renderEntry(entry, index) {
  */
 export function buildNotebookHtml({ entries = [], generatedAt = new Date(), title = 'دفترچه فنی' } = {}) {
   const safeEntries = Array.isArray(entries) ? entries : [];
-  const generatedLabel = formatJalaliDate(generatedAt);
+  const generated = generatedAt instanceof Date ? generatedAt : new Date(generatedAt);
+  const generatedLabel = formatJalaliDate(generated);
+  const generatedTime = formatJalaliTime(generated);
   const multi = safeEntries.length > 1;
   const body = safeEntries.length
     ? safeEntries.map(renderEntry).join('\n')
     : '<p class="empty">یادداشتی برای خروجی انتخاب نشده است.</p>';
 
   const headerTitle = multi ? title : (safeEntries[0]?.title ? `${title} — ${safeEntries[0].title}` : title);
-  const headerRight = cssString(`هندبوک توزیع · ${title}`);
-  const headerLeft = cssString(`تاریخ تهیه گزارش: ${generatedLabel}`);
-  const footerRight = cssString('سند تولیدشده از دفترچه فنی هندبوک توزیع');
-  const footerLeft = cssString(`تاریخ تهیه: ${generatedLabel}`);
+  const headerRight = cssString('هندبوک توزیع');
+  const headerLeft = cssString(`تاریخ: ${generatedLabel}   ساعت: ${generatedTime}`);
 
   return `<!DOCTYPE html>
 <html lang="fa" dir="rtl">
@@ -111,24 +129,6 @@ export function buildNotebookHtml({ entries = [], generatedAt = new Date(), titl
         vertical-align: top;
         padding-top: 2mm;
       }
-      @bottom-right {
-        content: "${footerRight}";
-        font-family: Vazirmatn, Tahoma, "Noto Naskh Arabic", Arial, sans-serif;
-        font-size: 9px;
-        color: #5b7a94;
-        direction: rtl;
-        vertical-align: top;
-        padding-top: 2mm;
-      }
-      @bottom-left {
-        content: "${footerLeft}";
-        font-family: Vazirmatn, Tahoma, "Noto Naskh Arabic", Arial, sans-serif;
-        font-size: 9px;
-        color: #5b7a94;
-        direction: rtl;
-        vertical-align: top;
-        padding-top: 2mm;
-      }
     }
     * { box-sizing: border-box; }
     html, body { margin: 0; padding: 0; }
@@ -139,25 +139,52 @@ export function buildNotebookHtml({ entries = [], generatedAt = new Date(), titl
       color: #0A1B2E;
       font-size: 12px;
       line-height: 1.95;
+      background: #F7F4EC;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
     }
-    .cover {
-      background: #06152B;
-      color: #ffffff;
-      border-radius: 12px;
-      padding: 14px 16px;
-      margin-bottom: 12px;
-      border-right: 5px solid #00D2C4;
+    .watermark {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%) rotate(-30deg);
+      font-size: 72px;
+      font-weight: 900;
+      color: #0B2F63;
+      opacity: 0.06;
+      z-index: 0;
+      pointer-events: none;
+      white-space: nowrap;
     }
-    .cover .brand { font-size: 10px; letter-spacing: 1px; color: #8FE9E1; }
-    .cover h1 { margin: 4px 0 2px; font-size: 19px; color: #ffffff; }
-    .cover p { margin: 0; font-size: 10.5px; color: #C9DAEA; }
+    .content {
+      position: relative;
+      z-index: 1;
+    }
+    .title-block {
+      text-align: center;
+      margin: 0 0 14px;
+      padding: 12px 16px;
+      border: 1px solid #C9DAEA;
+      border-radius: 12px;
+      background: #FFFFFF;
+      box-shadow: 0 2px 8px rgba(11, 47, 99, 0.06);
+    }
+    .title-block h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 900;
+      color: #0B2F63;
+      text-align: center;
+    }
     .note {
       border: 1px solid #C9DAEA;
       border-radius: 12px;
       padding: 12px 14px;
       margin-bottom: 12px;
+      background: #FFFFFF;
+      box-shadow: 0 2px 8px rgba(11, 47, 99, 0.04);
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     .note + .note { break-before: page; page-break-before: always; }
     .note-head { border-bottom: 2px solid #E4EEF7; padding-bottom: 8px; margin-bottom: 10px; }
@@ -171,9 +198,20 @@ export function buildNotebookHtml({ entries = [], generatedAt = new Date(), titl
       font-size: 9.5px;
       font-weight: 700;
     }
-    .note-head h2 { margin: 4px 0; font-size: 16px; color: #0B2F63; }
+    .note-head h2 { margin: 4px 0; font-size: 16px; color: #0B2F63; text-align: right; }
     .note-meta { display: flex; flex-wrap: wrap; gap: 12px; font-size: 9.5px; color: #5b7a94; }
-    .note-body { white-space: normal; word-break: break-word; font-size: 11.5px; }
+    .note-body {
+      min-height: 0;
+      height: auto;
+      white-space: normal;
+      word-break: break-word;
+      font-size: 11.5px;
+      padding: 8px 10px;
+      border: 1px solid #E4EEF7;
+      border-radius: 8px;
+      background: #FAFCFE;
+      margin-top: 8px;
+    }
     .attachments { margin-top: 10px; display: block; }
     .attachment {
       margin: 10px 0 14px;
@@ -183,6 +221,7 @@ export function buildNotebookHtml({ entries = [], generatedAt = new Date(), titl
       background: #F8FAFC;
       break-inside: avoid;
       page-break-inside: avoid;
+      text-align: center;
     }
     .attachment-image {
       display: block;
@@ -212,23 +251,25 @@ export function buildNotebookHtml({ entries = [], generatedAt = new Date(), titl
     }
     .attachment-caption {
       margin-top: 6px;
-      padding-top: 6px;
+      padding: 6px 8px;
       border-top: 1px dashed #C9DAEA;
       font-size: 11px;
       color: #274A68;
       line-height: 1.9;
+      text-align: center;
     }
     .empty { color: #5b7a94; text-align: center; padding: 30px 0; }
   </style>
 </head>
 <body>
-  <section class="cover">
-    <div class="brand">هندبوک توزیع · دفترچه فنی مهندسی</div>
-    <h1>${escapeHtml(title)}</h1>
-    <p>${multi ? `${safeEntries.length} یادداشت` : 'خروجی یک یادداشت'} · تاریخ تهیه گزارش: ${escapeHtml(generatedLabel)}</p>
-  </section>
+  <div class="watermark">هندبوک توزیع</div>
+  <div class="content">
+    <section class="title-block">
+      <h1>${escapeHtml(title)}</h1>
+    </section>
 
-  ${body}
+    ${body}
+  </div>
 </body>
 </html>`;
 }

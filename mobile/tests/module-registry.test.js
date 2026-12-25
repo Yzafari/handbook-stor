@@ -7,10 +7,10 @@ import { createModuleRegistry, getHomeModules, MODULE_REGISTRY } from '../src/co
 test('home module registry contains the agreed modules without standalone search or camera cards', () => {
   const labels = getHomeModules().map(module => module.label);
   assert.ok(labels.includes('پرداخت قبض'));
-  assert.ok(labels.includes('استانداردها و دستورالعمل‌ها'));
-  assert.ok(labels.includes('محاسبات و ابزارهای فنی'));
+  assert.ok(labels.includes('دستورالعمل‌ها و استانداردها'));
+  assert.ok(labels.includes('محاسبات فنی'));
   assert.ok(labels.includes('پیام‌ها و اصول ایمنی'));
-  assert.ok(labels.includes('پروژه های من'));
+  assert.ok(labels.includes('پروژه‌های من'));
   assert.ok(!labels.includes('جستجو'));
   assert.ok(!labels.includes('دوربین'));
   assert.equal(new Set(labels).size, labels.length, 'home tiles must not repeat a label');
@@ -27,7 +27,7 @@ test('every production home module is active and has its own screen route', asyn
   assert.equal(new Set(MODULE_REGISTRY.map(module => module.id)).size, MODULE_REGISTRY.length);
   assert.deepEqual(
     MODULE_REGISTRY.filter(module => module.status === 'active').map(module => module.id),
-    ['bill-payment', 'bill-calculator', 'engineering', 'safety', 'project', 'useful-links'],
+    ['engineering', 'bill-calculator', 'safety', 'project', 'useful-links', 'bill-payment'],
   );
 
   // An active module must not point at a route that does not exist: that is how

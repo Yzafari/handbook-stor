@@ -5,7 +5,7 @@ import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Bell, BellOff, Calculator, Camera, ChevronLeft, ChevronRight, ClipboardList, CreditCard,
-  Gamepad2, Link2, MessageCircle, Receipt, Search, ShieldCheck, Store, Users, Zap,
+  FileText, Gamepad2, Link2, MessageCircle, Search, ShieldCheck, Store, Users, Zap,
   type LucideIcon,
 } from 'lucide-react-native';
 import { getApiBaseUrl } from '../core/network/api';
@@ -26,7 +26,7 @@ const modules = getHomeModules();
 type Meta = { icon: LucideIcon; tint: string; grad: [string, string]; photo: keyof typeof photos | null };
 const META: Record<string, Meta> = {
   'bill-payment': { icon: CreditCard, tint: '#3B9EFF', grad: ['#0B3D91', '#1D6FE0'], photo: 'ghabz' },
-  'bill-calculator': { icon: Receipt, tint: '#18D68C', grad: ['#0B5C4A', '#14A877'], photo: 'taghiz' },
+  'bill-calculator': { icon: FileText, tint: '#18D68C', grad: ['#0B5C4A', '#14A877'], photo: 'taghiz' },
   engineering: { icon: Calculator, tint: '#FFC21A', grad: ['#16345C', '#2A5A9A'], photo: 'engineering' },
   safety: { icon: ShieldCheck, tint: '#18D68C', grad: ['#0B5C4A', '#14A877'], photo: 'safety' },
   project: { icon: ClipboardList, tint: '#B79CFF', grad: ['#3B2A7A', '#6A4FD0'], photo: 'project' },

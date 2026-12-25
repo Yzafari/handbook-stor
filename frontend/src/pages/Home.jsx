@@ -1,7 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Bell, BellOff, Calculator, Camera, ChevronLeft, ChevronRight, ClipboardList,
-  CreditCard, Gamepad2, Link2, MessageCircle, Receipt, Search, ShieldCheck, Store,
+  CreditCard, FileText, Gamepad2, Link2, MessageCircle, Search, ShieldCheck, Store,
   Users, Zap,
 } from 'lucide-react';
 
@@ -10,12 +10,12 @@ import { useNotificationsEnabled } from '../hooks/useNotificationsEnabled.js';
 import { OpportunitiesSection } from '../features/opportunities/OpportunitiesSection.jsx';
 
 const MODULES = [
-  { id: 'bill-payment', label: 'پرداخت قبض', to: '/bill-payment', icon: CreditCard, tint: '#3B9EFF', grad: 'from-[#0B3D91] to-[#1D6FE0]' },
-  { id: 'bill-calculator', label: 'استانداردها و دستورالعمل‌ها', to: '/standards', icon: Receipt, tint: '#18D68C', grad: 'from-[#0B5C4A] to-[#14A877]' },
-  { id: 'engineering', label: 'محاسبات و ابزارهای فنی', to: '/tools', icon: Calculator, tint: '#FFC21A', grad: 'from-[#16345C] to-[#2A5A9A]' },
-  { id: 'safety', label: 'پیام‌ها و اصول ایمنی', to: '/safety', icon: ShieldCheck, tint: '#18D68C', grad: 'from-[#0B5C4A] to-[#14A877]' },
-  { id: 'project', label: 'پروژه‌های من', to: '/projects', icon: ClipboardList, tint: '#B79CFF', grad: 'from-[#3B2A7A] to-[#6A4FD0]' },
-  { id: 'useful-links', label: 'لینک‌های مفید و خدمات الکترونیکی', to: '/useful-links', icon: Link2, tint: '#3B9EFF', grad: 'from-[#0B3D91] to-[#1D6FE0]' },
+  { id: 'engineering', label: 'محاسبات فنی', to: '/tools', icon: Calculator, tint: '#FFC21A', grad: 'from-[#16345C] to-[#2A5A9A]', photo: 'engineering' },
+  { id: 'bill-calculator', label: 'دستورالعمل‌ها و استانداردها', to: '/standards', icon: FileText, tint: '#18D68C', grad: 'from-[#0B5C4A] to-[#14A877]', photo: 'taghiz' },
+  { id: 'safety', label: 'پیام‌ها و اصول ایمنی', to: '/safety', icon: ShieldCheck, tint: '#18D68C', grad: 'from-[#0B5C4A] to-[#14A877]', photo: 'safety' },
+  { id: 'project', label: 'پروژه‌های من', to: '/projects', icon: ClipboardList, tint: '#B79CFF', grad: 'from-[#3B2A7A] to-[#6A4FD0]', photo: 'project' },
+  { id: 'useful-links', label: 'لینک‌های مفید', to: '/useful-links', icon: Link2, tint: '#3B9EFF', grad: 'from-[#0B3D91] to-[#1D6FE0]', photo: null },
+  { id: 'bill-payment', label: 'پرداخت قبض', to: '/bill-payment', icon: CreditCard, tint: '#3B9EFF', grad: 'from-[#0B3D91] to-[#1D6FE0]', photo: 'ghabz' },
 ];
 
 export default function Home() {
@@ -33,11 +33,11 @@ export default function Home() {
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950" dir="rtl">
       {/* Web access notice */}
-      <div className="bg-amber-50 px-4 py-3 text-center text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+      <div className="bg-amber-50 px-4 py-0.5 text-center text-[10px] leading-tight text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
         نسخه وب هندبوک توزیع در حالت عادی صرفاً امکان دسترسی به فروشگاه را فراهم می‌کند. برای استفاده از امکانات مهندسی، محاسباتی، آموزشی و سایر خدمات برنامه، باید حساب کاربری و اشتراک فعال داشته باشید. پس از ورود و تأیید اشتراک، امکانات حساب شما به‌صورت آنلاین با نسخه موبایل همگام خواهد شد.
       </div>
       {/* Hero */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-[#06152B] to-[#0B3D91] px-4 pb-12 pt-6 text-white">
+      <section className="relative overflow-hidden bg-gradient-to-br from-[#06152B] to-[#0B3D91] px-4 pb-3 pt-2 text-white">
         <div className="mx-auto max-w-6xl">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -65,13 +65,13 @@ export default function Home() {
               </Link>
             </div>
           </div>
-          <h1 className="mt-8 text-2xl font-extrabold leading-9">{headline}</h1>
+          <h1 className="mt-2 text-2xl font-extrabold leading-9">{headline}</h1>
         </div>
       </section>
 
       {/* Search */}
       <div className="-mt-7 px-4">
-        <div className="mx-auto flex w-full max-w-6xl items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3.5 shadow-lg dark:border-slate-800 dark:bg-slate-900">
+        <div className="mx-auto flex w-full max-w-6xl items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 shadow-lg dark:border-slate-800 dark:bg-slate-900">
           <button
             type="button"
             onClick={() => navigate(isAuthenticated ? '/search' : '/login')}
@@ -91,33 +91,34 @@ export default function Home() {
         </div>
       </div>
 
-      <main className="mx-auto max-w-6xl px-4 pb-28 pt-7">
+      <main className="mx-auto max-w-6xl px-4 pb-[130px] pt-7">
         {/* Modules — the freed ticket banner space goes to this main section */}
         <div className="mb-4 flex items-baseline justify-between">
           <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">ماژول‌ها</h2>
           <span className="text-xs text-slate-500">دسترسی سریع به خدمات</span>
         </div>
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-[14px] mb-[22px]">
           {MODULES.map((m) => {
             const Icon = m.icon;
             return (
               <Link
                 key={m.id}
                 to={m.to}
-                className={`group relative h-32 overflow-hidden rounded-2xl bg-gradient-to-br ${m.grad} p-3 text-white shadow-md transition hover:shadow-lg`}
+                className={`group relative h-[132px] overflow-hidden rounded-[20px] p-3 text-white shadow-md transition hover:shadow-lg ${m.photo ? '' : 'bg-gradient-to-br ' + m.grad}`}
+                style={m.photo ? { backgroundImage: `url('/${m.photo}.jpg')`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
               >
-                <div className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent" />
+                <div className="absolute inset-0 bg-gradient-to-b from-[rgba(4,14,28,0.05)] to-[rgba(4,14,28,0.9)]" />
                 <div className="relative flex h-full flex-col justify-between">
                   <div className="flex items-center justify-between">
                     <div
-                      className="flex h-9 w-9 items-center justify-center rounded-xl"
+                      className="flex h-[34px] w-[34px] items-center justify-center rounded-[11px]"
                       style={{ backgroundColor: m.tint }}
                     >
-                      <Icon className="h-5 w-5 text-[#04121F]" />
+                      <Icon className="h-[18px] w-[18px] text-[#04121F]" />
                     </div>
                     <Chevron className="h-4 w-4 text-white/80" />
                   </div>
-                  <span className="text-sm font-extrabold leading-5">{m.label}</span>
+                  <span className="text-[14px] font-extrabold leading-5">{m.label}</span>
                 </div>
               </Link>
             );
@@ -175,17 +176,17 @@ export default function Home() {
       {/* FABs */}
       <Link
         to={isAuthenticated ? '/tools' : '/login'}
-        className="fixed bottom-6 right-6 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500 shadow-lg transition hover:bg-emerald-600"
+        className="fixed bottom-6 left-6 flex h-[58px] w-[58px] items-center justify-center rounded-[20px] bg-gradient-to-br from-[#18D68C] to-[#00A36C] shadow-lg transition hover:opacity-90"
         aria-label="ماشین‌حساب"
       >
-        <Calculator className="h-7 w-7 text-[#04140E]" />
+        <Calculator className="h-[26px] w-[26px] text-[#04140E]" />
       </Link>
       <Link
         to="/game"
-        className="fixed bottom-6 left-6 flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-400 shadow-lg transition hover:bg-amber-500"
+        className="fixed bottom-6 right-6 flex h-[58px] w-[58px] items-center justify-center rounded-[20px] bg-gradient-to-br from-[#FFC21A] to-[#E89B00] shadow-lg transition hover:opacity-90"
         aria-label="بازی"
       >
-        <Gamepad2 className="h-7 w-7 text-[#04140E]" />
+        <Gamepad2 className="h-[26px] w-[26px] text-[#04140E]" />
       </Link>
     </div>
   );
