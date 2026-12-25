@@ -100,7 +100,7 @@ export function buildProductFilter({ q, categoryIds, brand, manufacturerId, disc
   }
 
   if (brand !== undefined && brand !== null && brand !== '') {
-    where.brand = { equals: brand, mode: 'insensitive' };
+    where.brand = { equals: normalizePersian(String(brand).trim()), mode: 'insensitive' };
   }
 
   if (manufacturerId !== undefined && manufacturerId !== null) {
@@ -123,7 +123,7 @@ export function buildProductFilter({ q, categoryIds, brand, manufacturerId, disc
     where.listings = {
       some: {
         store: {
-          name: { contains: storeName, mode: 'insensitive' } },
+          name: { contains: normalizePersian(String(storeName).trim()), mode: 'insensitive' } },
         },
     };
   }

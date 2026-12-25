@@ -135,15 +135,24 @@ export default function SellerScreen() {
                   </Text>
                 )}
 
-                {!!application.reviewNote && (
+                {!!(application.rejectionReason || application.reviewNote) && (
                   <View style={[styles.note, { backgroundColor: ui.surfaceAlt }]}>
                     <Text style={[styles.noteLabel, { color: ui.text, textAlign }]}>
-                      {SELLER_TEXTS.reviewNoteLabel}
+                      {application.status === 'REJECTED' ? 'دلیل رد درخواست' : SELLER_TEXTS.reviewNoteLabel}
                     </Text>
                     <Text style={[styles.noteText, { color: ui.muted, textAlign }]}>
-                      {application.reviewNote}
+                      {application.rejectionReason || application.reviewNote}
                     </Text>
                   </View>
+                )}
+
+                {application.status === 'REJECTED' && (
+                  <Pressable
+                    onPress={() => router.push('/tickets')}
+                    style={[styles.button, { backgroundColor: ui.surfaceAlt, borderWidth: 1, borderColor: ui.border }]}
+                  >
+                    <Text style={[styles.buttonText, { color: ui.text }]}>مشاهده تیکت رد درخواست</Text>
+                  </Pressable>
                 )}
 
                 {application.status === 'APPROVED' && (

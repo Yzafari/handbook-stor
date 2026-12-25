@@ -8,6 +8,7 @@ export type ReportStatus = 'ok' | 'warn' | 'bad' | 'info';
 export type ReportRow = {
   label: string;
   value: string;
+  unit?: string;
   status?: ReportStatus;
 };
 
@@ -20,11 +21,18 @@ export type ReportSection = {
 export type ReportPayload = {
   title: string;
   subtitle?: string;
-  sections: ReportSection[];
+  category?: string;
+  generatedAt?: string | number | Date;
+  inputs?: ReportRow[];
+  results?: ReportRow[];
+  status?: string;
+  formula?: string;
+  disclaimer?: string;
+  sections?: ReportSection[];
   notes?: string[];
 };
 
-const BRAND = 'هندبوک توزیع';
+const BRAND = 'نرم‌افزار هندبوک توزیع';
 
 export function escapeHtml(value: string): string {
   return value
@@ -45,12 +53,37 @@ function statusBadge(status: ReportStatus): string {
   return `<span class="badge ${status}">${STATUS_LABELS[status]}</span>`;
 }
 
-function todayLabel(): string {
+function todayLabel(generatedAt?: ReportPayload['generatedAt']): string {
   try {
+    if (generatedAt instanceof Date) return generatedAt.toLocaleDateString('fa-IR');
+    if (typeof generatedAt === 'number') return new Date(generatedAt).toLocaleDateString('fa-IR');
+    if (typeof generatedAt === 'string' && generatedAt.trim()) return generatedAt;
     return new Date().toLocaleDateString('fa-IR');
   } catch {
     return new Date().toISOString().slice(0, 10);
   }
+}
+
+function renderRow(row: ReportRow): string {
+  const unit = row.unit ? ` ${escapeHtml(row.unit)}` : '';
+  const badge = row.status ? ` ${statusBadge(row.status)}` : '';
+  return `<tr>
+                  <th>${escapeHtml(row.label)}</th>
+                  <td>${escapeHtml(row.value)}${unit}${badge}</td>
+                </tr>`;
+}
+
+function renderSection(section: ReportSection): string {
+  return `
+      <section class="card">
+        <h2>${escapeHtml(section.title)}</h2>
+        <table>
+          <tbody>
+            ${section.rows.map(renderRow).join('')}
+          </tbody>
+        </table>
+        ${section.note ? `<p class="note">${escapeHtml(section.note)}</p>` : ''}
+      </section>`;
 }
 
 export function buildReportHtml(payload: ReportPayload, backgroundDataUri: string | null): string {
@@ -58,27 +91,27 @@ export function buildReportHtml(payload: ReportPayload, backgroundDataUri: strin
     ? `<div class="page-bg" style="background-image:url('${backgroundDataUri}')"></div>`
     : '';
 
-  const sections = payload.sections
-    .map(
-      (section) => `
-      <section class="card">
-        <h2>${escapeHtml(section.title)}</h2>
-        <table>
-          <tbody>
-            ${section.rows
-              .map(
-                (row) => `<tr>
-                  <th>${escapeHtml(row.label)}</th>
-                  <td>${escapeHtml(row.value)}${row.status ? ` ${statusBadge(row.status)}` : ''}</td>
-                </tr>`
-              )
-              .join('')}
-          </tbody>
-        </table>
-        ${section.note ? `<p class="note">${escapeHtml(section.note)}</p>` : ''}
-      </section>`
-    )
-    .join('');
+  const sections: string[] = [];
+
+  if (payload.inputs?.length) {
+    sections.push(renderSection({ title: 'پارامترهای ورودی', rows: payload.inputs }));
+  }
+
+  if (payload.results?.length) {
+    sections.push(renderSection({ title: 'نتایج محاسبه', rows: payload.results }));
+  }
+
+  if (payload.status) {
+    sections.push(`<section class="card"><h2>وضعیت کلی</h2><p>${escapeHtml(payload.status)}</p></section>`);
+  }
+
+  if (payload.formula) {
+    sections.push(`<section class="card"><h2>فرمول و توضیح فنی</h2><p>${escapeHtml(payload.formula)}</p></section>`);
+  }
+
+  for (const section of payload.sections ?? []) {
+    sections.push(renderSection(section));
+  }
 
   const notes = payload.notes?.length
     ? `<section class="card notes">
@@ -86,6 +119,9 @@ export function buildReportHtml(payload: ReportPayload, backgroundDataUri: strin
         ${payload.notes.map((note) => `<p>${escapeHtml(note)}</p>`).join('')}
       </section>`
     : '';
+
+  const disclaimer =
+    payload.disclaimer || 'این محاسبه صرفاً جنبه راهنما دارد و تأیید مهندس طراح لازم است.';
 
   return `<!DOCTYPE html>
 <html lang="fa" dir="rtl">
@@ -136,10 +172,11 @@ export function buildReportHtml(payload: ReportPayload, backgroundDataUri: strin
       color: #FFFFFF;
       background: linear-gradient(120deg, rgba(6,21,43,0.92), rgba(11,47,99,0.72));
     }
-    .brand { font-size: 10px; letter-spacing: 2px; opacity: 0.85; }
+    .brand { font-size: 12px; font-weight: 700; letter-spacing: 2px; opacity: 0.85; }
     h1 { font-size: 19px; margin: 6px 0 2px; }
     .subtitle { font-size: 11px; opacity: 0.9; margin: 0; }
     .date { font-size: 10px; opacity: 0.8; margin-top: 6px; }
+    .category { font-size: 10.5px; opacity: 0.85; margin-top: 2px; }
     .card {
       background: #FFFFFF;
       border: 1px solid #DCE5EF;
@@ -199,14 +236,15 @@ export function buildReportHtml(payload: ReportPayload, backgroundDataUri: strin
         <div class="brand">${BRAND}</div>
         <h1>${escapeHtml(payload.title)}</h1>
         ${payload.subtitle ? `<p class="subtitle">${escapeHtml(payload.subtitle)}</p>` : ''}
-        <div class="date">تاریخ گزارش: ${todayLabel()}</div>
+        ${payload.category ? `<p class="category">دسته‌بندی: ${escapeHtml(payload.category)}</p>` : ''}
+        <div class="date">تاریخ گزارش: ${todayLabel(payload.generatedAt)}</div>
       </div>
     </div>
 
-    ${sections}
+    ${sections.join('')}
     ${notes}
 
-    <div class="footer">${BRAND} — نتایج برای طراحی اولیه است و تأیید مهندس طراح لازم دارد.</div>
+    <div class="footer">${escapeHtml(BRAND)} — ${escapeHtml(disclaimer)}</div>
   </div>
 </body>
 </html>`;

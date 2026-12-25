@@ -213,6 +213,17 @@ export type StoreApplicationStatus =
   | 'RESTRICTED'
   | 'CLOSED';
 
+export type ShopItemInput = {
+  rowNumber?: number;
+  name: string;
+  brand?: string;
+  code: string;
+  price: number;
+  stock?: number;
+  category?: string;
+  description?: string;
+};
+
 export type StoreApplication = {
   id: string;
   code: string;
@@ -226,8 +237,11 @@ export type StoreApplication = {
   phone: string | null;
   status: StoreApplicationStatus;
   reviewNote: string | null;
+  rejectionReason?: string | null;
   needsCorrection: boolean;
   documents: Array<{ title: string; url: string }>;
+  applicationItems?: ShopItemInput[] | null;
+  applicationExcelName?: string | null;
   reviewedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -242,7 +256,36 @@ export type StoreApplicationInput = {
   address: string;
   description?: string;
   licenseNumber?: string;
+  items?: ShopItemInput[];
+  excelFileName?: string;
 };
+
+export type ShopExcelPreview = {
+  fileName: string;
+  items: ShopItemInput[];
+  errors: string[];
+  totalRows: number;
+};
+
+/** Returns the shop items excel template as base64 (authenticated). */
+export async function getStoreApplicationTemplate(): Promise<{ fileName: string; base64: string }> {
+  const response = await api.get('/market/store-applications/template');
+  return response.data?.data as { fileName: string; base64: string };
+}
+
+/** Uploads a seller excel file and returns parsed items plus row-level errors. */
+export async function parseShopExcel(asset: { uri: string; name: string; mimeType?: string | null }): Promise<ShopExcelPreview> {
+  const formData = new FormData();
+  formData.append('shop_excel', {
+    uri: asset.uri,
+    name: asset.name || 'shop-items.xlsx',
+    type: asset.mimeType || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  } as unknown as Blob);
+
+  // No manual Content-Type: the multipart boundary must come from the runtime.
+  const response = await api.post('/market/store-applications/parse-excel', formData);
+  return response.data?.data as ShopExcelPreview;
+}
 
 export async function getMyStoreApplications(): Promise<StoreApplication[]> {
   const response = await api.get('/market/store-applications/my');

@@ -136,7 +136,27 @@ export default function CapacitorBankScreen() {
         <ToolPdfButton
           busy={printing}
           onPress={() =>
-            void printPdf(result ? { title: 'محاسبه بانک خازنی', sections: [{ title: 'نتیجه', rows }] } : null)
+            void printPdf(
+              result
+                ? {
+                    title: 'محاسبه بانک خازنی',
+                    sections: [
+                      {
+                        title: 'پارامترهای ورودی',
+                        rows: [
+                          { label: 'نوع شبکه', value: network === 'single' ? 'تک‌فاز' : 'سه‌فاز' },
+                          { label: 'ولتاژ', value: `${voltage} V` },
+                          { label: 'فرکانس', value: `${frequency} Hz` },
+                          { label: 'توان اکتیو بار P', value: `${activePower} kW` },
+                          { label: 'ضریب توان فعلی cos φ₁', value: initialPowerFactor },
+                          { label: 'ضریب توان هدف cos φ₂', value: targetPowerFactor },
+                        ],
+                      },
+                      { title: 'نتایج محاسبه', rows },
+                    ],
+                  }
+                : null
+            )
           }
         />
       </View>

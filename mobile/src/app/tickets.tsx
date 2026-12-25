@@ -330,7 +330,7 @@ export default function TicketsScreen() {
         type: asset.mimeType || 'application/octet-stream',
       } as any);
       // TODO(api): POST /tickets/upload — upload the attachment and return its URL.
-      const res = await api.post('/tickets/upload', form, { headers: { 'Content-Type': 'multipart/form-data' } });
+      const res = await api.post('/tickets/upload', form);
       const data = res.data?.data ?? res.data;
       if (!data?.url) throw new Error('آپلود فایل ناموفق بود.');
       const attachment = { url: data.url, name: data.name || asset.name || 'فایل پیوست' };

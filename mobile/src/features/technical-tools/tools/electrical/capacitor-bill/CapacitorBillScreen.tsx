@@ -145,7 +145,27 @@ export default function CapacitorBillScreen() {
         <ToolPdfButton
           busy={printing}
           onPress={() =>
-            void printPdf(result ? { title: 'خازن از قبض برق', sections: [{ title: 'نتیجه', rows }] } : null)
+            void printPdf(
+              result
+                ? {
+                    title: 'خازن از قبض برق',
+                    sections: [
+                      {
+                        title: 'پارامترهای ورودی',
+                        rows: [
+                          { label: 'نوع شبکه', value: network === 'single' ? 'تک‌فاز' : 'سه‌فاز' },
+                          { label: 'ضریب زیان قبض', value: `${penalty} %` },
+                          { label: 'توان اکتیو بار P', value: `${activePower} kW` },
+                          { label: 'ضریب توان هدف cos φ', value: targetPowerFactor },
+                          { label: 'ولتاژ', value: `${voltage} V` },
+                          { label: 'فرکانس', value: `${frequency} Hz` },
+                        ],
+                      },
+                      { title: 'نتایج محاسبه', rows },
+                    ],
+                  }
+                : null
+            )
           }
         />
       </View>

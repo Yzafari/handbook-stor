@@ -685,6 +685,8 @@ model MarketStore {
   licenseNumber   String?
   documents       Json?
   reviewNote      String?
+  applicationItems Json?
+  applicationExcelName String?
   needsCorrection Boolean               @default(false)
   reviewedAt      DateTime?
   reviewedById    String?

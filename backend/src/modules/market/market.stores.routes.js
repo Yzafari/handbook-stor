@@ -12,6 +12,7 @@ import asyncHandler from '../../utils/asyncHandler.util.js';
 import * as controller from './market.stores.controller.js';
 import * as storeFiles from './market.store-files.service.js';
 import { buildMultiStoreExport } from './market.excel.export.js';
+import { buildApplicationTemplate, parseApplicationWorkbook } from './market.application.excel.js';
 import { ok, AppError, created } from '../../utils/response.util.js';
 import { UPLOADS_DIR } from '../../config/paths.js';
 
@@ -96,12 +97,20 @@ const idParams = z.object({
   id: z.string().trim().min(1).max(128),
 });
 
+const ALLOWED_EXCEL_MIME_TYPES = new Set([
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/octet-stream',
+]);
+
 const excelUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024, files: 1 },
   fileFilter(req, file, callback) {
     if (!file.originalname.toLowerCase().endsWith('.xlsx')) {
       return callback(new AppError(415, 'UNSUPPORTED_FILE_TYPE', 'فقط فایل با پسوند xlsx مجاز است'));
+    }
+    if (file.mimetype && !ALLOWED_EXCEL_MIME_TYPES.has(file.mimetype)) {
+      return callback(new AppError(415, 'UNSUPPORTED_FILE_TYPE', 'نوع فایل اکسل مجاز نیست'));
     }
     callback(null, true);
   },
@@ -127,15 +136,28 @@ function sendStoreFile(res, { fileName, buffer }) {
   return res.send(buffer);
 }
 
+const applicationItemBody = z.object({
+  name: z.string().trim().min(1).max(200).regex(/\S/, 'نام کالا نمی‌تواند خالی باشد'),
+  brand: z.string().trim().max(120).optional().default(''),
+  code: z.string().trim().min(2).max(64).regex(/^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$/, 'کد کالا معتبر نیست'),
+  price: z.coerce.number().finite().positive('قیمت باید بزرگ‌تر از صفر باشد'),
+  stock: z.coerce.number().int().min(0).max(1000000000).optional().default(0),
+  category: z.string().trim().max(120).optional().default(''),
+  description: z.string().trim().max(600).optional().default(''),
+  rowNumber: z.coerce.number().int().min(1).optional(),
+});
+
 const applicationBody = z.object({
-  name: z.string().trim().min(2).max(120),
-  managerName: z.string().trim().min(2).max(120),
-  phone: z.string().trim().regex(/^[0-9+\-\s]{7,20}$/),
-  province: z.string().trim().min(2).max(60),
-  city: z.string().trim().min(2).max(60),
-  address: z.string().trim().min(5).max(300),
+  name: z.string().trim().min(1, 'نام فروشگاه نمی‌تواند خالی باشد.').min(3, 'نام فروشگاه باید حداقل ۳ کاراکتر باشد.').max(120, 'نام فروشگاه حداکثر ۱۲۰ نویسه است.'),
+  managerName: z.string().trim().min(1, 'نام مدیر فروشگاه الزامی است.').max(120, 'نام مدیر فروشگاه حداکثر ۱۲۰ نویسه است.'),
+  phone: z.string().trim().regex(/^[0-9+\-\s]{7,20}$/, 'شماره موبایل معتبر نیست. نمونه صحیح: 09123456789'),
+  province: z.string().trim().min(2, 'نام استان را کامل وارد کنید.').max(60, 'نام استان حداکثر ۶۰ نویسه است.'),
+  city: z.string().trim().min(2, 'نام شهر را کامل وارد کنید.').max(60, 'نام شهر حداکثر ۶۰ نویسه است.'),
+  address: z.string().trim().min(10, 'آدرس باید کامل‌تر وارد شود (حداقل ۱۰ کاراکتر).').max(300, 'آدرس حداکثر ۳۰۰ نویسه است.'),
   description: z.string().trim().max(1000).optional(),
   licenseNumber: z.string().trim().max(60).optional(),
+  items: z.array(applicationItemBody).max(2000, 'حداکثر ۲۰۰۰ قلم کالا مجاز است').optional(),
+  excelFileName: z.string().trim().max(200).optional(),
   documents: z.array(z.object({
     title: z.string().trim().min(1).max(120),
     url: z.string().trim().max(500).refine((value) => {
@@ -251,6 +273,43 @@ router.get(
     const store = await storeFiles.getSellerStore(req.user.id);
     const job = await storeFiles.getStoreImportJob(store.id, req.params.id);
     return ok(res, job);
+  }),
+);
+router.get(
+  '/store-applications/template',
+  authenticate,
+  asyncHandler(async (_req, res) => {
+    const buffer = await buildApplicationTemplate();
+    return ok(res, {
+      fileName: 'shop-items-template.xlsx',
+      base64: buffer.toString('base64'),
+    });
+  }),
+);
+router.post(
+  '/store-applications/parse-excel',
+  authenticate,
+  (req, res, next) => {
+    excelUpload.single('shop_excel')(req, res, (error) => {
+      if (!error) return next();
+      if (error instanceof AppError) return next(error);
+      if (error instanceof multer.MulterError) {
+        return next(new AppError(error.code === 'LIMIT_FILE_SIZE' ? 413 : 400, 'UPLOAD_ERROR', 'بارگذاری فایل اکسل ناموفق بود'));
+      }
+      return next(error);
+    });
+  },
+  asyncHandler(async (req, res) => {
+    if (!req.file) {
+      throw new AppError(400, 'FILE_REQUIRED', 'فایلی بارگذاری نشده است');
+    }
+    const result = await parseApplicationWorkbook(req.file.buffer);
+    return ok(res, {
+      fileName: req.file.originalname,
+      items: result.items,
+      errors: result.errors,
+      totalRows: result.totalRows,
+    }, 'فایل اکسل بررسی شد');
   }),
 );
 router.get(

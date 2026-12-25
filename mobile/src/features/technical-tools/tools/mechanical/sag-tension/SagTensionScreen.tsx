@@ -100,7 +100,7 @@ export default function SagTensionScreen() {
         )} °C`,
         sections: [
           {
-            title: 'ورودی‌ها',
+            title: 'پارامترهای ورودی',
             rows: [
               { label: 'هادی', value: result.conductor.name },
               { label: 'طول اسپن', value: `${formatNumber(result.spanM, 0)} m` },
@@ -110,7 +110,7 @@ export default function SagTensionScreen() {
             ],
           },
           {
-            title: 'نتیجه',
+            title: 'نتایج محاسبه',
             rows: [
               { label: 'کشش هادی', value: `${formatNumber(result.tensionDaN, 0)} daN` },
               { label: 'فلش', value: `${formatNumber(result.sagM, 2)} m` },

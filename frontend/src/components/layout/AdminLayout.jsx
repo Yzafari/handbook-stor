@@ -30,6 +30,7 @@ import { useToast } from '../../hooks/useToast.js';
 import api from '../../utils/api.js';
 import Button from '../ui/Button';
 import { ThemeToggle } from '../common/ThemeToggle.jsx';
+import { fetchAdminAlerts } from '../../services/market.service.js';
 
 const ADMIN_NAVIGATION = [
   {
@@ -127,12 +128,13 @@ const ADMIN_NAVIGATION = [
   }
 ];
 
-function NavigationLinks({ onNavigate, isSuperAdmin = false, unreadTickets = 0 }) {
+function NavigationLinks({ onNavigate, isSuperAdmin = false, unreadTickets = 0, newVendors = 0 }) {
   return (
     <nav aria-label="منوی مدیریت" className="space-y-1 px-3 py-4">
       {ADMIN_NAVIGATION.filter((item) => !item.superAdminOnly || isSuperAdmin).map((item) => {
         const Icon = item.icon;
         const showTicketBadge = item.to === '/admin/tickets' && unreadTickets > 0;
+        const showVendorBadge = item.to === '/admin/sellers' && newVendors > 0;
 
         return (
           <NavLink
@@ -155,6 +157,11 @@ function NavigationLinks({ onNavigate, isSuperAdmin = false, unreadTickets = 0 }
                 {unreadTickets}
               </span>
             )}
+            {showVendorBadge && (
+              <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-[11px] font-bold leading-5 text-white" aria-label={`${newVendors} فروشنده جدید`}>
+                فروشنده جدید{newVendors > 1 ? ` (${newVendors})` : ''}
+              </span>
+            )}
           </NavLink>
         );
       })}
@@ -162,7 +169,7 @@ function NavigationLinks({ onNavigate, isSuperAdmin = false, unreadTickets = 0 }
   );
 }
 
-function SidebarContent({ user, onNavigate, onLogout, logoutLoading, isSuperAdmin = false, unreadTickets = 0 }) {
+function SidebarContent({ user, onNavigate, onLogout, logoutLoading, isSuperAdmin = false, unreadTickets = 0, newVendors = 0 }) {
   return (
     <div className="flex h-full flex-col">
       <div className="border-b border-slate-100 px-5 py-5 dark:border-slate-800">
@@ -177,7 +184,7 @@ function SidebarContent({ user, onNavigate, onLogout, logoutLoading, isSuperAdmi
         </div>
       </div>
 
-      <NavigationLinks onNavigate={onNavigate} isSuperAdmin={isSuperAdmin} unreadTickets={unreadTickets} />
+      <NavigationLinks onNavigate={onNavigate} isSuperAdmin={isSuperAdmin} unreadTickets={unreadTickets} newVendors={newVendors} />
 
       <div className="mt-auto border-t border-slate-100 p-4 dark:border-slate-800">
         <Link
@@ -223,6 +230,7 @@ export default function AdminLayout() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [logoutLoading, setLogoutLoading] = useState(false);
   const [unreadTickets, setUnreadTickets] = useState(0);
+  const [newVendors, setNewVendors] = useState(0);
 
   // TODO(api): GET /admin/support-tickets/unread-count — red badge beside the tickets menu item.
   const loadTicketUnread = useCallback(async () => {
@@ -232,8 +240,17 @@ export default function AdminLayout() {
     } catch { /* badge is best effort */ }
   }, []);
 
+  const loadVendorAlerts = useCallback(async () => {
+    try {
+      const data = await fetchAdminAlerts();
+      setNewVendors(Number(data?.unread_vendor_applications_count) || 0);
+    } catch { /* badge is best effort */ }
+  }, []);
+
   useEffect(() => {
     loadTicketUnread();
+    loadVendorAlerts();
+    const vendorTimer = window.setInterval(loadVendorAlerts, 15000);
     const timer = window.setInterval(loadTicketUnread, 20000);
     const onUnreadChange = (event) => {
       if (typeof event?.detail === 'number') setUnreadTickets(event.detail);
@@ -241,9 +258,10 @@ export default function AdminLayout() {
     window.addEventListener('ticket-unread-changed', onUnreadChange);
     return () => {
       window.clearInterval(timer);
+      window.clearInterval(vendorTimer);
       window.removeEventListener('ticket-unread-changed', onUnreadChange);
     };
-  }, [loadTicketUnread, location.pathname]);
+  }, [loadTicketUnread, loadVendorAlerts, location.pathname]);
 
   const handleLogout = async () => {
     if (logoutLoading) return;
@@ -271,6 +289,7 @@ export default function AdminLayout() {
           logoutLoading={logoutLoading}
           isSuperAdmin={isSuperAdmin}
           unreadTickets={unreadTickets}
+          newVendors={newVendors}
         />
       </aside>
 
@@ -300,6 +319,7 @@ export default function AdminLayout() {
               logoutLoading={logoutLoading}
               isSuperAdmin={isSuperAdmin}
               unreadTickets={unreadTickets}
+              newVendors={newVendors}
             />
           </aside>
         </div>

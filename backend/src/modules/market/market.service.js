@@ -1,5 +1,6 @@
 import prisma from '../../config/database.js';
-import { AppError } from '../../utils/response.util.js';
+import { AppError } from '../../utils/response.util.js';
+import { normalizePersian } from '../../utils/persian-text.js';
 import {
   publicListingWhere,
   PUBLIC_STORE_WHERE,
@@ -343,13 +344,16 @@ export async function listStores({ q, province, page: requestedPage, limit: requ
   const where = {
     ...PUBLIC_STORE_WHERE,
     ...(province ? { province } : {}),
-    ...(typeof q === 'string' && q.trim()
-      ? {
-        OR: [
-          { name: { contains: q.trim().slice(0, 120), mode: 'insensitive' } },
-          { code: { contains: q.trim().slice(0, 120), mode: 'insensitive' } },
-        ],
-      }
+        ...(typeof q === 'string' && normalizePersian(q).trim()
+      ? (() => {
+        const term = normalizePersian(q).slice(0, 120);
+        return {
+          OR: [
+            { name: { contains: term, mode: 'insensitive' } },
+            { code: { contains: term, mode: 'insensitive' } },
+          ],
+        };
+      })()
       : {}),
   };
 

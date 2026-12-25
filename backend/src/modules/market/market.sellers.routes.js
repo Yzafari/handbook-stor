@@ -14,13 +14,25 @@ const listQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 const reasonBody = z.object({
-  reason: z.string().trim().min(10).max(500),
+  reason: z.string({ message: 'وارد کردن دلیل رد درخواست الزامی است.' })
+    .trim()
+    .min(1, 'وارد کردن دلیل رد درخواست الزامی است.')
+    .max(500),
 });
 const noteBody = z.object({
   note: z.string().trim().min(10).max(500),
 });
 
 const router = Router();
+
+router.get(
+  '/admin/alerts',
+  authenticate,
+  authorizeRoles('ADMIN', 'SUPER_ADMIN'),
+  asyncHandler(async (_req, res) => {
+    return ok(res, await service.listAdminAlerts());
+  }),
+);
 
 router.get(
   '/admin/sellers',

@@ -245,7 +245,7 @@ export default function PoleMechanicalScreen() {
         subtitle: `${network === 'LV' ? 'فشار ضعیف' : 'فشار متوسط'} · ${result.conductor.name} · ${result.pole.name}`,
         sections: [
           {
-            title: 'ورودی‌ها',
+            title: 'پارامترهای ورودی',
             rows: [
               { label: 'نوع شبکه', value: network === 'LV' ? 'فشار ضعیف (۰٫۴ kV)' : 'فشار متوسط (۲۰ kV)' },
               { label: 'هادی', value: result.conductor.name },

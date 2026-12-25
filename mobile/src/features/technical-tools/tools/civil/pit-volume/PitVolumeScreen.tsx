@@ -126,7 +126,7 @@ export default function PitVolumeScreen() {
         subtitle: `${formatNumber(totals.count, 0)} چاله · کندن ${formatNumber(totals.excavation, 2)} m³`,
         sections: [
           {
-            title: 'تنظیمات کلی',
+            title: 'پارامترهای ورودی',
             rows: [
               { label: 'ضریب تورم خاک', value: formatNumber(settings.soilSwell, 2) },
               {

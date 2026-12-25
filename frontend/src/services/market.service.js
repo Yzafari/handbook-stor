@@ -172,3 +172,31 @@ export async function updateAdminSetting(key, value) {
   const response = await api.put('/v1/market/admin/settings', { key, value });
   return response.data?.data;
 }
+
+export async function fetchAdminAlerts() {
+  const response = await api.get('/v1/market/admin/alerts');
+  return response.data?.data ?? { unread_vendor_applications_count: 0, alerts: [] };
+}
+
+export async function fetchAdminSellers(params = {}) {
+  const response = await api.get('/v1/market/admin/sellers', { params });
+  return {
+    items: response.data?.data ?? [],
+    meta: response.data?.meta ?? {}
+  };
+}
+
+export async function fetchAdminSeller(id) {
+  const response = await api.get(`/v1/market/admin/sellers/${encodeURIComponent(id)}`);
+  return response.data?.data;
+}
+
+export async function approveAdminSeller(id) {
+  const response = await api.post(`/v1/market/admin/sellers/${encodeURIComponent(id)}/approve`);
+  return response.data?.data;
+}
+
+export async function rejectAdminSeller(id, reason) {
+  const response = await api.post(`/v1/market/admin/sellers/${encodeURIComponent(id)}/reject`, { reason });
+  return response.data?.data;
+}

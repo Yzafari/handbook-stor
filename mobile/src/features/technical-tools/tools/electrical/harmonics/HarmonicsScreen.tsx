@@ -160,7 +160,28 @@ export default function HarmonicsScreen() {
         <ToolPdfButton
           busy={printing}
           onPress={() =>
-            void printPdf(result ? { title: 'بررسی هارمونیک‌ها', sections: [{ title: 'نتیجه', rows: resultRows }] } : null)
+            void printPdf(
+              result
+                ? {
+                    title: 'بررسی هارمونیک‌ها',
+                    sections: [
+                      {
+                        title: 'پارامترهای ورودی',
+                        rows: [
+                          { label: 'جریان اصلی I₁', value: `${fundamental} A` },
+                          ...rows
+                            .filter((row) => row.current.trim() !== '')
+                            .map((row) => ({
+                              label: `هارمونیک مرتبه ${row.order}`,
+                              value: `${row.current} A`,
+                            })),
+                        ],
+                      },
+                      { title: 'نتایج محاسبه', rows: resultRows },
+                    ],
+                  }
+                : null
+            )
           }
         />
       </View>

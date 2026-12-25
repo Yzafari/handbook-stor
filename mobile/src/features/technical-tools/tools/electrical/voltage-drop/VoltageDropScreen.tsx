@@ -157,7 +157,20 @@ export default function VoltageDropScreen() {
                     title: 'افت ولتاژ',
                     sections: [
                       {
-                        title: 'نتیجه',
+                        title: 'پارامترهای ورودی',
+                        rows: [
+                          { label: 'نوع شبکه', value: networkType === 'single' ? 'تک‌فاز' : 'سه‌فاز' },
+                          { label: 'روش اجرا', value: installationMethod === 'cable' ? 'کابل' : 'هوایی' },
+                          { label: 'جنس هادی', value: conductorMaterial === 'copper' ? 'مس' : 'آلومینیوم' },
+                          { label: 'جریان عبوری', value: `${current} A` },
+                          { label: 'طول مسیر', value: `${length} m` },
+                          { label: 'سطح مقطع هادی', value: `${crossSection} mm²` },
+                          { label: 'ولتاژ', value: `${voltage} V` },
+                          { label: 'ضریب توان', value: `${powerFactor || '1'}` },
+                        ],
+                      },
+                      {
+                        title: 'نتایج محاسبه',
                         rows: [
                           { label: 'افت ولتاژ', value: `${result.deltaV} V` },
                           { label: 'درصد افت ولتاژ', value: `${result.percent}%` },

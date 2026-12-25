@@ -433,7 +433,7 @@ function ContractPercentScreen({ toolId }: { toolId: string }) {
           result
             ? {
                 title: 'درصد پلوس و مینوس قرارداد',
-                sections: [{ title: 'نتیجه', rows: rowsToReportRows(rows) }],
+                sections: [{ title: 'نتایج محاسبه', rows: rowsToReportRows(rows) }],
               }
             : null
         )
@@ -511,7 +511,7 @@ function InsuranceScreen({ toolId }: { toolId: string }) {
       onPdf={() =>
         void exportPdf(
           result
-            ? { title: 'سهم بیمه کارفرما و کارگر', sections: [{ title: 'نتیجه', rows: rowsToReportRows(rows) }] }
+            ? { title: 'سهم بیمه کارفرما و کارگر', sections: [{ title: 'نتایج محاسبه', rows: rowsToReportRows(rows) }] }
             : null
         )
       }
@@ -583,7 +583,7 @@ function ClearanceScreen({ toolId }: { toolId: string }) {
       onPdf={() =>
         void exportPdf(
           result
-            ? { title: 'محاسبه مفاصاحساب قرارداد', sections: [{ title: 'نتیجه', rows: rowsToReportRows(rows) }] }
+            ? { title: 'محاسبه مفاصاحساب قرارداد', sections: [{ title: 'نتایج محاسبه', rows: rowsToReportRows(rows) }] }
             : null
         )
       }
@@ -638,7 +638,7 @@ function PettyCashScreen({ toolId }: { toolId: string }) {
         void exportPdf({
           title: 'مدیریت تنخواه',
           sections: [
-            { title: 'خلاصه', rows: rowsToReportRows(rows) },
+            { title: 'نتایج محاسبه', rows: rowsToReportRows(rows) },
             {
               title: 'هزینه‌ها',
               rows: expenses.map((item, index) => ({
@@ -919,7 +919,7 @@ function ContractCalculatorScreen({ toolId }: { toolId: string }) {
       onPdf={() =>
         void exportPdf(
           result
-            ? { title: 'محاسبه‌گر قراردادها', sections: [{ title: 'نتیجه', rows: rowsToReportRows(rows) }] }
+            ? { title: 'محاسبه‌گر قراردادها', sections: [{ title: 'نتایج محاسبه', rows: rowsToReportRows(rows) }] }
             : null
         )
       }
@@ -997,7 +997,7 @@ function PercentAnalysisScreen({ toolId }: { toolId: string }) {
       onPdf={() =>
         void exportPdf(
           result
-            ? { title: 'تحلیل درصدها', sections: [{ title: 'نتیجه', rows: rowsToReportRows(rows) }] }
+            ? { title: 'تحلیل درصدها', sections: [{ title: 'نتایج محاسبه', rows: rowsToReportRows(rows) }] }
             : null
         )
       }
@@ -1084,7 +1084,7 @@ function WarehouseScreen({ toolId }: { toolId: string }) {
         void exportPdf({
           title: 'انبار و تدارکات',
           sections: [
-            { title: 'خلاصه', rows: rowsToReportRows(rows) },
+            { title: 'نتایج محاسبه', rows: rowsToReportRows(rows) },
             {
               title: 'اقلام',
               rows: summary.rows.map((row) => ({
@@ -1186,7 +1186,7 @@ function ContractAdjustmentScreen({ toolId }: { toolId: string }) {
       onPdf={() =>
         void exportPdf(
           result
-            ? { title: 'محاسبه تعدیل قراردادها', sections: [{ title: 'نتیجه', rows: rowsToReportRows(rows) }] }
+            ? { title: 'محاسبه تعدیل قراردادها', sections: [{ title: 'نتایج محاسبه', rows: rowsToReportRows(rows) }] }
             : null
         )
       }
@@ -1263,7 +1263,7 @@ function AdvancePaymentScreen({ toolId }: { toolId: string }) {
       onPdf={() =>
         void exportPdf(
           result
-            ? { title: 'محاسبه پیش‌پرداخت', sections: [{ title: 'نتیجه', rows: rowsToReportRows(rows) }] }
+            ? { title: 'محاسبه پیش‌پرداخت', sections: [{ title: 'نتایج محاسبه', rows: rowsToReportRows(rows) }] }
             : null
         )
       }
@@ -1328,7 +1328,7 @@ function AdvanceDepreciationScreen({ toolId }: { toolId: string }) {
       onPdf={() =>
         void exportPdf(
           result
-            ? { title: 'محاسبه استهلاک پیش‌پرداخت', sections: [{ title: 'نتیجه', rows: rowsToReportRows(rows) }] }
+            ? { title: 'محاسبه استهلاک پیش‌پرداخت', sections: [{ title: 'نتایج محاسبه', rows: rowsToReportRows(rows) }] }
             : null
         )
       }
@@ -1415,7 +1415,7 @@ function EidiSenavatScreen({ toolId }: { toolId: string }) {
       onPdf={() =>
         void exportPdf(
           result
-            ? { title: 'محاسبه عیدی و سنوات', sections: [{ title: 'نتیجه', rows: rowsToReportRows(rows) }] }
+            ? { title: 'محاسبه عیدی و سنوات', sections: [{ title: 'نتایج محاسبه', rows: rowsToReportRows(rows) }] }
             : null
         )
       }
@@ -1475,7 +1475,7 @@ function LeaveBalanceScreen({ toolId }: { toolId: string }) {
       onPdf={() =>
         void exportPdf(
           result
-            ? { title: 'محاسبه مانده مرخصی', sections: [{ title: 'نتیجه', rows: rowsToReportRows(rows) }] }
+            ? { title: 'محاسبه مانده مرخصی', sections: [{ title: 'نتایج محاسبه', rows: rowsToReportRows(rows) }] }
             : null
         )
       }

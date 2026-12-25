@@ -1,10 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Package } from 'lucide-react-native';
+import { Bell, Heart, Package } from 'lucide-react-native';
 import type { MarketProductCard as MarketProductCardType } from '../../core/network/market';
-import { formatMarketPrice } from '../../core/network/market';
-import { useDesignTokens } from '../../core/theme/useDesignTokens';
-import { getUi } from '../../core/theme/gridhandUi';
+import { InputNormalizer } from '../../core/utils/inputNormalizer';
+import { TOROB } from './marketTheme';
 import { MARKET_TEXTS } from './texts';
 
 type Props = {
@@ -12,24 +11,23 @@ type Props = {
   onPress: () => void;
 };
 
-function toPersianDigits(value: number): string {
-  return String(value).replace(/[0-9]/g, (digit) =>
-    String.fromCharCode(digit.charCodeAt(0) + 1728)
-  );
+function formatCardPrice(item: MarketProductCardType): string {
+  const price = item.bestPrice;
+  if (!price || !price.verified || price.amount === null) return MARKET_TEXTS.priceInquiry;
+  const amount = Number(price.amount);
+  if (!Number.isFinite(amount)) return MARKET_TEXTS.priceInquiry;
+  const toman = price.currency === 'IRT' ? amount : Math.round(amount / 10);
+  return InputNormalizer.formatToman(toman);
 }
 
 export function ProductCard({ item, onPress }: Props) {
-  const { isDark, rowDirection, textAlign } = useDesignTokens();
-  const ui = getUi(isDark);
-  const price = formatMarketPrice(item.bestPrice);
-  const availabilityText = item.availability === 'IN_STOCK'
-    ? MARKET_TEXTS.inStock
-    : item.availability === 'OUT_OF_STOCK'
-      ? MARKET_TEXTS.outOfStock
-      : MARKET_TEXTS.onRequest;
-  const availabilityColor = item.availability === 'IN_STOCK' ? ui.accent : ui.muted;
-  const brandName = item.brand || item.manufacturer?.name;
-  const description = item.description?.trim();
+  const [favorite, setFavorite] = useState(false);
+  const [priceAlert, setPriceAlert] = useState(false);
+  const price = formatCardPrice(item);
+  const storeCount = item.sellersCount ?? 1;
+  const storeLine = storeCount > 1
+    ? `در ${InputNormalizer.toPersianDigits(storeCount)} فروشگاه`
+    : `در ${item.cheapestStore?.name || MARKET_TEXTS.sellersLabel}`;
   const accessibilityLabel = item.available
     ? `${item.name}, ${price}`
     : `${item.name}, ${MARKET_TEXTS.unavailable}`;
@@ -39,165 +37,138 @@ export function ProductCard({ item, onPress }: Props) {
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      style={[
-        styles.card,
-        {
-          backgroundColor: ui.surface,
-          borderColor: ui.border,
-          shadowColor: ui.text,
-        },
-      ]}
+      style={styles.card}
     >
-      {item.image ? (
-        <Image source={{ uri: item.image }} resizeMode="cover" style={styles.image} />
-      ) : (
-        <View style={[styles.image, styles.imagePlaceholder, { backgroundColor: ui.surfaceAlt }]}>
-          <Package size={32} color={ui.muted} />
-        </View>
-      )}
-
-      <View style={styles.content}>
-        <Text numberOfLines={2} style={[styles.name, { color: ui.text, textAlign }]}>
-          {item.name}
-        </Text>
-        {(item.isPromoted || item.isFeatured) && (
-          <View style={{ flexDirection: rowDirection, gap: 6, marginTop: 4 }}>
-            {item.isPromoted && <Text style={{ fontSize: 10, color: ui.danger }}>🔥 Promoted</Text>}
-            {item.isFeatured && <Text style={{ fontSize: 10, color: ui.accent }}>⭐ Featured</Text>}
+      <View style={styles.imageWrap}>
+        {item.image ? (
+          <Image source={{ uri: item.image }} resizeMode="contain" style={styles.image} />
+        ) : (
+          <View style={styles.imagePlaceholder}>
+            <Package size={40} color={TOROB.textSecondary} />
           </View>
         )}
-        {!!description && (
-          <Text numberOfLines={2} style={[styles.description, { color: ui.muted, textAlign }]}>
-            {description}
-          </Text>
+        {item.isPromoted && (
+          <View style={styles.adBadge}>
+            <Text style={styles.adBadgeText}>آگهی</Text>
+          </View>
         )}
-        {!!brandName && (
-          <Text numberOfLines={1} style={[styles.brand, { color: ui.muted, textAlign }]}>
-            {brandName}
-          </Text>
+        {!item.isPromoted && item.isFeatured && (
+          <View style={styles.featuredBadge}>
+            <Text style={styles.featuredBadgeText}>ویژه</Text>
+          </View>
         )}
-        <Text numberOfLines={1} style={[styles.code, { color: ui.muted, textAlign }]}>
-          {MARKET_TEXTS.productCode}: {item.code}
-        </Text>
-
-        {item.available ? (
-          <>
-            <Text
-              numberOfLines={1}
-              style={[
-                styles.price,
-                { color: item.bestPrice.verified ? ui.accent : ui.muted, textAlign },
-              ]}
-            >
-              {price}
-            </Text>
-
-            {!!item.cheapestStore && (
-              <Text numberOfLines={1} style={[styles.store, { color: ui.muted, textAlign }]}>
-                {item.cheapestStore.name}
-              </Text>
-            )}
-
-            <View style={[styles.footer, { flexDirection: rowDirection }]}>
-              <Text style={[styles.sellers, { color: ui.muted, textAlign }]}>
-                {toPersianDigits(item.sellersCount)} {MARKET_TEXTS.sellersLabel}
-              </Text>
-              <View style={[styles.badge, { backgroundColor: ui.surfaceAlt }]}>
-                <Text style={[styles.badgeText, { color: availabilityColor }]}>
-                  {availabilityText}
-                </Text>
-              </View>
-            </View>
-          </>
-        ) : (
-          <Text numberOfLines={1} style={[styles.unavailable, { color: ui.danger }]}>
-            {MARKET_TEXTS.unavailable}
-          </Text>
-        )}
-
-        <Text numberOfLines={2} style={[styles.guarantee, { color: ui.muted }]}>
-          {MARKET_TEXTS.guarantee}
-        </Text>
       </View>
+
+      <Text numberOfLines={2} style={styles.name}>{item.name}</Text>
+
+      {item.available ? (
+        <>
+          <Text numberOfLines={1} style={[styles.price, !item.bestPrice?.verified && styles.priceMuted]}>
+            {price}
+          </Text>
+          <View style={styles.footer}>
+            <Text numberOfLines={1} style={styles.store}>{storeLine}</Text>
+            <Pressable
+              onPress={() => setPriceAlert((value) => !value)}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="هشدار قیمت"
+            >
+              <Bell size={17} color={priceAlert ? TOROB.adBadge : TOROB.textSecondary} fill={priceAlert ? TOROB.adBadge : 'transparent'} />
+            </Pressable>
+            <Pressable
+              onPress={() => setFavorite((value) => !value)}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="علاقه‌مندی"
+            >
+              <Heart size={17} color={favorite ? TOROB.accent : TOROB.textSecondary} fill={favorite ? TOROB.accent : 'transparent'} />
+            </Pressable>
+          </View>
+        </>
+      ) : (
+        <Text numberOfLines={1} style={styles.unavailable}>{MARKET_TEXTS.unavailable}</Text>
+      )}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    borderWidth: 1,
+    backgroundColor: TOROB.card,
     borderRadius: 16,
-    overflow: 'hidden',
+    padding: 10,
     marginBottom: 12,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 3,
+  },
+  imageWrap: {
+    height: 150,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    overflow: 'hidden',
+    marginBottom: 10,
   },
   image: {
     width: '100%',
-    aspectRatio: 4 / 3,
+    height: '100%',
   },
   imagePlaceholder: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  content: {
-    padding: 12,
+  adBadge: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    backgroundColor: TOROB.adBadge,
+    borderRadius: 20,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
   },
+  adBadgeText: { color: '#000000', fontSize: 11, fontWeight: '800' },
+  featuredBadge: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    backgroundColor: TOROB.success,
+    borderRadius: 20,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  featuredBadgeText: { color: '#04140E', fontSize: 11, fontWeight: '800' },
   name: {
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  description: {
-    fontSize: 11,
-    lineHeight: 17,
-    marginTop: 4,
-  },
-  brand: {
-    fontSize: 11,
-    marginTop: 4,
-  },
-  code: {
-    fontSize: 10,
-    marginTop: 5,
+    color: TOROB.textPrimary,
+    fontSize: 13,
+    fontWeight: '600',
+    lineHeight: 21,
+    textAlign: 'right',
+    minHeight: 42,
   },
   price: {
-    fontSize: 15,
+    color: TOROB.textPrimary,
+    fontSize: 14,
     fontWeight: '800',
+    marginTop: 8,
+    textAlign: 'right',
+  },
+  priceMuted: { color: TOROB.textSecondary },
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
     marginTop: 8,
   },
   store: {
-    fontSize: 10,
-    marginTop: 4,
-  },
-  footer: {
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    marginTop: 10,
-  },
-  sellers: {
-    fontSize: 10,
-  },
-  badge: {
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  badgeText: {
-    fontSize: 10,
-    fontWeight: '700',
+    flex: 1,
+    color: TOROB.textSecondary,
+    fontSize: 11,
+    textAlign: 'right',
   },
   unavailable: {
+    color: TOROB.danger,
     fontSize: 13,
     fontWeight: '800',
-    textAlign: 'center',
-    marginTop: 10,
-  },
-  guarantee: {
-    fontSize: 10,
-    textAlign: 'center',
+    textAlign: 'right',
     marginTop: 10,
   },
 });

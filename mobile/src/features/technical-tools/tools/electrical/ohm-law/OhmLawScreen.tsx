@@ -299,7 +299,25 @@ export default function OhmLawScreen() {
               result
                 ? {
                     title: 'قانون اهم و توان',
-                    sections: [{ title: 'نتیجه', rows: rows.map((row) => ({ label: row.label, value: row.value })) }],
+                    sections: [
+                      {
+                        title: 'پارامترهای ورودی',
+                        rows: [
+                          { label: 'نوع شبکه', value: network === 'single' ? 'تک‌فاز' : network === 'three' ? 'سه‌فاز' : 'فشار متوسط' },
+                          { label: 'مرجع ولتاژ', value: voltageReference === 'lineToLine' ? 'فاز-فاز' : 'فاز-نول' },
+                          { label: 'نوع بار', value: loadType === 'inductive' ? 'سلفی' : 'خازنی' },
+                          { label: 'ولتاژ', value: `${voltage} V` },
+                          { label: 'جریان', value: current ? `${current} A` : '—' },
+                          { label: 'مقاومت R', value: resistance ? `${resistance} Ω` : '—' },
+                          { label: 'راکتانس X', value: reactance ? `${reactance} Ω` : '—' },
+                          { label: 'توان اکتیو P', value: activePower ? `${activePower}` : '—' },
+                          { label: 'توان راکتیو Q', value: reactivePower ? `${reactivePower}` : '—' },
+                          { label: 'توان ظاهری S', value: apparentPower ? `${apparentPower}` : '—' },
+                          { label: 'ضریب توان cos φ', value: powerFactor ? powerFactor : '—' },
+                        ],
+                      },
+                      { title: 'نتایج محاسبه', rows: rows.map((row) => ({ label: row.label, value: row.value })) },
+                    ],
                   }
                 : null
             )
