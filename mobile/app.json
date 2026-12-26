@@ -62,9 +62,11 @@
     },
     "ios": {
       "bundleIdentifier": "ir.handbookdistribution.app",
+      "buildNumber": "1",
       "infoPlist": {
         "NSFaceIDUsageDescription": "برای تأیید ورود و امضای چالش از Face ID استفاده می‌شود.",
-        "NSUserNotificationUsageDescription": "برای اطلاع‌رسانی درخواست‌های ورود جدید."
+        "NSUserNotificationUsageDescription": "برای اطلاع‌رسانی درخواست‌های ورود جدید.",
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "extra": {

@@ -35,6 +35,18 @@ export const detail = asyncHandler(async (req, res) => ok(res, (await service.ge
 
 export const content = asyncHandler(async (req, res) => {
   const { document, response } = await service.openDocumentContent(req.params.id, req.user, req.headers.range);
+  const etag = document.checksumSha256 ? `"${document.checksumSha256}"` : `W/"${document.id}-${document.updatedAt || ''}"`;
+  const lastModified = document.updatedAt ? new Date(document.updatedAt).toUTCString() : undefined;
+  res.setHeader('ETag', etag);
+  if (lastModified) res.setHeader('Last-Modified', lastModified);
+  res.setHeader('Cache-Control', 'private, no-cache');
+  res.setHeader('Vary', 'Authorization');
+  const ifNoneMatch = String(req.headers['if-none-match'] || '').split(',').map(value => value.trim());
+  if (ifNoneMatch.includes(etag) || ifNoneMatch.includes('*')) {
+    if (response.body?.cancel) await response.body.cancel().catch(() => {});
+    res.status(304);
+    return res.end();
+  }
   res.status(response.status);
   res.setHeader('Content-Type', document.mimeType);
   res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(document.originalName).replace(/['()*]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)}`);
@@ -45,7 +57,6 @@ export const content = asyncHandler(async (req, res) => {
   }
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
-  res.setHeader('Cache-Control', 'private, no-store');
   if (!response.body) return res.end();
   return pipeline(Readable.fromWeb(response.body), res);
 });

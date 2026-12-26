@@ -249,6 +249,8 @@ async function pollWebOnce(): Promise<void> {
 }
 
 function startWebRequestPoll(): void {
+  // Discovery polling only runs while at least one subscriber is registered
+  // (authenticated web users); it pauses when the tab is hidden (isAppActive).
   if (!isWeb() || webPollStarted) return;
   webPollStarted = true;
   idleRounds = 0;

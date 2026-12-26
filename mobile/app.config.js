@@ -1,4 +1,6 @@
 const appJson = require('./app.json');
+const withPdfCacheBackupExclusion = require('./plugins/withPdfCacheBackupExclusion');
+const withIosBackupExclusion = require('./plugins/withIosBackupExclusion');
 
 /**
  * Android blocks cleartext HTTP by default (usesCleartextTraffic=false).
@@ -17,17 +19,33 @@ module.exports = () => {
 
   return {
     ...config,
-    plugins: plugins.map(plugin => {
-      if (Array.isArray(plugin) && plugin[0] === 'expo-build-properties') {
-        return [
-          plugin[0],
-          {
-            ...(plugin[1] ?? {}),
-            android: { ...(plugin[1]?.android ?? {}), usesCleartextTraffic },
-          },
-        ];
-      }
-      return plugin;
-    }),
+    plugins: [
+      ...plugins.map(plugin => {
+        if (Array.isArray(plugin) && plugin[0] === 'expo-build-properties') {
+          return [
+            plugin[0],
+            {
+              ...(plugin[1] ?? {}),
+              android: { ...(plugin[1]?.android ?? {}), usesCleartextTraffic },
+            },
+          ];
+        }
+        return plugin;
+      }),
+      withPdfCacheBackupExclusion,
+      withIosBackupExclusion,
+      // رفع بلاکر iOS: ثبت plugin expo-location تا NSLocationWhenInUseUsageDescription تولید شود.
+      // فقط دسترسی foreground لازم است؛ permissionهای پس‌زمینه/حرکت غیرفعال شدند.
+      [
+        'expo-location',
+        {
+          locationWhenInUsePermission: 'برای ارسال موقعیت مکانی در گفتگوی همکاران و پروژه‌ها، برنامه به موقعیت شما نیاز دارد.',
+          locationAlwaysAndWhenInUsePermission: false,
+          locationAlwaysPermission: false,
+          motionUsagePermission: false,
+          locationFullAccuracyPermission: false,
+        },
+      ],
+    ],
   };
 };

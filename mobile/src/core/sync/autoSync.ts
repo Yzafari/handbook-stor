@@ -3,7 +3,9 @@ import type { AppStateStatus } from 'react-native';
 import * as Network from 'expo-network';
 import { runSync } from './transport';
 
-const FOREGROUND_SYNC_INTERVAL_MS = 60_000;
+// Sync poll interval for the foreground. Raised from 60s to 5min to cut idle
+// traffic; dirty check in transport skips push when outbox is empty.
+const FOREGROUND_SYNC_INTERVAL_MS = 300_000;
 
 /**
  * Start a low-frequency foreground sync for the authenticated account.

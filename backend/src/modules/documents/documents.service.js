@@ -11,6 +11,23 @@ import { JOB_ROLE_VALUES } from '../../config/job-roles.js';
 const MAX_FILE_BYTES = Number(process.env.DOCUMENT_MAX_FILE_BYTES || 100 * 1024 * 1024);
 const PUBLIC_FIELDS = { id: true, title: true, originalName: true, mimeType: true, sizeBytes: true, checksumSha256: true, visibility: true, description: true, pageCount: true, language: true, indexStatus: true, indexedAt: true, createdAt: true, updatedAt: true };
 
+// Adds version metadata so the mobile client can validate its offline cache.
+function withCacheMetadata(document) {
+  if (!document) return document;
+  const updatedAt = document.updatedAt instanceof Date ? document.updatedAt.toISOString() : document.updatedAt;
+  const version = document.checksumSha256 || updatedAt || document.id;
+  return {
+    ...document,
+    fileId: document.id,
+    version,
+    contentHash: document.checksumSha256 ?? null,
+    fileSize: document.sizeBytes,
+    contentType: document.mimeType,
+    updatedAt,
+    downloadUrl: `/api/v1/documents/${encodeURIComponent(document.id)}/content`,
+  };
+}
+
 function validateFile(file) {
   if (!file) throw new AppError(400, 'FILE_REQUIRED', 'فایل سند ارسال نشده است');
   if (!Number.isInteger(file.size) || file.size < 1) throw new AppError(400, 'EMPTY_FILE', 'فایل خالی قابل ثبت نیست');
@@ -90,7 +107,7 @@ export async function createDocument({ file, metadata, user }) {
         select: PUBLIC_FIELDS,
       });
       await tx.documentIndexJob.create({ data: { documentId: document.id } });
-      return document;
+      return withCacheMetadata(document);
     });
   } catch (error) {
     if (uploaded) await deleteDocumentFile(storageKey).catch(() => {});
@@ -124,7 +141,7 @@ export async function listDocuments({ cursor, limit = 20, user }) {
   });
   const hasMore = items.length > limit;
   const page = hasMore ? items.slice(0, limit) : items;
-  return { items: page, nextCursor: hasMore ? page.at(-1).id : null, hasMore };
+  return { items: page.map(withCacheMetadata), nextCursor: hasMore ? page.at(-1).id : null, hasMore };
 }
 
 export async function getAdminMetrics() {
@@ -164,14 +181,14 @@ export async function listAdminDocuments({ cursor, limit = 20, q, status, includ
   });
   const hasMore = items.length > limit;
   const page = hasMore ? items.slice(0, limit) : items;
-  return { items: page.map(({ indexJobs, ...document }) => ({ ...document, latestJob: indexJobs[0] ?? null })), nextCursor: hasMore ? page.at(-1).id : null, hasMore };
+  return { items: page.map(({ indexJobs, ...document }) => withCacheMetadata({ ...document, latestJob: indexJobs[0] ?? null })), nextCursor: hasMore ? page.at(-1).id : null, hasMore };
 }
 
 export async function getDocument(documentId, user) {
   const document = await prisma.document.findFirst({ where: { id: documentId, isActive: true }, select: { ...PUBLIC_FIELDS, storageKey: true, ownerId: true, accessJobRoles: true, isActive: true } });
   if (!document || !canAccessDocument(document, user)) throw new AppError(404, 'NOT_FOUND', 'سند یافت نشد');
   const { storageKey, ownerId, accessJobRoles, isActive, ...publicDocument } = document;
-  return { document: publicDocument, storageKey };
+  return { document: withCacheMetadata(publicDocument), storageKey };
 }
 
 export async function openDocumentContent(documentId, user, range) {
@@ -242,6 +259,6 @@ export async function getSearchDocumentsByIds(ids, user) {
         { visibility: 'PRIVATE', ownerId: user.id },
       ] };
   const docs = await prisma.document.findMany({ where, select: PUBLIC_FIELDS });
-  const byId = new Map(docs.map(doc => [doc.id, doc]));
+  const byId = new Map(docs.map(doc => [doc.id, withCacheMetadata(doc)]));
   return ids.map(id => byId.get(id)).filter(Boolean);
 }

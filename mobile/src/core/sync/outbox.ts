@@ -23,6 +23,16 @@ export type SyncTransport = {
   push: (operations: OutboxOperation[]) => Promise<PushResult>;
 };
 
+/** Returns true when the local outbox has unsynced work for this user. */
+export async function hasPendingOutbox(userId: string): Promise<boolean> {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<{ c: number }>(
+    `SELECT COUNT(*) AS c FROM outbox WHERE owner_user_id=? AND status IN ('PENDING','RETRY','SENDING')`,
+    [userId],
+  );
+  return Number(row?.c ?? 0) > 0;
+}
+
 export async function enqueueOperation(input: Omit<OutboxOperation, 'operationId' | 'createdAt'> & { userId: string }): Promise<string> {
   const db = await getDatabase();
   const operationId = randomUUID();

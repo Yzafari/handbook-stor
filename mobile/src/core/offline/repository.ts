@@ -186,26 +186,6 @@ export async function cacheDocument(input: {
   );
 }
 
-export async function getCachedDocumentEvictions(userId: string, keepDocumentId: string, maxDocuments = 25, maxBytes = 100 * 1024 * 1024): Promise<Array<{ documentId: string; localUri: string }>> {
-  const db = await getDatabase();
-  const rows = await db.getAllAsync<any>(
-    `SELECT document_id,local_uri,size_bytes FROM cached_documents WHERE owner_user_id=? AND local_uri IS NOT NULL
-     ORDER BY COALESCE(last_accessed_at,cached_at) ASC`, [userId],
-  );
-  let count = rows.length;
-  let bytes = rows.reduce((sum: number, row: any) => sum + Math.max(0, Number(row.size_bytes) || 0), 0);
-  const keepId = scopedLocalId(userId, keepDocumentId);
-  const evictions: Array<{ documentId: string; localUri: string }> = [];
-  for (const row of rows) {
-    if (count <= maxDocuments && bytes <= maxBytes) break;
-    if (row.document_id === keepId) continue;
-    evictions.push({ documentId: row.document_id.slice(userId.length + 1), localUri: row.local_uri });
-    count -= 1;
-    bytes -= Math.max(0, Number(row.size_bytes) || 0);
-  }
-  return evictions;
-}
-
 export async function listNotebookEntries(userId: string): Promise<Array<{ entryId: string; title: string; body: string; version: number; serverVersion: number; syncStatus: string; updatedAt: string; createdAt: string; category: string; pinned: boolean; projectId: string | null; attachments: NotebookAttachment[] }>> {
   const db = await getDatabase();
   const rows = await db.getAllAsync<any>(
@@ -263,14 +243,14 @@ export async function listCachedDocuments(userId: string): Promise<Array<{ docum
     localUri: row.local_uri, version: row.document_version, cachedAt: row.cached_at }));
 }
 
-export async function getCachedDocument(userId: string, documentId: string): Promise<{ metadata: any; localUri: string | null; version: string | null } | null> {
+export async function getCachedDocument(userId: string, documentId: string): Promise<{ metadata: any; localUri: string | null; version: string | null; contentHash: string | null; size: number; cachedAt: string | null } | null> {
   const db = await getDatabase();
-  const row = await db.getFirstAsync<any>('SELECT metadata_json,local_uri,document_version FROM cached_documents WHERE document_id=? AND owner_user_id=?',
+  const row = await db.getFirstAsync<any>('SELECT metadata_json,local_uri,document_version,content_hash,size_bytes,cached_at FROM cached_documents WHERE document_id=? AND owner_user_id=?',
     [scopedLocalId(userId, documentId), userId]);
   if (!row) return null;
   await db.runAsync('UPDATE cached_documents SET last_accessed_at=? WHERE document_id=? AND owner_user_id=?',
     [new Date().toISOString(), scopedLocalId(userId, documentId), userId]);
-  return { metadata: JSON.parse(row.metadata_json), localUri: row.local_uri, version: row.document_version };
+  return { metadata: JSON.parse(row.metadata_json), localUri: row.local_uri, version: row.document_version, contentHash: row.content_hash ?? null, size: Math.max(0, Number(row.size_bytes) || 0), cachedAt: row.cached_at ?? null };
 }
 
 export async function removeCachedDocument(userId: string, documentId: string): Promise<void> {

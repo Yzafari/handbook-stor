@@ -20,9 +20,10 @@ async function getCurrentUserState(userId) {
   });
   if (!user) return null;
   const state = { id: user.id, role: user.role, jobRole: user.jobRole ?? null, isActive: user.isActive, tokenVersion: user.tokenVersion ?? 0 };
-  // cache valid for 10 seconds; isActive change won't take effect until cache expires
+  // cache valid for 30 seconds; isActive change won't take effect until cache expires
   // admin path invalidates cache on update, so change propagates immediately there
-  await setCachedJson(cacheKey, state, 10);
+  // (logout/refresh already invalidate this cache where applicable)
+  await setCachedJson(cacheKey, state, 30);
   return state;
 }
 

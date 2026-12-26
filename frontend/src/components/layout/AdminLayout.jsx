@@ -250,8 +250,22 @@ export default function AdminLayout() {
   useEffect(() => {
     loadTicketUnread();
     loadVendorAlerts();
-    const vendorTimer = window.setInterval(loadVendorAlerts, 15000);
-    const timer = window.setInterval(loadTicketUnread, 20000);
+    const vendorTimer = window.setInterval(() => {
+      // Skip ticks while the admin tab is not visible to cut idle traffic.
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      loadVendorAlerts();
+    }, 15000);
+    const timer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      loadTicketUnread();
+    }, 20000);
+    // Catch up once when returning to the foreground.
+    const onVisibilityChange = () => {
+      if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+      loadTicketUnread();
+      loadVendorAlerts();
+    };
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibilityChange);
     const onUnreadChange = (event) => {
       if (typeof event?.detail === 'number') setUnreadTickets(event.detail);
     };
@@ -259,6 +273,7 @@ export default function AdminLayout() {
     return () => {
       window.clearInterval(timer);
       window.clearInterval(vendorTimer);
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('ticket-unread-changed', onUnreadChange);
     };
   }, [loadTicketUnread, loadVendorAlerts, location.pathname]);

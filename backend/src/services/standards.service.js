@@ -8,14 +8,31 @@ function baseName(key) {
   return key.split('/').pop() || key;
 }
 
+function versionOfObject(object) {
+  const etag = typeof object.ETag === 'string' ? object.ETag.replace(/"/g, '') : '';
+  if (etag) return etag;
+  const updatedAt = object.LastModified ? object.LastModified.toISOString() : '';
+  return `${Number(object.Size ?? 0)}-${updatedAt}`;
+}
+
 async function toPublicStandard(object) {
   const key = object.Key;
+  const size = Number(object.Size ?? 0);
+  const updatedAt = object.LastModified ? object.LastModified.toISOString() : null;
+  const version = versionOfObject(object);
   return {
     id: key,
     key,
+    fileId: key,
     fileName: baseName(key),
-    size: Number(object.Size ?? 0),
-    lastModified: object.LastModified ? object.LastModified.toISOString() : null,
+    size,
+    fileSize: size,
+    lastModified: updatedAt,
+    updatedAt,
+    version,
+    contentHash: version,
+    etag: typeof object.ETag === 'string' ? object.ETag : null,
+    contentType: 'application/pdf',
     downloadUrl: await createDownloadUrl(key),
     available: true,
   };
@@ -55,7 +72,9 @@ export async function findStandardByKey(key) {
   return {
     id: decoded,
     key: decoded,
+    fileId: decoded,
     fileName: baseName(decoded),
+    contentType: 'application/pdf',
     downloadUrl: await createDownloadUrl(decoded),
     available: true,
   };

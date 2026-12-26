@@ -73,21 +73,11 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
   useEffect(() => {
     if (sessionAuthenticated || loading) return;
     let active = true;
-    let interval: ReturnType<typeof setInterval> | null = null;
-
-    const stopInterval = () => {
-      if (interval !== null) {
-        clearInterval(interval);
-        interval = null;
-      }
-    };
 
     const retry = async () => {
-      // Without a refresh token there is nothing to restore, so stop polling.
-      if (!(await readRefreshToken())) {
-        stopInterval();
-        return;
-      }
+      // Without a refresh token there is nothing to restore, so do not call
+      // /auth/refresh (avoids idle traffic when signed out).
+      if (!(await readRefreshToken())) return;
       const restored = await restoreAuthenticatedUser();
       if (active && restored) {
         setUser(restored);
@@ -95,16 +85,13 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
       }
     };
 
-    const subscription = AppState.addEventListener('change', (state: AppStateStatus) => { if (state === 'active') void retry(); });
-
-    // Start the 60s interval only when a refresh token exists.
-    void readRefreshToken().then(hasToken => {
-      if (active && hasToken) {
-        interval = setInterval(() => { if (AppState.currentState === 'active') void retry(); }, 60_000);
-      }
+    // Restore once on background -> active transitions. No periodic polling:
+    // refresh happens on demand via the 401 interceptor (single-flight).
+    const subscription = AppState.addEventListener('change', (state: AppStateStatus) => {
+      if (state === 'active') void retry();
     });
 
-    return () => { active = false; stopInterval(); subscription.remove(); };
+    return () => { active = false; subscription.remove(); };
   }, [sessionAuthenticated, loading]);
 
   const login = useCallback(async (phoneNumber: string, password: string) => {

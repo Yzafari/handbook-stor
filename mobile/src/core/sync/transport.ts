@@ -1,7 +1,7 @@
 import { api } from '../network/api';
 import { getDatabase } from '../database';
 import { randomUUID } from 'expo-crypto';
-import { syncOutbox } from './outbox';
+import { syncOutbox, hasPendingOutbox } from './outbox';
 import type { OutboxOperation, PushResult } from './outbox';
 import { syncOcrQueue } from '../ocr/queue';
 const scopedLocalId = (userId: string, id: string) => `${userId}:${id}`;
@@ -105,11 +105,14 @@ async function applyRemotePage(userId: string, records: PullRecord[]): Promise<v
 async function performSync(userId: string): Promise<SyncResult> {
   let accepted = 0;
   let conflicts = 0;
-  for (let batch = 0; batch < 10; batch += 1) {
-    const result = await syncOutbox(userId, transport, 50);
-    accepted += result.accepted;
-    conflicts += result.conflicts;
-    if (result.accepted === 0) break;
+  // Dirty check: only push when the local outbox has pending work.
+  if (await hasPendingOutbox(userId)) {
+    for (let batch = 0; batch < 10; batch += 1) {
+      const result = await syncOutbox(userId, transport, 50);
+      accepted += result.accepted;
+      conflicts += result.conflicts;
+      if (result.accepted === 0) break;
+    }
   }
   await syncOcrQueue(userId).catch(() => {});
   const db = await getDatabase();

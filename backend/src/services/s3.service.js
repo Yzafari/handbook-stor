@@ -57,7 +57,7 @@ export async function listStandardObjects(prefix = '') {
 export async function createDownloadUrl(key, expiresIn = env.S3_PRESIGN_EXPIRES_SECONDS) {
   return getSignedUrl(
     getClient(),
-    new GetObjectCommand({ Bucket: env.S3_BUCKET_NAME, Key: key }),
+    new GetObjectCommand({ Bucket: env.S3_BUCKET_NAME, Key: key, ResponseContentType: 'application/pdf' }),
     { expiresIn },
   );
 }
