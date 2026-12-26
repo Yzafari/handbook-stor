@@ -6,6 +6,7 @@ import {
   withDefaultPlans,
   type MySubscription,
   type SubscriptionPlan,
+  type SubscriptionStatusPayload,
 } from './subscriptionPlans';
 
 export type PaymentRequestResult = {
@@ -24,6 +25,13 @@ export async function fetchSubscriptionPlans(): Promise<SubscriptionPlan[]> {
 export async function fetchMySubscription(): Promise<MySubscription | null> {
   const response = await api.get('/subscriptions/me');
   return extractSubscription(response.data);
+}
+
+/** Server-computed trial/subscription status from GET /subscription/status. */
+export async function fetchSubscriptionStatus(): Promise<SubscriptionStatusPayload | null> {
+  const response = await api.get('/subscription/status');
+  const payload = response.data?.data ?? response.data;
+  return payload && typeof payload === 'object' ? (payload as SubscriptionStatusPayload) : null;
 }
 
 /**

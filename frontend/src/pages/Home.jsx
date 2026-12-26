@@ -1,11 +1,12 @@
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Bell, BellOff, Calculator, Camera, ChevronLeft, ChevronRight, ClipboardList,
-  CreditCard, FileText, Gamepad2, Link2, MessageCircle, Search, ShieldCheck, Store,
+  CreditCard, FileText, Gamepad2, Link2, Lock, MessageCircle, Search, ShieldCheck, Store,
   Users, Zap,
 } from 'lucide-react';
 
 import { useAuth } from '../hooks/useAuth';
+import { useSubscriptionStatus } from '../hooks/useSubscriptionStatus.js';
 import { useNotificationsEnabled } from '../hooks/useNotificationsEnabled.js';
 import { OpportunitiesSection } from '../features/opportunities/OpportunitiesSection.jsx';
 
@@ -20,6 +21,8 @@ const MODULES = [
 
 export default function Home() {
   const { user, isAuthenticated } = useAuth();
+  const subscription = useSubscriptionStatus();
+  const featureLocked = isAuthenticated && subscription.isExpired;
   const navigate = useNavigate();
   const [notificationsEnabled] = useNotificationsEnabled();
   const isRTL = true;
@@ -65,7 +68,30 @@ export default function Home() {
               </Link>
             </div>
           </div>
-          <h1 className="mt-2 text-2xl font-extrabold leading-9">{headline}</h1>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-extrabold leading-9">{headline}</h1>
+            {isAuthenticated && subscription.isTrial && (
+              <span className="inline-flex shrink-0 items-center rounded-full bg-amber-300/20 px-3 py-1 text-xs font-extrabold text-amber-200 ring-1 ring-amber-300/60">
+                نسخه آزمایشی
+              </span>
+            )}
+          </div>
+          {isAuthenticated && subscription.isExpired && (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <span className="text-sm font-bold text-rose-200">اشتراک منقضی شده است</span>
+              <Link
+                to="/pricing"
+                className="rounded-lg bg-amber-400 px-3 py-1 text-xs font-extrabold text-[#04121F]"
+              >
+                رفتن به فروشگاه
+              </Link>
+            </div>
+          )}
+          {isAuthenticated && subscription.showCountdown && (
+            <p className="mt-1.5 text-sm font-bold text-amber-200" data-testid="subscription-countdown">
+              {subscription.countdownText}
+            </p>
+          )}
         </div>
       </section>
 
@@ -103,8 +129,10 @@ export default function Home() {
             return (
               <Link
                 key={m.id}
-                to={m.to}
-                className={`group relative h-[132px] overflow-hidden rounded-[20px] p-3 text-white shadow-md transition hover:shadow-lg ${m.photo ? '' : 'bg-gradient-to-br ' + m.grad}`}
+                to={featureLocked ? '/pricing' : m.to}
+                aria-disabled={featureLocked || undefined}
+                data-locked={featureLocked ? 'true' : undefined}
+                className={`group relative h-[132px] overflow-hidden rounded-[20px] p-3 text-white shadow-md transition hover:shadow-lg ${m.photo ? '' : 'bg-gradient-to-br ' + m.grad} ${featureLocked ? 'opacity-70' : ''}`}
                 style={m.photo ? { backgroundImage: `url('/${m.photo}.jpg')`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
               >
                 <div className="absolute inset-0 bg-gradient-to-b from-[rgba(4,14,28,0.05)] to-[rgba(4,14,28,0.9)]" />
@@ -120,6 +148,12 @@ export default function Home() {
                   </div>
                   <span className="text-[14px] font-extrabold leading-5">{m.label}</span>
                 </div>
+                {featureLocked && (
+                  <span className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-1 bg-slate-950/55 text-xs font-extrabold text-white">
+                    <Lock className="h-5 w-5" />
+                    تمدید اشتراک
+                  </span>
+                )}
               </Link>
             );
           })}

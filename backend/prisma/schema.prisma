@@ -77,6 +77,10 @@ model User {
   tokenVersion     Int       @default(0)
   lockedUntil      DateTime?
   lastLoginAt      DateTime?
+  // 7-day trial window stored in UTC. Paid subscription expiry stays in
+  // Subscription.expiresAt; planType is derived by subscription-status.service.
+  trialStartedAt   DateTime?
+  trialEndsAt      DateTime?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
   isActive         Boolean   @default(true)

@@ -103,6 +103,22 @@ function isAuthEndpoint(url) {
   return AUTH_ENDPOINTS.some((endpoint) => target.includes(endpoint));
 }
 
+function isSubscriptionExpiredError(error) {
+  if (error?.response?.status !== 402) return false;
+  const data = error?.response?.data;
+  const code = data?.error?.code || data?.code;
+  return code === 'SUBSCRIPTION_EXPIRED';
+}
+
+function dispatchSubscriptionExpired(message) {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(
+    new CustomEvent('subscription:expired', {
+      detail: message || 'اشتراک شما منقضی شده است',
+    }),
+  );
+}
+
 function dispatchAuthLogout() {
   setAccessToken(null);
   if (typeof window !== 'undefined') {
@@ -154,6 +170,13 @@ api.interceptors.response.use(
   async (error) => {
     const originalRequest = error?.config;
     const status = error?.response?.status;
+
+    // Global subscription-expired handler: the provider redirects to the shop.
+    if (isSubscriptionExpiredError(error)) {
+      const data = error?.response?.data;
+      dispatchSubscriptionExpired(data?.error?.message || data?.message);
+      return Promise.reject(error);
+    }
 
     if (!originalRequest || isAuthEndpoint(originalRequest.url)) {
       return Promise.reject(error);

@@ -7,6 +7,7 @@ const router = express.Router();
 router.use(authenticate);
 
 router.get('/me', subscriptionController.mySubscription);
+router.get('/status', subscriptionController.subscriptionStatus);
 // Regular users cannot change their subscription; only SUPER_ADMIN does that
 // from the admin panel.
 

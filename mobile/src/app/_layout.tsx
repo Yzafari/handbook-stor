@@ -12,6 +12,7 @@ import { StatusBar } from 'expo-status-bar';
 import { ErrorBoundary } from '../core/components/ErrorBoundary';
 import { AuthProvider } from '../core/auth/AuthContext';
 import { GuestAccessProvider } from '../core/guest/GuestAccessContext';
+import { SubscriptionStatusProvider } from '../features/subscription/SubscriptionStatusContext';
 import { GuestGuard } from '../core/guest/GuestGuard';
 import { AppSettingsProvider, useAppSettings } from '../core/settings/AppSettingsContext';
 import { ThemeProvider } from '../core/theme/ThemeContext';
@@ -96,14 +97,16 @@ export default function RootLayout() {
     <AppSettingsProvider>
       <ThemeProvider>
         <AuthProvider>
-          <GuestAccessProvider>
-            <ErrorBoundary>
-              <GuestGuard>
-                <PushBootstrap />
-                <AppNavigator />
-              </GuestGuard>
-            </ErrorBoundary>
-          </GuestAccessProvider>
+          <SubscriptionStatusProvider>
+            <GuestAccessProvider>
+              <ErrorBoundary>
+                <GuestGuard>
+                  <PushBootstrap />
+                  <AppNavigator />
+                </GuestGuard>
+              </ErrorBoundary>
+            </GuestAccessProvider>
+          </SubscriptionStatusProvider>
         </AuthProvider>
       </ThemeProvider>
     </AppSettingsProvider>

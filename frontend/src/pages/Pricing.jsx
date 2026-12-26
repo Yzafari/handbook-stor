@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import PlanCards from '../components/common/PlanCards';
 import { getPlans } from '../services/plan.service';
 import { formatToman } from '../utils/format';
@@ -11,6 +12,8 @@ const faqs = [
 ];
 
 export default function Pricing() {
+  const location = useLocation();
+  const expiredNotice = location.state?.message || (new URLSearchParams(location.search).get('expired') === '1' ? 'اشتراک شما منقضی شده است' : '');
   const [plans, setPlans] = useState([]);
   const [openFaq, setOpenFaq] = useState(null);
 
@@ -36,6 +39,11 @@ export default function Pricing() {
 
   return (
     <div>
+      {expiredNotice && (
+        <div role="alert" className="mx-auto mt-4 max-w-3xl rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-center text-sm font-bold text-amber-900">
+          {expiredNotice}؛ برای ادامه استفاده، اشتراک خود را تمدید کنید.
+        </div>
+      )}
       <section className="section">
         <div className="container">
           <h1 className="section__title">پلن‌های اشتراک</h1>

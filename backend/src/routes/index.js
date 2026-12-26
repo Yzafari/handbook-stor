@@ -10,16 +10,22 @@ import calculationHistoryRoutes from './calculationHistory.routes.js';
 import deviceRoutes from './devices.routes.js';
 import ticketsRoutes from './tickets.routes.js';
 import notificationCampaignRoutes from './notification-campaign.routes.js';
+import { requireActiveSubscription } from '../middlewares/subscription-gate.middleware.js';
 
 const router = Router();
 
 router.get('/health', (req, res) => ok(res, { status: 'up' }));
+
+// Subscription gate runs once for every route below. Allowed paths (auth,
+// subscription status, plans/payment, market, profile, admin) pass through.
+router.use(requireActiveSubscription);
 
 // Stricter per-IP limiters are applied here so route pieces cannot forget them.
 router.use('/auth', authRoutes);
 router.use('/users', userRoutes);
 router.use('/plans', planRoutes);
 router.use('/subscriptions', subscriptionRoutes);
+router.use('/subscription', subscriptionRoutes);
 router.use('/payment', paymentRoutes);
 router.use('/admin', adminRoutes);
 router.use('/calculation-history', calculationHistoryRoutes);

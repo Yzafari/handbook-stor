@@ -5,7 +5,7 @@ import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Bell, BellOff, Calculator, Camera, ChevronLeft, ChevronRight, ClipboardList, CreditCard,
-  FileText, Gamepad2, Link2, MessageCircle, Search, ShieldCheck, Store, Users, Zap,
+  FileText, Gamepad2, Link2, Lock, MessageCircle, Search, ShieldCheck, Store, Users, Zap,
   type LucideIcon,
 } from 'lucide-react-native';
 import { getApiBaseUrl } from '../core/network/api';
@@ -20,6 +20,7 @@ import { getUi, NAVY, photos, type Ui } from '../core/theme/gridhandUi';
 import { MARKET_TEXTS } from '../features/market/texts';
 import { MarketFeaturedCarousel } from '../features/market/MarketFeaturedCarousel';
 import { HomeOpportunitiesSection } from '../features/home/components/HomeOpportunitiesSection';
+import { useSubscriptionStatus } from '../features/subscription/SubscriptionStatusContext';
 
 const modules = getHomeModules();
 
@@ -45,6 +46,8 @@ export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
+  const subscriptionStatus = useSubscriptionStatus();
+  const featureLocked = Boolean(user) && subscriptionStatus.isExpired;
   const { locked: guestLocked } = useGuestAccess();
   const { t, notificationsEnabled } = useAppSettings();
   const { isDark, isRTL, rowDirection, textAlign } = useDesignTokens();
@@ -102,7 +105,30 @@ export default function HomeScreen() {
 			  </Pressable>
 			</View>
           </View>
-          <Text style={s.headline}>{headline}</Text>
+          <View style={s.headlineRow}>
+            <Text style={s.headline}>{headline}</Text>
+            {subscriptionStatus.badgeLabel && (
+              <View style={s.trialBadge}>
+                <Text style={s.trialBadgeText}>{subscriptionStatus.badgeLabel}</Text>
+              </View>
+            )}
+          </View>
+          {subscriptionStatus.expiredText && (
+            <View style={s.expiredRow}>
+              <Text style={s.expiredText}>{subscriptionStatus.expiredText}</Text>
+              <Pressable
+                style={s.expiredBtn}
+                onPress={() => router.push('/subscription' as Href)}
+                accessibilityRole="button"
+                accessibilityLabel="رفتن به فروشگاه"
+              >
+                <Text style={s.expiredBtnText}>رفتن به فروشگاه</Text>
+              </Pressable>
+            </View>
+          )}
+          {subscriptionStatus.countdownLabel && (
+            <Text style={s.countdownText}>{subscriptionStatus.countdownLabel}</Text>
+          )}
         </Backdrop>
 
         <Pressable style={s.search} onPress={() => router.push('/search')} accessibilityRole="search">
@@ -125,7 +151,7 @@ export default function HomeScreen() {
               const Icon = meta.icon;
               return (
                 <Pressable key={item.id} disabled={!live} style={[s.tileWrap, !live && { opacity: 0.72 }]}
-                  onPress={() => router.push(item.route as Href)} accessibilityRole="button" accessibilityLabel={moduleLabel(item)}>
+                  onPress={() => router.push((featureLocked ? '/subscription' : item.route) as Href)} accessibilityRole="button" accessibilityLabel={moduleLabel(item)}>
                   <Backdrop photo={meta.photo ? photos[meta.photo] : null} colors={meta.grad} style={s.tile}>
                     <LinearGradient colors={['rgba(4,14,28,0.05)', 'rgba(4,14,28,0.9)']} style={StyleSheet.absoluteFill} />
                     <View style={s.tileTop}>
@@ -133,6 +159,12 @@ export default function HomeScreen() {
                       <Chevron size={16} color="rgba(255,255,255,0.8)" />
                     </View>
                     <Text style={s.tileLabel} numberOfLines={2}>{moduleLabel(item)}</Text>
+                    {featureLocked && (
+                      <View style={s.lockOverlay}>
+                        <Lock size={18} color="#FFFFFF" />
+                        <Text style={s.lockText}>تمدید اشتراک</Text>
+                      </View>
+                    )}
                   </Backdrop>
                 </Pressable>
               );
@@ -212,7 +244,17 @@ const createStyles = (ui: Ui, row: 'row' | 'row-reverse', align: 'left' | 'right
   avatar: { width: 46, height: 46, borderRadius: 23, backgroundColor: 'rgba(255,255,255,0.16)', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.5)', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   avatarImage: { width: 46, height: 46, borderRadius: 23 },
   avatarText: { fontSize: 24 },
-  headline: { color: '#FFFFFF', fontSize: 24, lineHeight: 34, fontWeight: '800', marginTop: 26, textAlign: align },
+  headlineRow: { flexDirection: row, alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 26 },
+  headline: { color: '#FFFFFF', fontSize: 24, lineHeight: 34, fontWeight: '800', textAlign: align },
+  trialBadge: { backgroundColor: 'rgba(255,194,26,0.22)', borderWidth: 1, borderColor: 'rgba(255,194,26,0.7)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  trialBadgeText: { color: '#FFD866', fontSize: 11, fontWeight: '800' },
+  countdownText: { color: '#FFD866', fontSize: 13, fontWeight: '700', marginTop: 8, textAlign: align },
+  expiredRow: { flexDirection: row, alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 8 },
+  expiredText: { color: '#FCA5A5', fontSize: 13, fontWeight: '800', textAlign: align },
+  expiredBtn: { backgroundColor: '#FFC21A', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6 },
+  expiredBtnText: { color: '#04121F', fontSize: 12, fontWeight: '800' },
+  lockOverlay: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: 20, backgroundColor: 'rgba(4,14,28,0.58)', alignItems: 'center', justifyContent: 'center', gap: 4 },
+  lockText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
   search: { flexDirection: row, alignItems: 'center', gap: 10, marginTop: -26, marginHorizontal: 16, paddingHorizontal: 14, minHeight: 54, borderRadius: 18, backgroundColor: ui.surface, borderWidth: 1, borderColor: ui.border, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 6 },
   searchText: { flex: 1, color: ui.muted, fontSize: 13, textAlign: align },
   cameraBtn: { width: 36, height: 36, borderRadius: 12, backgroundColor: ui.accentSoft, alignItems: 'center', justifyContent: 'center' },

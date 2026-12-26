@@ -16,6 +16,78 @@ export type SubscriptionPlan = {
   features: string[];
 };
 
+export type SubscriptionStatusPayload = {
+  status?: string;
+  planType?: string;
+  expiresAt?: string | null;
+  daysRemaining?: number;
+  serverTime?: string;
+};
+
+export const SUBSCRIPTION_DAY_MS = 24 * 60 * 60 * 1000;
+export const SUBSCRIPTION_EXPIRING_DAYS = 10;
+export const TRIAL_BADGE_LABEL = 'نسخه آزمایشی';
+export const SUBSCRIPTION_EXPIRED_TEXT = 'اشتراک منقضی شده است';
+
+function parseIsoTime(value: unknown): number | null {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? time : null;
+}
+
+/** Difference between device clock and server clock at fetch time. */
+export function clockOffsetFromStatus(data: SubscriptionStatusPayload | null | undefined, localReceivedAtMs: number = Date.now()): number {
+  const server = parseIsoTime(data?.serverTime);
+  return server === null ? 0 : localReceivedAtMs - server;
+}
+
+/** Server-clock corrected remaining days, never negative. */
+export function statusDaysRemaining(data: SubscriptionStatusPayload | null | undefined, localNowMs: number = Date.now(), clockOffsetMs: number = 0): number {
+  if (!data) return 0;
+  if (data.status === 'expired' || data.status === 'none') return 0;
+  const expires = parseIsoTime(data.expiresAt);
+  if (expires === null) return 0;
+  const serverNow = localNowMs - clockOffsetMs;
+  return Math.max(0, Math.ceil((expires - serverNow) / SUBSCRIPTION_DAY_MS));
+}
+
+/** Re-evaluates status locally between server fetches (clock-corrected). */
+export function effectiveSubscriptionStatus(data: SubscriptionStatusPayload | null | undefined, localNowMs: number = Date.now(), clockOffsetMs: number = 0): string | null {
+  if (!data) return null;
+  const status = data.status ?? null;
+  if (status === 'trial' || status === 'expiring' || status === 'active') {
+    const expires = parseIsoTime(data.expiresAt);
+    if (expires !== null) {
+      const serverNow = localNowMs - clockOffsetMs;
+      if (expires <= serverNow) return 'expired';
+      if (status === 'active') {
+        const days = Math.max(0, Math.ceil((expires - serverNow) / SUBSCRIPTION_DAY_MS));
+        if (days > 0 && days <= SUBSCRIPTION_EXPIRING_DAYS) return 'expiring';
+      }
+    }
+  }
+  return status;
+}
+
+export function isSubscriptionExpired(status: string | null | undefined): boolean {
+  return status === 'expired' || status === 'none';
+}
+
+export function trialBadgeLabel(status: string | null | undefined): string | null {
+  return status === 'trial' ? TRIAL_BADGE_LABEL : null;
+}
+
+export function subscriptionCountdownLabel(status: string | null | undefined, daysRemaining: number): string | null {
+  if (!status || isSubscriptionExpired(status)) return null;
+  if (status !== 'trial' && status !== 'expiring' && status !== 'active') return null;
+  if (!Number.isFinite(daysRemaining) || daysRemaining <= 0 || daysRemaining > SUBSCRIPTION_EXPIRING_DAYS) return null;
+  return `${toPersianNumber(daysRemaining)} روز مانده به پایان اشتراک`;
+}
+
+export function subscriptionExpiredText(status: string | null | undefined): string | null {
+  return isSubscriptionExpired(status) ? SUBSCRIPTION_EXPIRED_TEXT : null;
+}
+
 export type MySubscription = {
   id?: string;
   status?: string;

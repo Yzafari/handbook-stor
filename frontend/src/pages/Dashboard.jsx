@@ -20,6 +20,7 @@ import { LoadingState, ErrorState } from '../components/common/PageState.jsx';
 import api, { getErrorMessage } from '../utils/api.js';
 import { useAuth } from '../hooks/useAuth.js';
 import { useToast } from '../hooks/useToast.js';
+import { useSubscriptionStatus } from '../hooks/useSubscriptionStatus.js';
 import { formatJalaliDate, formatToman, toPersianDigits } from '../utils/format.js';
 
 const QUICK_ACCESS = [
@@ -35,6 +36,7 @@ const QUICK_ACCESS = [
 
 export default function Dashboard() {
   const { user, hasAnyRole } = useAuth();
+  const subscriptionStatus = useSubscriptionStatus();
   const toast = useToast();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -84,7 +86,25 @@ export default function Dashboard() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-black text-slate-900 dark:text-white">سلام، {displayName}</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-black text-slate-900 dark:text-white">سلام، {displayName}</h1>
+            {subscriptionStatus.isTrial && (
+              <span className="inline-flex shrink-0 items-center rounded-full bg-amber-100 px-3 py-1 text-xs font-extrabold text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
+                نسخه آزمایشی
+              </span>
+            )}
+          </div>
+          {subscriptionStatus.isExpired && (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <span className="text-sm font-bold text-rose-600 dark:text-rose-300">اشتراک منقضی شده است</span>
+              <Link to="/pricing" className="rounded-lg bg-amber-500 px-3 py-1 text-xs font-extrabold text-slate-950">
+                رفتن به فروشگاه
+              </Link>
+            </div>
+          )}
+          {subscriptionStatus.showCountdown && (
+            <p className="mt-1.5 text-sm font-bold text-amber-700 dark:text-amber-300">{subscriptionStatus.countdownText}</p>
+          )}
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">نمای کلی حساب و دسترسی سریع به بخش‌های برنامه.</p>
         </div>
         <div className="flex flex-wrap gap-2">

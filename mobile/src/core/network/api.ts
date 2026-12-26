@@ -46,10 +46,18 @@ export const api = axios.create({ timeout: 20000, headers: { Accept: 'applicatio
 let accessToken: string | null = null;
 let refreshPromise: Promise<any> | null = null;
 let authExpiredHandler: (() => void) | null = null;
+let subscriptionExpiredHandler: ((message?: string) => void) | null = null;
 
 export function setAccessToken(token: string | null) { accessToken = token; }
 export function getAccessToken() { return accessToken; }
 export function setAuthExpiredHandler(handler: (() => void) | null) { authExpiredHandler = handler; }
+export function setSubscriptionExpiredHandler(handler: ((message?: string) => void) | null) { subscriptionExpiredHandler = handler; }
+
+function isSubscriptionExpiredError(error: AxiosError): boolean {
+  if (error.response?.status !== 402) return false;
+  const data = error.response.data as any;
+  return (data?.error?.code || data?.code) === 'SUBSCRIPTION_EXPIRED';
+}
 
 async function refreshSession(): Promise<any> {
   if (!refreshPromise) {
@@ -96,6 +104,12 @@ api.interceptors.request.use(async (request: InternalAxiosRequestConfig) => {
 });
 
 api.interceptors.response.use((response: any) => response, async (error: AxiosError) => {
+  // Global subscription-expired handler: the provider redirects to the shop.
+  if (isSubscriptionExpiredError(error)) {
+    const data = error.response?.data as any;
+    subscriptionExpiredHandler?.(data?.error?.message || data?.message);
+    throw error;
+  }
   const request = error.config as (InternalAxiosRequestConfig & { _retry?: boolean }) | undefined;
   const authEndpoint = /\/auth\/(login|register|refresh|logout)(\?|$)/.test(request?.url ?? '');
   if (!request || error.response?.status !== 401 || request._retry || authEndpoint) throw error;

@@ -11,13 +11,17 @@ import ticketsRoutes from '../tickets.routes.js';
 import safetyRoutes from '../safety.routes.js';
 import standardsRoutes from '../standards.routes.js';
 import { discoverAndRegisterModules, mountRegisteredModules } from '../../core/module-registry.js';
+import { requireActiveSubscription } from '../../middlewares/subscription-gate.middleware.js';
 
 const router = Router();
 router.get('/health', (req, res) => ok(res, { status: 'up', apiVersion: 'v1' }));
+// Subscription gate covers every v1 route, including mounted modules.
+router.use(requireActiveSubscription);
 router.use('/auth', authRoutes);
 router.use('/users', userRoutes);
 router.use('/plans', planRoutes);
 router.use('/subscriptions', subscriptionRoutes);
+router.use('/subscription', subscriptionRoutes);
 router.use('/payment', paymentRoutes);
 router.use('/calculation-history', calculationHistoryRoutes);
 router.use('/devices', deviceRoutes);

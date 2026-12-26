@@ -34,11 +34,18 @@ import { ThemeToggle } from '../common/ThemeToggle.jsx';
 import api from '../../utils/api.js';
 import { fetchNotifications } from '../../services/notifications.service.js';
 import { fetchMySubscription } from '../../services/subscription.service.js';
+import { useSubscriptionStatus } from '../../hooks/useSubscriptionStatus.js';
+import SubscriptionExpiredNotice from '../common/SubscriptionExpiredNotice.jsx';
 import { useNotificationsEnabled } from '../../hooks/useNotificationsEnabled.js';
 import { formatJalaliDate, toPersianDigits } from '../../utils/format.js';
 import { subscribeRealtime, subscribeRoom, unsubscribeRoom } from '../../utils/realtime.js';
 
 const ADMIN_ROLES = ['ADMIN', 'SUPER_ADMIN'];
+const OPEN_WHEN_EXPIRED = ['/market', '/subscription', '/profile', '/settings', '/checkout', '/payment', '/pricing', '/notifications', '/seller', '/store', '/user'];
+
+function isOpenWhenExpired(pathname = '') {
+  return OPEN_WHEN_EXPIRED.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
 
 const SUBSCRIPTION_LABELS = {
   ACTIVE: 'فعال',
@@ -179,6 +186,7 @@ function SidebarContent({ user, isAdmin, onNavigate, onLogout, logoutLoading }) 
 
 export default function DashboardLayout() {
   const { user, logout, hasAnyRole } = useAuth();
+  const subscriptionStatus = useSubscriptionStatus();
   const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
@@ -285,6 +293,7 @@ export default function DashboardLayout() {
   };
 
   const subStatus = subscription?.status || (subscription === null ? 'NONE' : null);
+  const featureBlocked = subscriptionStatus.isExpired && !isAdmin && !isOpenWhenExpired(location.pathname);
 
   return (
     <div dir="rtl" className="min-h-screen bg-slate-50 dark:bg-slate-950">
@@ -437,7 +446,7 @@ export default function DashboardLayout() {
         </header>
 
         <div className="mx-auto w-full max-w-[1600px] p-4 sm:p-6 lg:p-8">
-          <Outlet />
+          {featureBlocked ? <SubscriptionExpiredNotice /> : <Outlet />}
         </div>
       </div>
     </div>

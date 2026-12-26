@@ -14,6 +14,7 @@ import { createNotification } from './notification.service.js';
 import { deleteCachedJson } from './cache/redis-cache.js';
 import { AUDIT_ACTIONS, AUTH } from '../config/constants.js';
 import { parseUserAgent } from '../utils/user-agent.util.js';
+import { newTrialFields } from './subscription-status.service.js';
 
 // SESSION POLICY: last login wins.
 // Every successful password login revokes all active refresh tokens of the
@@ -108,6 +109,7 @@ export async function register(data) {
         phoneEncrypted: encrypt(normalized),
         phoneHash: hashPhone(normalized),
         role: 'USER',
+        ...newTrialFields(),
       },
     });
     await logEvent({ action: AUDIT_ACTIONS.REGISTER, entity: 'User', entityId: user.id });
@@ -132,6 +134,7 @@ export async function register(data) {
       province: data.province ?? null,
       phoneEncrypted: null,
       role: 'USER',
+      ...newTrialFields(),
     },
   });
   await logEvent({ action: AUDIT_ACTIONS.REGISTER, entity: 'User', entityId: user.id });
@@ -562,6 +565,7 @@ async function createPhoneAccount({ phoneNumber, password, fullName, name, provi
         phoneEncrypted: encrypt(normalized),
         phoneHash: hashPhone(normalized),
         role: 'USER',
+        ...newTrialFields(),
       },
     });
   } catch (error) {

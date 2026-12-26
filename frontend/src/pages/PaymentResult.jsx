@@ -4,6 +4,7 @@ import { getPayment } from '../services/payment.service';
 import { formatToman, formatJalaliDate } from '../utils/format';
 import Loader from '../components/common/Loader';
 import { useAuth } from '../hooks/useAuth';
+import { notifySubscriptionRefresh } from '../features/subscription/subscriptionStatus.js';
 
 export default function PaymentResult() {
   const [searchParams] = useSearchParams();
@@ -38,7 +39,11 @@ export default function PaymentResult() {
     getPayment(paymentId)
       .then((data) => {
         if (!mounted) return;
-        setPayment(data?.payment || data);
+        const nextPayment = data?.payment || data;
+        setPayment(nextPayment);
+        // A verified payment activates the subscription on the server. Ask the
+        // status context to re-fetch so access opens right away.
+        if (nextPayment?.status === 'SUCCESS') notifySubscriptionRefresh();
       })
       .catch((err) => {
         if (mounted) setError(err?.response?.data?.error?.message || 'خطا در دریافت اطلاعات پرداخت.');

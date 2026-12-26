@@ -45,6 +45,18 @@ describe('PaymentResult', () => {
     expect(screen.getByText('۲۵۰٬۰۰۰ تومان')).toBeInTheDocument();
   });
 
+  it('asks the subscription status to refresh after a verified successful payment', async () => {
+    paymentService.getPayment.mockResolvedValue({
+      payment: { id: 'pay-1', status: 'SUCCESS', amountToman: 250000, refId: 'REF123' },
+    });
+    const listener = vi.fn();
+    window.addEventListener('subscription:refresh', listener);
+    renderAt('?status=success&paymentId=pay-1');
+    await waitFor(() => expect(screen.getByText('پرداخت موفق')).toBeInTheDocument());
+    window.removeEventListener('subscription:refresh', listener);
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
   it('shows failure when query says success but API says FAILED', async () => {
     paymentService.getPayment.mockResolvedValue({
       payment: {

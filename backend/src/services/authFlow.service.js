@@ -5,6 +5,7 @@ import { signAccessToken, generateRefreshToken, hashToken } from '../utils/jwt.u
 import { logEvent } from './audit.service.js';
 import logger from '../utils/logger.util.js';
 import redis from '../config/redis.js';
+import { newTrialFields } from './subscription-status.service.js';
 
 const PENDING_TTL_MS = 5 * 60 * 1000;
 const STATUS_PROOF_TTL_MS = 5 * 60 * 1000;
@@ -199,7 +200,7 @@ async function findOrCreateUser(identifier) {
   let user = await prisma.user.findUnique({ where: { identifier } });
   if (!user) {
     user = await prisma.user.create({
-      data: { identifier, name: identifier, status: 'Active', role: 'USER' },
+      data: { identifier, name: identifier, status: 'Active', role: 'USER', ...newTrialFields() },
     });
   }
   return user;

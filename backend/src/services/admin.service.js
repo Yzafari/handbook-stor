@@ -1239,6 +1239,9 @@ export async function resetUserAccount({ id, actor, req } = {}) {
         avatarUrl: null,
         status: 'Reset',
         isActive: false,
+        // Clear the trial window so a new registration starts a fresh 7-day trial.
+        trialStartedAt: null,
+        trialEndsAt: null,
         failedLoginCount: 0,
         lockedUntil: null,
         lastLoginAt: null,
