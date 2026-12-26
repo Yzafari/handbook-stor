@@ -1,6 +1,8 @@
 import prisma from '../config/database.js';
 import { AppError } from '../utils/response.util.js';
-import { encrypt } from '../utils/hash.util.js';
+import { encrypt, hashPassword } from '../utils/hash.util.js';
+import { randomUUID } from 'node:crypto';
+import { parseUserAgent, buildReadableDevice } from '../utils/user-agent.util.js';
 import { logEvent } from './audit.service.js';
 import { toPublicPayment } from './payment.service.js';
 import { toPublicSubscription, activateSubscription } from './subscription.service.js';
@@ -1196,6 +1198,124 @@ export async function resetUserSubscription({ id, actor, req } = {}) {
   });
   await safeLog({ userId: actor?.id, action: 'ADMIN_SUBSCRIPTION_RESET', entity: 'User', entityId: userId, req });
   return { userId, reset: true };
+}
+
+export async function resetUserAccount({ id, actor, req } = {}) {
+  const role = String(actor?.role || '').toUpperCase();
+  if (role !== 'ADMIN' && role !== 'SUPER_ADMIN') {
+    throw new AppError(403, 'FORBIDDEN', 'این عملیات فقط برای ادمین و سوپر ادمین مجاز است');
+  }
+  const userId = ensureId(id, 'شناسه کاربر');
+  if (actor?.id === userId) {
+    throw new AppError(400, 'SELF_MODIFICATION_BLOCKED', 'مدیر نمی‌تواند حساب خودش را ریفرش کند');
+  }
+  const existing = await prisma.user.findUnique({ where: { id: userId } });
+  if (!existing) throw new AppError(404, 'NOT_FOUND', 'کاربر یافت نشد');
+  if (existing.role === 'SUPER_ADMIN' && role !== 'SUPER_ADMIN') {
+    throw new AppError(403, 'FORBIDDEN', 'ریفرش مدیر ارشد توسط ادمین مجاز نیست');
+  }
+
+  // Soft reset: the row stays (projects, orders and logs still reference it),
+  // but every login identifier is cleared and the password is replaced by a
+  // random hash, so the same phone number can register again as a new account
+  // and the old password never works. All sessions are revoked in the same
+  // transaction and tokenVersion is raised.
+  const randomHash = await hashPassword(randomUUID());
+  const now = new Date();
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: userId },
+      data: {
+        email: null,
+        phoneNumber: null,
+        phoneEncrypted: null,
+        phoneHash: null,
+        identifier: null,
+        chatAlias: null,
+        password: randomHash,
+        name: null,
+        jobRole: null,
+        province: null,
+        avatarUrl: null,
+        status: 'Reset',
+        isActive: false,
+        failedLoginCount: 0,
+        lockedUntil: null,
+        lastLoginAt: null,
+        tokenVersion: { increment: 1 },
+      },
+    });
+    await tx.refreshToken.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: now },
+    });
+  });
+
+  try { await deleteCachedJson(`auth:user:${userId}`); } catch { /* cache is best effort */ }
+  await safeLog({
+    userId: actor?.id,
+    action: 'ADMIN_USER_RESET',
+    entity: 'User',
+    entityId: userId,
+    req,
+    metadata: { targetUserId: userId, resetAt: now.toISOString() },
+  });
+  return { userId, reset: true };
+}
+
+export async function listUserDevices(userId, filters = {}) {
+  const id = ensureId(userId, 'شناسه کاربر');
+  const page = safePage(filters.page, 1);
+  const limit = safeLimit(filters.limit, 10);
+  const user = await prisma.user.findUnique({ where: { id }, select: { id: true } });
+  if (!user) throw new AppError(404, 'NOT_FOUND', 'کاربر یافت نشد');
+
+  const where = { userId: id };
+  const status = String(filters.status ?? '').toLowerCase();
+  if (status === 'active') where.revokedAt = null;
+  else if (status === 'revoked') where.revokedAt = { not: null };
+
+  const [rows, total] = await Promise.all([
+    prisma.refreshToken.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      skip: (page - 1) * limit,
+      take: limit,
+      select: {
+        id: true, deviceId: true, platform: true, deviceModel: true, deviceType: true,
+        os: true, browser: true, ip: true, userAgent: true, lastActivityAt: true,
+        createdAt: true, revokedAt: true,
+      },
+    }),
+    prisma.refreshToken.count({ where }),
+  ]);
+
+  const items = rows.map((row) => {
+    // Old rows (before the device columns existed) are parsed on the fly.
+    const parsed = parseUserAgent(row.userAgent);
+    const deviceModel = row.deviceModel ?? parsed.deviceModel ?? null;
+    const os = row.os ?? parsed.os ?? null;
+    const browser = row.browser ?? parsed.browser ?? null;
+    const platform = row.deviceType ?? parsed.platform ?? 'unknown';
+    return {
+      id: row.id,
+      deviceId: row.deviceId ?? null,
+      platform,
+      clientPlatform: row.platform ?? 'WEB',
+      deviceModel,
+      os,
+      browser,
+      ip: row.ip ?? null,
+      userAgent: row.userAgent ?? null,
+      lastSeenAt: row.lastActivityAt ?? row.createdAt ?? null,
+      createdAt: row.createdAt,
+      revokedAt: row.revokedAt ?? null,
+      active: !row.revokedAt,
+      readableDevice: buildReadableDevice({ deviceModel, os, browser, platform }),
+    };
+  });
+
+  return { items, meta: paginationMeta(page, limit, total) };
 }
 
 // Activation codes (passwordless auth)

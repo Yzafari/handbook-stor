@@ -13,10 +13,35 @@ import { logEvent } from './audit.service.js';
 import { createNotification } from './notification.service.js';
 import { deleteCachedJson } from './cache/redis-cache.js';
 import { AUDIT_ACTIONS, AUTH } from '../config/constants.js';
+import { parseUserAgent } from '../utils/user-agent.util.js';
+
+// SESSION POLICY: last login wins.
+// Every successful password login revokes all active refresh tokens of the
+// user, raises tokenVersion and creates one new session in a single database
+// transaction. Old access tokens fail in the auth middleware because their
+// tokenVersion claim no longer matches. A wrong password never revokes a
+// session. Logout revokes only the presented refresh token. If multi-device
+// sessions are needed later, change createSession and see docs/SESSION_POLICY.md.
 
 // Reuse of a token rotated within this window is treated as a benign race
 // (e.g. two tabs refreshing at once) and does not revoke every session.
 const REUSE_WINDOW_MS = 10_000;
+
+/** Read device data for the session row from the request. */
+function sessionDeviceData(req, fallback = {}) {
+  const userAgent = req?.headers?.['user-agent'] ?? fallback.userAgent ?? null;
+  const parsed = parseUserAgent(userAgent);
+  const deviceId = req?.body?.deviceId ?? req?.headers?.['x-device-id'] ?? fallback.deviceId ?? null;
+  return {
+    ip: req?.ip ?? fallback.ip ?? null,
+    userAgent: userAgent ? String(userAgent).slice(0, 2000) : null,
+    deviceId: deviceId ? String(deviceId).slice(0, 128) : null,
+    deviceModel: parsed.deviceModel ?? fallback.deviceModel ?? null,
+    deviceType: parsed.platform ?? fallback.deviceType ?? 'unknown',
+    os: parsed.os ?? fallback.os ?? null,
+    browser: parsed.browser ?? fallback.browser ?? null,
+  };
+}
 
 // Dummy hash for timing protection when the account does not exist.
 // It is produced once with the same cost factor as real passwords, so a login
@@ -161,52 +186,57 @@ export async function login({ email, password, platform }, req = null) {
     throw new AppError(401, 'UNAUTHORIZED', 'ایمیل یا رمز عبور اشتباه است');
   }
 
-    const {
-    token: refreshToken,
-    tokenHash,
-    expiresAt,
-  } = generateRefreshToken();
+  return createSession({ user, platform: loginPlatform, req });
+}
 
-  // A new sign-in moves tokenVersion forward, so any pending password-reset
-  // link issued before this login stops working.
-  const nextTokenVersion = Number(user.tokenVersion ?? 0) + 1;
+/**
+ * Create a new session after the credentials are verified.
+ * Last login wins: all active sessions of this user are revoked inside the
+ * same transaction, then the new refresh token is created and tokenVersion is
+ * increased, so every older access token fails in the auth middleware.
+ */
+async function createSession({ user, platform, req }) {
+  const sessionPlatform = normalizePlatform(platform);
+  const { token: refreshToken, tokenHash, expiresAt } = generateRefreshToken();
+  const now = new Date();
+  const device = sessionDeviceData(req);
 
-  const nowTs = new Date();
-  try {
-    await prisma.$transaction(async (tx) => {
-      const existingSession = await tx.refreshToken?.findFirst?.({
-        where: { userId: user.id, platform: loginPlatform, revokedAt: null, expiresAt: { gt: nowTs } },
-      });
-      if (existingSession) {
-        throw new AppError(409, 'SESSION_CONFLICT', sessionConflictMessage(loginPlatform));
-      }
-      await tx.user.update({
-        where: { id: user.id },
-        data: {
-          failedLoginCount: 0,
-          lockedUntil: null,
-          lastLoginAt: new Date(),
-          tokenVersion: { increment: 1 },
-        },
-      });
-      await tx.refreshToken.create({
-        data: {
-          userId: user.id,
-          tokenHash,
-          platform: loginPlatform,
-          expiresAt,
-          ip: req?.ip ?? null,
-          userAgent: req?.headers?.['user-agent'] ?? null,
-        },
-      });
+  // Lock the user row first with the update. Two concurrent sign-ins for the
+  // same account run one after the other, so the second one sees and revokes
+  // the session the first one created. Only one active session remains.
+  const updatedUser = await prisma.$transaction(async (tx) => {
+    const locked = await tx.user.update({
+      where: { id: user.id },
+      data: {
+        failedLoginCount: 0,
+        lockedUntil: null,
+        lastLoginAt: now,
+        tokenVersion: { increment: 1 },
+      },
+      select: { tokenVersion: true },
     });
-  } catch (error) {
-    if (error?.code === 'P2002') {
-      throw new AppError(409, 'SESSION_CONFLICT', sessionConflictMessage(loginPlatform));
-    }
-    throw error;
-  }
 
+    await tx.refreshToken.updateMany({
+      where: { userId: user.id, revokedAt: null },
+      data: { revokedAt: now },
+    });
+
+    await tx.refreshToken.create({
+      data: {
+        userId: user.id,
+        tokenHash,
+        platform: sessionPlatform,
+        tokenVersion: locked.tokenVersion,
+        expiresAt,
+        lastActivityAt: now,
+        ...device,
+      },
+    });
+
+    return locked;
+  });
+
+  const nextTokenVersion = Number(updatedUser?.tokenVersion ?? Number(user.tokenVersion ?? 0) + 1);
   user.tokenVersion = nextTokenVersion;
   // Clear the 10-second auth cache, so the middleware rejects old access tokens now.
   await deleteCachedJson(`auth:user:${user.id}`);
@@ -222,8 +252,6 @@ export async function login({ email, password, platform }, req = null) {
     action: AUDIT_ACTIONS.LOGIN_SUCCESS,
   });
 
-  // CRITICAL FIX:
-  // toPublicUser now returns a plain object, not a Promise.
   return {
     accessToken,
     refreshToken,
@@ -247,6 +275,22 @@ export async function refresh(oldRefreshToken, req) {
     where: { tokenHash },
     include: { user: true },
   });
+
+  // Defense in depth: a refresh token carries the session version it was
+  // issued with. If a revoke was missed in a race, a version bump (new login,
+  // admin reset, password change) still rejects the token here.
+  if (
+    storedToken &&
+    !storedToken.revokedAt &&
+    storedToken.user &&
+    Number(storedToken.tokenVersion ?? 0) !== Number(storedToken.user.tokenVersion ?? 0)
+  ) {
+    await prisma.refreshToken.updateMany({
+      where: { id: storedToken.id, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    throw new AppError(401, 'UNAUTHORIZED', 'توکن نامعتبر است');
+  }
 
   if (
     !storedToken ||
@@ -286,6 +330,7 @@ export async function refresh(oldRefreshToken, req) {
     expiresAt,
   } = generateRefreshToken();
 
+  const device = sessionDeviceData(req, storedToken);
   const rotated = await prisma.$transaction(async (tx) => {
     const now = new Date();
     const claimed = await tx.refreshToken.updateMany({
@@ -303,10 +348,10 @@ export async function refresh(oldRefreshToken, req) {
         userId: storedToken.userId,
         tokenHash: newHash,
         platform: storedToken.platform || 'WEB',
+        tokenVersion: storedToken.tokenVersion ?? storedToken.user?.tokenVersion ?? 0,
         expiresAt,
-        lastActivityAt: new Date(),
-        ip: req?.ip ?? null,
-        userAgent: req?.headers?.['user-agent'] ?? null,
+        lastActivityAt: now,
+        ...device,
       },
     });
     return true;
@@ -333,30 +378,15 @@ export async function refresh(oldRefreshToken, req) {
   };
 }
 
-/** Logout. */
+/** Logout. Revokes only the presented refresh token (its own session). */
 export async function logout(refreshToken) {
   if (!refreshToken) return;
-  const storedToken = await prisma.refreshToken.findUnique({
-    where: { tokenHash: hashToken(refreshToken) },
-  });
-  const userId = storedToken?.userId;
-  if (!userId) {
-    // Fallback: revoke just this token if no user found.
-    await prisma.refreshToken.updateMany({
-      where: { tokenHash: hashToken(refreshToken) },
-      data: { revokedAt: new Date() },
-    });
-    return;
-  }
-  const platform = storedToken?.platform || 'WEB';
-  // Revoke only the refresh tokens of the same platform, so signing out of
-  // the web does not terminate the mobile session (and vice versa).
+  // Last login wins: an old session that logs out must never revoke the newer
+  // session, even on the same platform. Revoke exactly the token presented.
   await prisma.refreshToken.updateMany({
-    where: { userId, platform, revokedAt: null },
+    where: { tokenHash: hashToken(refreshToken), revokedAt: null },
     data: { revokedAt: new Date() },
   });
-
-  await deleteCachedJson(`auth:user:${userId}`);
 }
 
 /** Change password. */
@@ -489,12 +519,6 @@ export function normalizePlatform(value) {
   return String(value ?? '').toUpperCase() === 'MOBILE' ? 'MOBILE' : 'WEB';
 }
 
-export function sessionConflictMessage(platform) {
-  return platform === 'MOBILE'
-    ? 'برای این حساب کاربری یک نشست فعال در نسخه موبایل وجود دارد. ابتدا از دستگاه قبلی خارج شوید.'
-    : 'برای این حساب کاربری یک نشست فعال در نسخه وب وجود دارد. ابتدا از نشست قبلی خارج شوید و سپس مجدداً تلاش کنید.';
-}
-
 /** Normalise a phone number to the canonical 09XXXXXXXXX form. */
 export function normalizePhoneNumber(value) {
   const raw = String(value ?? '').replace(/[\s\-()]/g, '');
@@ -512,62 +536,7 @@ export async function findUserByPhoneNumber(phoneNumber) {
 
 /** Create the refresh token record and access token for a phone account. */
 async function startPhoneSession(user, req, platform = 'WEB') {
-  const sessionPlatform = normalizePlatform(platform);
-  const { token: refreshToken, tokenHash, expiresAt } = generateRefreshToken();
-
-  // A new sign-in moves tokenVersion forward, so any pending password-reset
-  // link issued before this login stops working.
-  const nextTokenVersion = Number(user.tokenVersion ?? 0) + 1;
-
-    const now = new Date();
-  try {
-    await prisma.$transaction(async (tx) => {
-      const existingSession = await tx.refreshToken?.findFirst?.({
-        where: { userId: user.id, platform: sessionPlatform, revokedAt: null, expiresAt: { gt: now } },
-      });
-      if (existingSession) {
-        throw new AppError(409, 'SESSION_CONFLICT', sessionConflictMessage(sessionPlatform));
-      }
-      await tx.user.update({
-        where: { id: user.id },
-        data: {
-          failedLoginCount: 0,
-          lockedUntil: null,
-          lastLoginAt: new Date(),
-          tokenVersion: { increment: 1 },
-        },
-      });
-      await tx.refreshToken.create({
-        data: {
-          userId: user.id,
-          tokenHash,
-          platform: sessionPlatform,
-          expiresAt,
-          ip: req?.ip ?? null,
-          userAgent: req?.headers?.['user-agent'] ?? null,
-        },
-      });
-    });
-  } catch (error) {
-    if (error?.code === 'P2002') {
-      throw new AppError(409, 'SESSION_CONFLICT', sessionConflictMessage(sessionPlatform));
-    }
-    throw error;
-  }
-
-  user.tokenVersion = nextTokenVersion;
-  // Clear the 10-second auth cache, so the middleware rejects old access tokens now.
-  await deleteCachedJson(`auth:user:${user.id}`);
-  const accessToken = signAccessToken({
-    sub: user.id,
-    role: user.role,
-    jobRole: user.jobRole ?? null,
-    tokenVersion: nextTokenVersion,
-  });
-
-  await logEvent({ userId: user.id, action: AUDIT_ACTIONS.LOGIN_SUCCESS });
-
-  return { accessToken, refreshToken, user: toPublicUser(user) };
+  return createSession({ user, platform, req });
 }
 
 /** Create a phone account. The caller must handle the conflict case. */

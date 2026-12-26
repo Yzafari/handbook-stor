@@ -47,6 +47,7 @@ export const registerSchema = {
 export const loginSchema = {
   body: z.object({
     email,
+    deviceId: z.string().trim().max(128).optional(),
     password: z
       .string({ required_error: 'رمز عبور الزامی است', invalid_type_error: 'رمز عبور نامعتبر است' })
       .min(1, 'رمز عبور الزامی است')
@@ -63,7 +64,10 @@ export const changePasswordSchema = {
     newPassword: strongPassword,
   }),
 };
-export const refreshTokenSchema = z.object({ refreshToken: z.string().regex(/^[a-f0-9]{64}$/i) });
+export const refreshTokenSchema = z.object({
+  refreshToken: z.string().regex(/^[a-f0-9]{64}$/i),
+  deviceId: z.string().trim().max(128).optional(),
+});
 
 // Password recovery without SMS: the identifier may be an email or a phone
 // number. The answer is always the same, so it never reveals which exists.
@@ -111,6 +115,8 @@ export const phoneAuthSchema = {
       // auto: sign in or create the account; login: only existing accounts;
       // register: only new accounts.
       mode: z.enum(['auto', 'login', 'register']).optional(),
+      // Stable client device identifier, stored with the session for admins.
+      deviceId: z.string().trim().max(128).optional(),
     })
     .strict(),
 };

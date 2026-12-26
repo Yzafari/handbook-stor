@@ -83,6 +83,20 @@ export const resetUserSubscription = asyncHandler(async (req, res) => {
   return ok(res, result);
 });
 
+export const resetUserAccount = asyncHandler(async (req, res) => {
+  const result = await adminService.resetUserAccount({
+    id: req.params.id,
+    actor: req.user,
+    req,
+  });
+  return ok(res, result, 'حساب کاربری ریفرش شد');
+});
+
+export const listUserDevices = asyncHandler(async (req, res) => {
+  const result = await adminService.listUserDevices(req.params.id, req.query);
+  return ok(res, result.items, undefined, result.meta);
+});
+
 export const checkSubscriptionCode = asyncHandler(async (req, res) => {
   return ok(res, await adminService.checkSubscriptionCode({ code: req.query.code, excludeId: req.query.excludeId }));
 });

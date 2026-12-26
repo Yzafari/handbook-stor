@@ -102,8 +102,8 @@ after(async () => {
   await prisma.$disconnect();
 });
 
-describe('session concurrency: one session per platform per account', () => {
-  it('web login twice conflicts, mobile login on same account succeeds', withServer(async (base) => {
+describe('session concurrency: last login wins', () => {
+  it('a new login replaces the previous session on every platform', withServer(async (base) => {
     if (!dbReady) return;
     const phone = uniquePhone();
     const password = 'Passw0rd';
@@ -116,32 +116,36 @@ describe('session concurrency: one session per platform per account', () => {
     const userId = first.json.data.user.id;
     createdUserIds.push(userId);
 
-    // Second web login on same platform conflicts.
+    // Second web login succeeds and revokes the first session.
     const secondWeb = await request(base, '/api/auth/phone', {
       body: { phoneNumber: phone, password, mode: 'login' },
     });
-    assert.equal(secondWeb.status, 409, secondWeb.json?.message);
-    assert.equal(secondWeb.json?.code, 'SESSION_CONFLICT');
+    assert.equal(secondWeb.status, 200, secondWeb.json?.message);
+    const activeWeb = await prisma.refreshToken.count({
+      where: { userId, platform: 'WEB', revokedAt: null },
+    });
+    assert.equal(activeWeb, 1, 'only the newest web session is active');
 
-    // Mobile login on same account succeeds (different platform).
+    // Mobile login on the same account succeeds and revokes the web session.
     const mobile = await request(base, '/api/v1/auth/phone', {
       body: { phoneNumber: phone, password, mode: 'login' },
     });
     assert.equal(mobile.status, 200, mobile.json?.message);
     assert.ok(mobile.json.data.refreshToken, 'mobile refresh token issued');
+    const activeAfterMobile = await prisma.refreshToken.count({
+      where: { userId, revokedAt: null },
+    });
+    assert.equal(activeAfterMobile, 1, 'mobile login revokes the web session');
 
-    // Second mobile login conflicts.
+    // Second mobile login succeeds and replaces the first mobile session.
     const secondMobile = await request(base, '/api/v1/auth/phone', {
       body: { phoneNumber: phone, password, mode: 'login' },
     });
-    assert.equal(secondMobile.status, 409, secondMobile.json?.message);
-    assert.equal(secondMobile.json?.code, 'SESSION_CONFLICT');
-
-    // Web login still conflicts (web session still active).
-    const webAgain = await request(base, '/api/auth/phone', {
-      body: { phoneNumber: phone, password, mode: 'login' },
+    assert.equal(secondMobile.status, 200, secondMobile.json?.message);
+    const activeAfterSecondMobile = await prisma.refreshToken.count({
+      where: { userId, revokedAt: null },
     });
-    assert.equal(webAgain.status, 409, webAgain.json?.message);
+    assert.equal(activeAfterSecondMobile, 1, 'only the newest mobile session is active');
   }));
 
   it('logout on web does not revoke the mobile session', withServer(async (base) => {
@@ -185,76 +189,79 @@ describe('session concurrency: one session per platform per account', () => {
     assert.equal(webAgain.status, 200, webAgain.json?.message);
   }));
 
-  it('web logout does not affect mobile and mobile logout does not affect web', withServer(async (base) => {
+  it('logging out an old mobile session does not revoke a newer web session', withServer(async (base) => {
     if (!dbReady) return;
     const phone = uniquePhone();
     const password = 'Passw0rd';
 
-    const web = await request(base, '/api/auth/phone', {
+    const webFirst = await request(base, '/api/auth/phone', {
       body: { phoneNumber: phone, password, mode: 'auto' },
     });
-    assert.equal(web.status, 201);
-    createdUserIds.push(web.json.data.user.id);
+    assert.equal(webFirst.status, 201);
+    createdUserIds.push(webFirst.json.data.user.id);
 
+    // Mobile login replaces the web session (last login wins).
     const mobile = await request(base, '/api/v1/auth/phone', {
       body: { phoneNumber: phone, password, mode: 'login' },
     });
     assert.equal(mobile.status, 200);
-    const webRefresh = web.json.data.refreshToken;
     const mobileRefresh = mobile.json.data.refreshToken;
 
-    // Mobile logout
+    // A newer web login replaces the mobile session.
+    const webSecond = await request(base, '/api/auth/phone', {
+      body: { phoneNumber: phone, password, mode: 'login' },
+    });
+    assert.equal(webSecond.status, 200, webSecond.json?.message);
+
+    // Mobile logout must revoke only its own token, not the new web session.
     const mobileLogout = await request(base, '/api/v1/auth/logout', {
       body: { refreshToken: mobileRefresh },
     });
     assert.equal(mobileLogout.status, 200, mobileLogout.json?.message);
 
-    // Web refresh still works (needs CSRF token).
+    const activeTokens = await prisma.refreshToken.count({
+      where: { userId: webFirst.json.data.user.id, revokedAt: null },
+    });
+    assert.equal(activeTokens, 1, 'the newer web session is still active');
+
+    // The newer web session refreshes normally.
     const { token: csrfToken2, cookie: csrfCookie2 } = await getCsrf(base);
     const webRefreshRes2 = await request(base, '/api/auth/refresh', {
-      body: { refreshToken: webRefresh },
+      body: { refreshToken: webSecond.json.data.refreshToken },
       csrf: csrfToken2,
       cookie: csrfCookie2,
     });
     assert.equal(webRefreshRes2.status, 200, webRefreshRes2.json?.message);
-
-    // Mobile refresh now fails
-    const mobileRefreshRes2 = await request(base, '/api/v1/auth/refresh', {
-      body: { refreshToken: mobileRefresh },
-    });
-    assert.equal(mobileRefreshRes2.status, 401, mobileRefreshRes2.json?.message);
   }));
 
-  it('email account web login twice conflicts', withServer(async (base) => {
+  it('email account web login twice succeeds and keeps only the newest session', withServer(async (base) => {
     if (!dbReady) return;
     const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const email = `email-${suffix}@example.com`;
     const password = 'Passw0rd';
 
     // register email account
-    const reg = await request(base, '/api/auth/register', {
+    await request(base, '/api/auth/register', {
       body: { email, password, fullName: 'Test User' },
     });
-    // register may or may not auto-login; just create user via register. register returns user only.
-    // login web first
     const first = await request(base, '/api/auth/login', {
       body: { email, password },
     });
-    // register endpoint may have created; login should succeed if password correct. If register hashing differs? register uses hashPassword. ok.
     if (first.status !== 200) {
-      // maybe register failed; skip
       return;
     }
-    createdUserIds.push(first.json.data.user.id);
+    const userId = first.json.data.user.id;
+    createdUserIds.push(userId);
 
     const second = await request(base, '/api/auth/login', {
       body: { email, password },
     });
-    assert.equal(second.status, 409, second.json?.message);
-    assert.equal(second.json?.code, 'SESSION_CONFLICT');
+    assert.equal(second.status, 200, second.json?.message);
+    const active = await prisma.refreshToken.count({ where: { userId, revokedAt: null } });
+    assert.equal(active, 1, 'only the newest session is active');
   }));
 
-  it('concurrent logins on the same platform yield exactly one session', withServer(async (base) => {
+  it('concurrent logins on the same platform yield exactly one active session', withServer(async (base) => {
     if (!dbReady) return;
     const phone = uniquePhone();
     const password = 'Passw0rd';
@@ -266,16 +273,13 @@ describe('session concurrency: one session per platform per account', () => {
     const userId = created.json.data.user.id;
     createdUserIds.push(userId);
 
-    // Revoke the initial session so both concurrent requests start from a clean state.
-    await prisma.refreshToken.updateMany({ where: { userId }, data: { revokedAt: new Date() } });
-
     const [a, b] = await Promise.all([
       request(base, '/api/auth/phone', { body: { phoneNumber: phone, password, mode: 'login' } }),
       request(base, '/api/auth/phone', { body: { phoneNumber: phone, password, mode: 'login' } }),
     ]);
 
-    const statuses = [a.status, b.status].sort();
-    assert.deepEqual(statuses, [200, 409], 'one succeeds, the other conflicts');
+    assert.equal(a.status, 200, a.json?.message);
+    assert.equal(b.status, 200, b.json?.message);
 
     const active = await prisma.refreshToken.count({
       where: { userId, platform: 'WEB', revokedAt: null },

@@ -223,6 +223,14 @@ model RefreshToken {
   userId        String
   deviceId      String?
   platform      String    @default("WEB")
+  // Session version (User.tokenVersion) at issue time. A refresh token whose
+  // version differs from the user is rejected even if revokedAt was missed.
+  tokenVersion  Int       @default(0)
+  // Parsed device info for the admin device view.
+  deviceModel   String?
+  deviceType    String?
+  os            String?
+  browser       String?
   status        String    @default("ACTIVE")
   expiresAt     DateTime
   createdAt     DateTime  @default(now())

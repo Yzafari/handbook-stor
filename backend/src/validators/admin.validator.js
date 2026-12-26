@@ -331,6 +331,13 @@ export const idParamSchema = z.object({
   id: z.preprocess(emptyToUndefined, z.string().trim().min(1).max(128)),
 });
 
+export const userDevicesQuery = paginationQuerySchema.extend({
+  status: z.preprocess(
+    emptyToUndefined,
+    z.enum(['all', 'active', 'revoked']).optional()
+  ),
+});
+
 export const serviceCategoryCreateSchema = z.object({
   label: z.string().trim().min(1, 'نام تب الزامی است.').max(80, 'نام تب حداکثر ۸۰ کاراکتر است.'),
   key: z.preprocess(

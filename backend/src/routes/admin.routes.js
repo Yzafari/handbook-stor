@@ -29,6 +29,7 @@ import {
   subscriptionReasonBody,
   serviceCategoryCreateSchema,
   serviceCategoryUpdateSchema,
+  userDevicesQuery,
 } from '../validators/admin.validator.js';
 
 import * as adminController from '../controllers/admin.controller.js';
@@ -60,6 +61,19 @@ router.patch(
   '/users/:id',
   validate({ params: idParamSchema, body: updateUserBody }),
   adminController.updateUser,
+);
+
+// ADMIN and SUPER_ADMIN (router-level guard above): reset an account so the
+// owner can register again from scratch, and read its session/device history.
+router.post(
+  '/users/:id/reset',
+  validate({ params: idParamSchema }),
+  adminController.resetUserAccount,
+);
+router.get(
+  '/users/:id/devices',
+  validate({ params: idParamSchema, query: userDevicesQuery }),
+  adminController.listUserDevices,
 );
 
 // مدیریت وضعیت حسابها فقط برای مدیر ارشد مجاز است
