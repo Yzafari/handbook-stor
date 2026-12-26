@@ -376,7 +376,7 @@ test('a reset token with a wrong password fingerprint is rejected', async () => 
   assert.equal(await comparePassword(PASSWORD, user.password), true, 'password not changed');
 });
 
-test('a second login on another device keeps the first device refresh token valid', async () => {
+test('a second login on another device revokes the first device refresh token', async () => {
   reset();
   const user = await seedUser();
   const resetLink = issueTokenFor(user);
@@ -396,10 +396,17 @@ test('a second login on another device keeps the first device refresh token vali
   assert.equal(newAccess.error, undefined);
   assert.equal(newAccess.user.id, user.id);
 
-  // Device A's refresh token was NOT revoked. It issues a fresh access token
-  // with the current tokenVersion, so the session is still alive.
-  assert.ok([...TOKENS.values()].every((t) => t.revokedAt === null), 'no refresh token revoked');
-  const renewed = await refresh(deviceA.refreshToken, null);
+  // The second login revoked device A's refresh token; only the new session
+  // stays active.
+  const activeTokens = [...TOKENS.values()].filter((t) => t.revokedAt === null);
+  assert.equal(activeTokens.length, 1, 'only the new session refresh token stays active');
+  assert.ok([...TOKENS.values()].some((t) => t.revokedAt !== null), 'first device refresh token revoked');
+
+  // Device A's revoked refresh token can no longer renew a session.
+  await assert.rejects(() => refresh(deviceA.refreshToken, null), (error) => error.status === 401);
+
+  // Device B's refresh token still renews.
+  const renewed = await refresh(deviceB.refreshToken, null);
   assert.ok(renewed.accessToken);
   assert.equal(verifyAccessToken(renewed.accessToken).tokenVersion, 2);
   const afterRefresh = await callAuthenticate(renewed.accessToken);
