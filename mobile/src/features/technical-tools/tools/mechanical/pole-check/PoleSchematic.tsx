@@ -239,6 +239,10 @@ export function PoleSchematic({ result, span, isAnglePole }: PoleSchematicProps)
         >
           {`${Math.round(result.utilization * 100)}%`}
         </SvgText>
+
+        <SvgText x={midX} y={Math.max(14, GROUND_Y - poleHeight - 26)} fontSize={10} fill="#3B82F6" textAnchor="middle">
+          {`φ = ${result.swingAngle.toFixed(1)}° · y = ${result.lateralDisplacement.toFixed(2)} m`}
+        </SvgText>
       </Svg>
     </View>
   );

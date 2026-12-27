@@ -91,6 +91,7 @@ export function PhotoReferenceScreen({ title, source, fileName }: PhotoReference
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: (evt) => {
         const touches = evt.nativeEvent.touches || [];
         if (touches.length === 2) {
@@ -176,7 +177,7 @@ export function PhotoReferenceScreen({ title, source, fileName }: PhotoReference
           onPress={openZoom}
           accessibilityRole="imagebutton"
           accessibilityLabel="بزرگ‌نمایی تصویر"
-          className="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900"
+          className="w-full rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900"
         >
           <Image
             source={source}

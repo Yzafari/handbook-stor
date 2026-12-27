@@ -160,6 +160,8 @@ export default function PoleMechanicalScreen() {
           primary: `${formatNumber(result.sag, 2)} m`,
           details: [
             `فلش حداکثر (۵۰°C بدون باد): ${formatNumber(result.maxSag, 2)} m`,
+            `فلش حاصل‌ضرب (باد): ${formatNumber(result.sagResultant, 2)} m · جابه‌جایی جانبی: ${formatNumber(result.lateralDisplacement, 2)} m`,
+            `زاویه نوسان: ${formatNumber(result.swingAngle, 1)}°`,
             `ارتفاع هادی از زمین: ${formatNumber(result.clearance, 2)} m (حداقل ${result.minClearance} m)`,
           ],
           level: classifyClearance(result.clearance, result.minClearance),
@@ -433,6 +435,47 @@ export default function PoleMechanicalScreen() {
             placeholder="مثلاً 0"
             hint="فقط برای پایه زاویه"
           />
+
+          {result ? (
+            <View
+              className={`rounded-2xl border p-3 ${
+                result.overallStatus === 'bad'
+                  ? 'border-red-300 bg-red-50 dark:border-red-800 dark:bg-red-950'
+                  : result.overallStatus === 'warn'
+                    ? 'border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950'
+                    : 'border-green-300 bg-green-50 dark:border-green-800 dark:bg-green-950'
+              }`}
+            >
+              <Text
+                className={`text-right text-base font-extrabold ${
+                  result.overallStatus === 'bad'
+                    ? 'text-red-700 dark:text-red-300'
+                    : result.overallStatus === 'warn'
+                      ? 'text-amber-700 dark:text-amber-300'
+                      : 'text-green-700 dark:text-green-300'
+                }`}
+              >
+                وضعیت کلی:{' '}
+                {result.overallStatus === 'bad'
+                  ? 'خارج از حد'
+                  : result.overallStatus === 'warn'
+                    ? 'نیاز به بازنگری'
+                    : 'مطابق ضوابط'}
+              </Text>
+              {result.overallReasons.length > 0 ? (
+                <View className="mt-1 gap-1">
+                  {result.overallReasons.map((reason, index) => (
+                    <Text
+                      key={`${reason}-${index}`}
+                      className="text-right text-sm font-semibold text-red-700 dark:text-red-300"
+                    >
+                      • {reason}
+                    </Text>
+                  ))}
+                </View>
+              ) : null}
+            </View>
+          ) : null}
 
           {result ? (
             <View className="gap-2">

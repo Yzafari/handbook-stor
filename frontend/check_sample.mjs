@@ -1,0 +1,13 @@
+import { calculatePoleMechanics } from './src/features/technical-tools/engine/pole-mechanical.service.ts';
+const r = calculatePoleMechanics({network:'LV',conductorKey:'abc_3x70_54_6',poleKey:'p1',poleType:'dead',span:160,windSpeed:25,temperature:15,lineAngle:0});
+console.log('tension',r.tension);
+console.log('stress',r.stress);
+console.log('uts',r.conductor.uts);
+console.log('sag',r.sag);
+console.log('maxSag',r.maxSag);
+console.log('clearance',r.clearance);
+console.log('util',r.utilization);
+console.log('equiv',r.equivalentTipLoad);
+console.log('moment',r.moment);
+console.log('ww',r.windPerMetre);
+console.log('qp',r.windPressure);

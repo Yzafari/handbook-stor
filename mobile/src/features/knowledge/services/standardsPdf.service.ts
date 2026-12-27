@@ -27,16 +27,26 @@ function standardVersion(item: StandardFile): string {
 }
 
 async function shareFile(uri: string, title: string, mimeType: string): Promise<void> {
+  let openUri = uri;
+  if (Platform.OS === 'android') {
+    openUri = await FileSystem.getContentUriAsync(uri).catch(() => uri);
+    try {
+      await Linking.openURL(openUri);
+      return;
+    } catch {
+      // Fall back to the share sheet below.
+    }
+  }
   if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(uri, {
+    await Sharing.shareAsync(openUri, {
       mimeType,
       UTI: mimeType === 'application/pdf' ? 'com.adobe.pdf' : undefined,
       dialogTitle: title,
     });
     return;
   }
-  const canOpen = await Linking.canOpenURL(uri).catch(() => false);
-  if (canOpen) await Linking.openURL(uri);
+  const canOpen = await Linking.canOpenURL(openUri).catch(() => false);
+  if (canOpen) await Linking.openURL(openUri);
   else throw new Error('باز کردن فایل در این دستگاه ممکن نیست؛ فایل روی گوشی ذخیره شد');
 }
 

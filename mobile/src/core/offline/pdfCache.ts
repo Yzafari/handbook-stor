@@ -76,6 +76,15 @@ async function localFileName(fileId: string, version: string, mimeType: string):
   return `${idPart}_${versionPart}.${extensionFor(mimeType)}`;
 }
 
+async function isPdfHeaderValid(uri: string): Promise<boolean> {
+  try {
+    const header = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.UTF8, position: 0, length: 5 });
+    return String(header || '').startsWith('%PDF');
+  } catch {
+    return false;
+  }
+}
+
 function stripUserPrefix(userId: string, scopedId: string): string {
   const prefix = `${userId}:`;
   return scopedId.startsWith(prefix) ? scopedId.slice(prefix.length) : scopedId;
@@ -95,6 +104,12 @@ export async function getCachedPdf(userId: string, fileId: string): Promise<Cach
     await removeCachedDocument(userId, fileId).catch(() => {});
     return null;
   }
+  const cachedMimeType = String((row.metadata || {}).mimeType ?? (row.metadata || {}).contentType ?? 'application/pdf');
+  if (cachedMimeType === 'application/pdf' && !(await isPdfHeaderValid(row.localUri))) {
+    await FileSystem.deleteAsync(row.localUri, { idempotent: true }).catch(() => {});
+    await removeCachedDocument(userId, fileId).catch(() => {});
+    return null;
+  }
   const metadata = (row.metadata || {}) as Record<string, any>;
   return {
     fileId,
@@ -109,11 +124,16 @@ export async function getCachedPdf(userId: string, fileId: string): Promise<Cach
 }
 
 export async function listCachedPdfIds(userId: string): Promise<Set<string>> {
-  const db = await getDatabase();
+  let db: Awaited<ReturnType<typeof getDatabase>>;
+  try {
+    db = await getDatabase();
+  } catch {
+    return new Set<string>();
+  }
   const rows = await db.getAllAsync<{ document_id: string; local_uri: string }>(
     'SELECT document_id,local_uri FROM cached_documents WHERE owner_user_id=? AND local_uri IS NOT NULL',
     [userId],
-  );
+  ).catch(() => []);
   const ids = new Set<string>();
   for (const row of rows) {
     const info = await FileSystem.getInfoAsync(row.local_uri).catch(() => null);
@@ -124,12 +144,16 @@ export async function listCachedPdfIds(userId: string): Promise<Set<string>> {
 }
 
 export async function getPdfCacheSize(userId: string): Promise<number> {
-  const db = await getDatabase();
-  const row = await db.getFirstAsync<{ total: number | null }>(
-    'SELECT SUM(size_bytes) AS total FROM cached_documents WHERE owner_user_id=? AND local_uri IS NOT NULL',
-    [userId],
-  );
-  return Math.max(0, Number(row?.total) || 0);
+  try {
+    const db = await getDatabase();
+    const row = await db.getFirstAsync<{ total: number | null }>(
+      'SELECT SUM(size_bytes) AS total FROM cached_documents WHERE owner_user_id=? AND local_uri IS NOT NULL',
+      [userId],
+    );
+    return Math.max(0, Number(row?.total) || 0);
+  } catch {
+    return 0;
+  }
 }
 
 export async function removeCachedPdf(userId: string, fileId: string): Promise<void> {
@@ -140,14 +164,18 @@ export async function removeCachedPdf(userId: string, fileId: string): Promise<v
 
 /** Deletes every cached file and all cache metadata. Safe to call repeatedly. */
 export async function clearPdfCache(): Promise<void> {
-  const db = await getDatabase();
-  const rows = await db.getAllAsync<{ local_uri: string | null }>(
-    'SELECT local_uri FROM cached_documents WHERE local_uri IS NOT NULL',
-  );
-  for (const row of rows) {
-    if (row.local_uri) await FileSystem.deleteAsync(row.local_uri, { idempotent: true }).catch(() => {});
+  try {
+    const db = await getDatabase();
+    const rows = await db.getAllAsync<{ local_uri: string | null }>(
+      'SELECT local_uri FROM cached_documents WHERE local_uri IS NOT NULL',
+    ).catch(() => []);
+    for (const row of rows) {
+      if (row.local_uri) await FileSystem.deleteAsync(row.local_uri, { idempotent: true }).catch(() => {});
+    }
+    await db.runAsync('DELETE FROM cached_documents').catch(() => {});
+  } catch {
+    // The database is unavailable; still remove the cache folders below.
   }
-  await db.runAsync('DELETE FROM cached_documents').catch(() => {});
   const bases = [FileSystem.documentDirectory, FileSystem.cacheDirectory].filter(Boolean) as string[];
   for (const base of bases) {
     for (const folder of [CACHE_FOLDER, ...LEGACY_FOLDERS]) {
@@ -230,6 +258,11 @@ async function performDownload(input: DownloadPdfInput): Promise<CachedPdf> {
       await FileSystem.deleteAsync(temporary, { idempotent: true }).catch(() => {});
       throw new Error('مجموع کنترلی فایل دانلودشده معتبر نیست.');
     }
+  }
+
+  if (input.mimeType === 'application/pdf' && !(await isPdfHeaderValid(temporary))) {
+    await FileSystem.deleteAsync(temporary, { idempotent: true }).catch(() => {});
+    throw new Error('فایل دانلودشده یک PDF معتبر نیست.');
   }
 
   const previous = await getCachedPdf(input.userId, input.fileId).catch(() => null);

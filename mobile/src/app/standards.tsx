@@ -29,6 +29,7 @@ import {
   removeCachedPdf,
 } from '../core/offline/pdfCache';
 import { readSetting, writeSetting } from '../core/database/settings';
+import { debugCorruptDatabase } from '../core/database';
 
 const ONLINE_SEARCH_OFF = 'جستجوی آنلاین در حال حاضر فعال نیست';
 const STANDARDS_LIST_KEY = 'standards.list.v1';
@@ -59,6 +60,17 @@ function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function formatCacheSize(bytes: number): string {
+  if (!bytes) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function displayFileName(name: string): string {
+  return String(name || '').replace(/\.pdf$/i, '');
 }
 
 export default function StandardsScreen() {
@@ -183,7 +195,7 @@ export default function StandardsScreen() {
   const handleRemoveFromCache = (item: StandardFile) => {
     Alert.alert(
       'حذف از کش',
-      `فایل «${item.fileName}» از حافظه‌ی گوشی حذف شود؟`,
+      `فایل «${displayFileName(item.fileName)}» از حافظه‌ی گوشی حذف شود؟`,
       [
         { text: 'انصراف', style: 'cancel' },
         {
@@ -198,11 +210,30 @@ export default function StandardsScreen() {
     );
   };
 
+  const handleCorruptDatabase = () => {
+    Alert.alert(
+      'خراب کردن دیتابیس',
+      'دیتابیس محلی خراب می‌شود تا مسیر خودترمیم آزمایش شود. ادامه می‌دهید؟',
+      [
+        { text: 'انصراف', style: 'cancel' },
+        {
+          text: 'خراب کردن',
+          style: 'destructive',
+          onPress: async () => {
+            await debugCorruptDatabase().catch(() => {});
+            await loadFiles('refresh').catch(() => {});
+            await refreshCacheState().catch(() => {});
+          },
+        },
+      ],
+    );
+  };
+
   const handleClearCache = () => {
     if (cachedIds.size === 0 && cacheSize === 0) return;
     Alert.alert(
       'پاک‌کردن کل کش',
-      `همه‌ی فایل‌های ذخیره‌شده (${cachedIds.size} فایل، ${formatSize(cacheSize)}) از حافظه‌ی گوشی حذف می‌شوند. ادامه می‌دهید؟`,
+      `همه‌ی فایل‌های ذخیره‌شده (${cachedIds.size} فایل، ${formatCacheSize(cacheSize)}) از حافظه‌ی گوشی حذف می‌شوند. ادامه می‌دهید؟`,
       [
         { text: 'انصراف', style: 'cancel' },
         {
@@ -317,6 +348,13 @@ export default function StandardsScreen() {
       <View style={[styles.sectionRow, { flexDirection: rowDirection, marginTop: 12 }]}>
         <Text style={[styles.section, { color: ui.text, textAlign }]}>فایل‌های استاندارد</Text>
         <View style={[styles.actions, { flexDirection: rowDirection }]}>
+          {__DEV__ && (
+            <Pressable onPress={handleCorruptDatabase} hitSlop={8}
+              style={[styles.actionButton, { flexDirection: rowDirection }]}
+              accessibilityRole="button" accessibilityLabel="خراب کردن دیتابیس برای آزمایش">
+              <Text style={{ color: '#B3261E', fontSize: 11, fontWeight: '700' }}>خراب کردن DB (دیباگ)</Text>
+            </Pressable>
+          )}
           <Pressable onPress={handleClearCache} hitSlop={8}
             style={[styles.actionButton, { flexDirection: rowDirection }]}
             disabled={loadingFiles || (cachedIds.size === 0 && cacheSize === 0)}
@@ -334,7 +372,7 @@ export default function StandardsScreen() {
       </View>
 
       <Text style={[styles.cacheInfo, { color: ui.muted, textAlign }]}>
-        حجم کش: {formatSize(cacheSize)}{cachedIds.size > 0 ? ` · ${cachedIds.size} فایل ذخیره‌شده` : ''}
+        حجم کش: {formatCacheSize(cacheSize)}{cachedIds.size > 0 ? ` · ${cachedIds.size} فایل ذخیره‌شده` : ''}
       </Text>
 
       {loadingFiles && <ActivityIndicator style={{ marginVertical: 16 }} color={ui.accent} />}
@@ -419,7 +457,7 @@ export default function StandardsScreen() {
             <FileText size={17} color={ui.blue} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={[styles.title, { color: ui.text, textAlign }]} numberOfLines={2}>{item.fileName}</Text>
+            <Text style={[styles.title, { color: ui.text, textAlign }]} numberOfLines={2}>{displayFileName(item.fileName)}</Text>
             <View style={[styles.metaRow, { flexDirection: rowDirection }]}>
               <Text style={[styles.code, { color: ui.muted }]}>{formatSize(item.size)}</Text>
               <Text style={styles.pdfBadge}>PDF</Text>

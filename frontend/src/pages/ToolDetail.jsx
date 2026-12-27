@@ -17,6 +17,7 @@ import {
   VoltageDropTool,
 } from '../features/technical-tools/ToolPanels.jsx';
 import RowCivilTool from '../features/technical-tools/RowCivilTool.jsx';
+import RowRoadsUtilitiesTool from '../features/technical-tools/RowRoadsUtilitiesTool.jsx';
 import { PoleMechanicalTool } from '../features/technical-tools/PoleMechanicalTool.jsx';
 import { NetworkWeightsTool } from '../features/technical-tools/NetworkWeightsTool.jsx';
 import {
@@ -125,6 +126,8 @@ export default function ToolDetail() {
             <PoleCodesTool />
           ) : id === 'civil.row' ? (
             <RowCivilTool />
+          ) : id === 'civil.row-roads-utilities' ? (
+            <RowRoadsUtilitiesTool />
           ) : Panel ? (
             <Panel />
           ) : staticData ? (

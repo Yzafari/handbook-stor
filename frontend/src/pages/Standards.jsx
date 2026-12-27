@@ -308,7 +308,7 @@ export default function Standards() {
                         <FileText className="size-5" />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="break-all font-bold text-slate-900 dark:text-white" dir="ltr">{file.fileName}</p>
+                        <p className="break-all font-bold text-slate-900 dark:text-white" dir="ltr">{file.fileName.replace(/\.pdf$/i, '')}</p>
                         {file.lastModified && <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">آخرین تغییر: {formatJalaliDate(file.lastModified)}</p>}
                         <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                           <span className="rounded-full bg-slate-100 px-2 py-0.5 dark:bg-slate-800">{category}</span>

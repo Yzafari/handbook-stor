@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import Button from '../../components/ui/Button.jsx';
 import { HeroResult } from './ToolPanels.jsx';
 
@@ -20,7 +20,12 @@ import {
   classifyUtilization,
   classifyWind,
   findMaxSpan,
+  findMaxSpanDetail,
+  getPole,
+  searchPoles,
 } from './engine/pole-mechanical.service.ts';
+import { searchConductors, createManualConductor } from './engine/conductorCatalog.ts';
+import { createManualPole } from './engine/poleCatalog.ts';
 import { Field, inputClass, ChoiceChips, StatusPill } from './toolUi.jsx';
 
 const NETWORK_OPTIONS = [
@@ -42,9 +47,39 @@ export function PoleMechanicalTool() {
   const [poleKey, setPoleKey] = useState(NETWORK_DEFAULTS.LV.poleKey);
   const [poleType, setPoleType] = useState('susp');
   const [span, setSpan] = useState(String(NETWORK_DEFAULTS.LV.span));
+  const [secondSpan, setSecondSpan] = useState('');
   const [windSpeed, setWindSpeed] = useState('25');
   const [temperature, setTemperature] = useState('15');
   const [lineAngle, setLineAngle] = useState('0');
+  const [guyed, setGuyed] = useState(false);
+  const [guyTension, setGuyTension] = useState('0');
+  const [guyAngle, setGuyAngle] = useState('45');
+  const [loadFactor, setLoadFactor] = useState('1.0');
+  const [poleSafetyFactor, setPoleSafetyFactor] = useState('1.0');
+  const [maxTemp, setMaxTemp] = useState('50');
+  const [cdConductor, setCdConductor] = useState('1.0');
+  const [cdPole, setCdPole] = useState('0.8');
+
+  const [conductorSearch, setConductorSearch] = useState('');
+  const [poleSearch, setPoleSearch] = useState('');
+  const [manualConductor, setManualConductor] = useState(false);
+  const [manualPole, setManualPole] = useState(false);
+
+  // manual conductor fields
+  const [mcName, setMcName] = useState('');
+  const [mcArea, setMcArea] = useState('');
+  const [mcDiam, setMcDiam] = useState('');
+  const [mcWeight, setMcWeight] = useState('');
+  const [mcUts, setMcUts] = useState('');
+  const [mcE, setMcE] = useState('');
+  const [mcAlpha, setMcAlpha] = useState('');
+
+  // manual pole fields
+  const [mpName, setMpName] = useState('');
+  const [mpHeight, setMpHeight] = useState('');
+  const [mpEmbed, setMpEmbed] = useState('');
+  const [mpTopLoad, setMpTopLoad] = useState('');
+  const [mpMoment, setMpMoment] = useState('');
 
   const changeNetwork = (value) => {
     const defaults = NETWORK_DEFAULTS[value];
@@ -54,10 +89,58 @@ export function PoleMechanicalTool() {
     setSpan(String(defaults.span));
   };
 
+  const filteredConductors = useMemo(() => {
+    return searchConductors({ query: conductorSearch, network });
+  }, [conductorSearch, network]);
+
+  const filteredPoles = useMemo(() => {
+    return searchPoles({ query: poleSearch });
+  }, [poleSearch]);
+
   const spanValue = parseNumber(span);
   const windValue = parseNumber(windSpeed);
   const temperatureValue = parseNumber(temperature);
   const angleValue = parseNumber(lineAngle);
+  const secondSpanValue = parseNumber(secondSpan);
+  const loadFactorValue = parseNumber(loadFactor) ?? 1.0;
+  const poleSafetyFactorValue = parseNumber(poleSafetyFactor) ?? 1.0;
+  const maxTempValue = parseNumber(maxTemp) ?? 50;
+  const cdConductorValue = parseNumber(cdConductor) ?? 1.0;
+  const cdPoleValue = parseNumber(cdPole) ?? 0.8;
+  const guyTensionValue = parseNumber(guyTension) ?? 0;
+  const guyAngleValue = parseNumber(guyAngle) ?? 45;
+
+  let conductorOverride = null;
+  if (manualConductor) {
+    try {
+      conductorOverride = createManualConductor({
+        name: mcName,
+        area: parseNumber(mcArea),
+        diameter: parseNumber(mcDiam),
+        weightDaNPerM: parseNumber(mcWeight),
+        utsDaN: parseNumber(mcUts),
+        elasticModulus: parseNumber(mcE),
+        alpha: parseNumber(mcAlpha),
+      });
+    } catch (e) {
+      conductorOverride = null;
+    }
+  }
+
+  let poleOverride = null;
+  if (manualPole) {
+    try {
+      poleOverride = createManualPole({
+        name: mpName,
+        height: parseNumber(mpHeight),
+        embedDepth: parseNumber(mpEmbed),
+        allowableTopLoad: parseNumber(mpTopLoad),
+        allowableMoment: parseNumber(mpMoment),
+      });
+    } catch (e) {
+      poleOverride = null;
+    }
+  }
 
   const inputsValid =
     spanValue !== null &&
@@ -70,24 +153,37 @@ export function PoleMechanicalTool() {
   const input = inputsValid
     ? {
         network,
-        conductorKey,
-        poleKey,
+        conductorKey: manualConductor ? 'manual' : conductorKey,
+        poleKey: manualPole ? 'manual' : poleKey,
         poleType,
         span: spanValue,
         windSpeed: windValue,
         temperature: temperatureValue,
         lineAngle: angleValue,
+        secondSpan: secondSpanValue !== null ? secondSpanValue : undefined,
+        guyed,
+        guyTension: guyTensionValue,
+        guyAngle: guyAngleValue,
+        loadFactor: loadFactorValue,
+        poleSafetyFactor: poleSafetyFactorValue,
+        cdConductor: cdConductorValue,
+        cdPole: cdPoleValue,
+        maxConductorTemp: maxTempValue,
+        conductorOverride,
+        poleOverride,
       }
     : null;
 
   let result = null;
   let maxSpan = 0;
+  let maxSpanCriterion = '';
   let inputError = '';
 
   if (input) {
     try {
       result = calculatePoleMechanics(input);
       maxSpan = findMaxSpan(input);
+      maxSpanCriterion = findMaxSpanDetail(input).criterion;
     } catch (error) {
       result = null;
       inputError = error instanceof Error ? error.message : 'محاسبه انجام نشد.';
@@ -101,8 +197,9 @@ export function PoleMechanicalTool() {
           title: 'کشش هادی',
           primary: `${formatNumber(result.tension, 0)} daN`,
           details: [
-            `${formatNumber((result.tension / result.conductor.uts) * 100, 0)}٪ بار گسیختگی (${result.conductor.uts} daN)`,
+            `${formatNumber((result.tension / result.conductor.uts) * 100, 1)}٪ بار گسیختگی (${result.conductor.uts} daN)`,
             `کشش مبنا (EDS، ۲۰٪ در ۱۵°C): ${formatNumber(result.baseTension, 0)} daN`,
+            `تنش: ${formatNumber(result.stress, 3)} daN/mm² (مجاز ${formatNumber(result.allowableStress, 3)})`,
           ],
           level: classifyUtilization(result.stressRatio),
         },
@@ -111,7 +208,10 @@ export function PoleMechanicalTool() {
           title: 'فلش (Sag)',
           primary: `${formatNumber(result.sag, 2)} m`,
           details: [
-            `فلش حداکثر (۵۰°C بدون باد): ${formatNumber(result.maxSag, 2)} m`,
+            `فلش قائم (حداکثر دما ${result.maxTemp}°C): ${formatNumber(result.maxSag, 2)} m`,
+            `فلش حاصل‌ضرب (باد): ${formatNumber(result.sagResultant, 2)} m`,
+            `جابه‌جایی جانبی: ${formatNumber(result.lateralDisplacement, 2)} m`,
+            `زاویه نوسان: ${formatNumber(result.swingAngle, 1)}°`,
             `ارتفاع هادی از زمین: ${formatNumber(result.clearance, 2)} m (حداقل ${result.minClearance} m)`,
           ],
           level: classifyClearance(result.clearance, result.minClearance),
@@ -120,17 +220,18 @@ export function PoleMechanicalTool() {
           no: '۴۸',
           title: 'فاصله پایه‌ها',
           primary: `حداکثر ${maxSpan >= 300 ? 'بیش از ۳۰۰' : formatNumber(maxSpan, 0)} m`,
-          details: [`اسپن فعلی: ${formatNumber(spanValue ?? 0, 0)} m`],
+          details: [`اسپن فعلی: ${formatNumber(spanValue ?? 0, 0)} m`, `معیار محدودکننده: ${maxSpanCriterion || '—'}`],
           level: classifySpan(spanValue ?? 0, maxSpan),
         },
         {
           no: '۴۹',
           title: 'بار وارد بر پایه',
-          primary: `${formatNumber(result.equivalentTipLoad, 0)} از ${result.pole.strength} daN`,
+          primary: `${formatNumber(result.equivalentTipLoad, 0)} از ${result.pole.allowableTopLoad} daN`,
           details: [
             `بار قائم هادی‌ها: ${formatNumber(result.verticalLoad, 0)} daN`,
             `بار عرضی ${formatNumber(result.transverseLoad, 0)} — طولی ${formatNumber(result.longitudinalLoad, 0)} daN`,
             `گشتاور پا: ${formatNumber(result.moment, 0)} daN·m (${formatNumber(result.utilization * 100, 0)}٪ ظرفیت)`,
+            `طراحی: ${formatNumber(result.designUtilization * 100, 0)}٪`,
           ],
           level: classifyUtilization(result.utilization),
         },
@@ -150,9 +251,10 @@ export function PoleMechanicalTool() {
           title: 'بارگذاری متقاطع',
           primary: `${formatNumber(result.moment, 0)} daN·m`,
           details: [
-            `نوع پایه: ${POLE_TYPE_LABELS[poleType]}${poleType === 'angle' ? ` (زاویه ${formatNumber(angleValue ?? 0, 0)}° ← ${formatNumber(result.angleLoad * result.conductor.circuits, 0)} daN)` : ''}`,
+            `نوع پایه: ${POLE_TYPE_LABELS[poleType]}${poleType === 'angle' ? ` (زاویه ${formatNumber(angleValue ?? 0, 0)}° ← ${formatNumber(result.angleLoad, 0)} daN)` : ''}`,
             `گشتاور عرضی ${formatNumber(result.transverseMoment, 0)} + طولی ${formatNumber(result.longitudinalMoment, 0)} daN·m`,
             `بار معادل نوک: ${formatNumber(result.equivalentTipLoad, 0)} daN (${formatNumber(result.utilization * 100, 0)}٪)`,
+            result.guyed ? 'مهار (گای) اعمال شده' : 'بدون مهار',
           ],
           level: classifyUtilization(result.utilization),
         },
@@ -169,11 +271,7 @@ export function PoleMechanicalTool() {
       ]
     : [];
 
-  const conductorOptions = CONDUCTOR_KEYS.filter(
-    (key) => CONDUCTORS[key].network === network
-  ).map((key) => ({ label: CONDUCTORS[key].name, value: key }));
-
-  const poleOptions = POLE_KEYS.map((key) => ({ label: POLES[key].name, value: key }));
+  const conductorOptions = filteredConductors.map((c) => ({ label: c.nameFa, value: c.id }));
 
   const handleCsv = () => {
     if (!input || !result) return;
@@ -199,6 +297,8 @@ export function PoleMechanicalTool() {
           { label: 'سرعت باد', value: `${formatNumber(windValue ?? 0, 0)} m/s` },
           { label: 'دمای هوا', value: `${formatNumber(temperatureValue ?? 0, 0)} °C` },
           { label: 'زاویه انحراف خط', value: `${formatNumber(angleValue ?? 0, 0)}°` },
+          { label: 'ضریب بار طراحی', value: `${formatNumber(loadFactorValue, 2)}` },
+          { label: 'ضریب اطمینان ظرفیت پایه', value: `${formatNumber(poleSafetyFactorValue, 2)}` },
         ],
       },
       ...rows.map((row) => ({
@@ -216,6 +316,14 @@ export function PoleMechanicalTool() {
           },
         ],
       },
+      {
+        title: 'دلایل وضعیت کلی',
+        rows: (result.overallReasons.length ? result.overallReasons : ['موارد خارج از حد یافت نشد.']).map((r) => ({
+          label: '•',
+          value: r,
+          status: result.overallStatus === 'bad' ? 'bad' : result.overallStatus === 'warn' ? 'warn' : 'ok',
+        })),
+      },
     ];
 
     printToolReport({
@@ -223,14 +331,15 @@ export function PoleMechanicalTool() {
       subtitle: `${network === 'LV' ? 'فشار ضعیف' : 'فشار متوسط'} · ${result.conductor.name} · ${result.pole.name}`,
       sections: reportSections,
       notes: [
-        'کشش مبنا در ۲۰٪ بار گسیختگی و دمای ۱۵ درجه، معادله حالت هادی و ضریب پسا ۱٫۰ برای هادی و ۰٫۸ برای پایه به کار رفته است.',
+        'کشش مبنا در ۲۰٪ بار گسیختگی و دمای ۱۵ درجه، معادله حالت هادی و ضریب پسا قابل تنظیم برای هادی و پایه به کار رفته است.',
+        'فلش فیزیکی با کشش واقعی محاسبه شده است؛ ضریب بار طراحی فقط در کنترل ظرفیت اعمال می‌شود.',
         'مقادیر هادی و پایه نمونه‌اند و باید با کاتالوگ سازنده و استاندارد شرکت توزیع تطبیق داده شوند.',
       ],
     });
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 pb-24">
       <p className="rounded-xl bg-slate-50 p-3 text-sm leading-6 text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
         محاسبات ردیف ۴۶ تا ۵۲ (کشش، فلش، فاصله پایه‌ها، بار پایه، باد، بارگذاری متقاطع و تنش هادی) به‌صورت زنده با تغییر ورودی‌ها به‌روز می‌شود.
       </p>
@@ -248,6 +357,7 @@ export function PoleMechanicalTool() {
           <StatusPill label={`هادی ${UTILIZATION_LABELS[classifyUtilization(result.stressRatio)]}`} level={classifyUtilization(result.stressRatio)} />
           <StatusPill label="فاصله از زمین" level={classifyClearance(result.clearance, result.minClearance)} />
           <StatusPill label="اسپن" level={classifySpan(spanValue ?? 0, maxSpan)} />
+          <StatusPill label={`کلی: ${result.overallStatus === 'bad' ? 'خارج از حد' : result.overallStatus === 'warn' ? 'آستانه' : 'ایده‌آل'}`} level={result.overallStatus === 'bad' ? 2 : result.overallStatus === 'warn' ? 1 : 0} />
         </div>
       ) : null}
 
@@ -256,37 +366,117 @@ export function PoleMechanicalTool() {
           <span className="block text-sm font-bold text-slate-900 dark:text-white">نوع شبکه</span>
           <ChoiceChips options={NETWORK_OPTIONS} value={network} onChange={changeNetwork} />
         </div>
+
+        {/* Conductor selector */}
         <div className="space-y-2 sm:col-span-2">
-          <label className="block">
-            <span className="mb-1 block text-sm font-bold text-slate-950 dark:text-white">هادی / کابل (لیست کامل کاتالوگ)</span>
-            <select
-              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-base font-bold text-slate-950 outline-none focus:border-violet-500 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-              value={conductorKey}
-              onChange={(event) => setConductorKey(event.target.value)}
-            >
-              {conductorOptions.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {CONDUCTORS[option.value]?.categoryLabel ? `[${CONDUCTORS[option.value].categoryLabel}] ` : ''}
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <p className="text-sm font-semibold text-slate-950 dark:text-white">
-            وزن باندل: {formatNumber(CONDUCTORS[conductorKey]?.weight, 3)} daN/m · قطر بیرونی: {formatNumber(CONDUCTORS[conductorKey]?.diameter, 2)} mm · UTS: {formatNumber(CONDUCTORS[conductorKey]?.uts, 0)} daN ({CONDUCTORS[conductorKey]?.utsBasis === 'messenger' ? 'سیم نگهدارنده' : CONDUCTORS[conductorKey]?.utsBasis === 'bundle' ? 'کل باندل' : 'هادی'}) · منبع: {CONDUCTORS[conductorKey]?.source || 'کاتالوگ داخلی'}
-          </p>
+          <div className="flex items-center justify-between">
+            <span className="block text-sm font-bold text-slate-900 dark:text-white">هادی / کابل</span>
+            <button type="button" onClick={() => setManualConductor((v) => !v)} className="text-xs text-violet-600 dark:text-violet-400">
+              {manualConductor ? 'بازگشت به کاتالوگ' : 'ورود دستی مشخصات'}
+            </button>
+          </div>
+          {!manualConductor ? (
+            <>
+              <input
+                className={inputClass}
+                placeholder="جستجو در هادی‌ها..."
+                value={conductorSearch}
+                onChange={(e) => setConductorSearch(e.target.value)}
+              />
+              <select
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-base font-bold text-slate-950 outline-none focus:border-violet-500 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                value={conductorKey}
+                onChange={(e) => setConductorKey(e.target.value)}
+              >
+                {filteredConductors.map((c) => (
+                  <option key={c.id} value={c.id}>{c.nameFa}</option>
+                ))}
+              </select>
+              <p className="text-sm font-semibold text-slate-950 dark:text-white">
+                وزن: {formatNumber(CONDUCTORS[conductorKey]?.weight, 3)} daN/m · قطر: {formatNumber(CONDUCTORS[conductorKey]?.diameter, 2)} mm · UTS: {formatNumber(CONDUCTORS[conductorKey]?.uts, 0)} daN ({CONDUCTORS[conductorKey]?.utsBasis === 'messenger' ? 'سیم نگهدارنده' : CONDUCTORS[conductorKey]?.utsBasis === 'bundle' ? 'کل باندل' : 'هادی'}) · max span: {CONDUCTORS[conductorKey]?.maxSpanM} m
+              </p>
+            </>
+          ) : (
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Field label="نام"><input className={inputClass} value={mcName} onChange={(e) => setMcName(e.target.value)} /></Field>
+              <Field label="سطح مقطع (mm²)"><input className={inputClass} value={mcArea} onChange={(e) => setMcArea(e.target.value)} /></Field>
+              <Field label="قطر (mm)"><input className={inputClass} value={mcDiam} onChange={(e) => setMcDiam(e.target.value)} /></Field>
+              <Field label="وزن (daN/m)"><input className={inputClass} value={mcWeight} onChange={(e) => setMcWeight(e.target.value)} /></Field>
+              <Field label="UTS (daN)"><input className={inputClass} value={mcUts} onChange={(e) => setMcUts(e.target.value)} /></Field>
+              <Field label="E (daN/mm²)"><input className={inputClass} value={mcE} onChange={(e) => setMcE(e.target.value)} /></Field>
+              <Field label="α (1/°C)"><input className={inputClass} value={mcAlpha} onChange={(e) => setMcAlpha(e.target.value)} /></Field>
+            </div>
+          )}
         </div>
+
+        {/* Pole selector */}
         <div className="space-y-2 sm:col-span-2">
-          <span className="block text-sm font-bold text-slate-900 dark:text-white">پایه (بتنی)</span>
-          <ChoiceChips options={poleOptions} value={poleKey} onChange={setPoleKey} />
+          <div className="flex items-center justify-between">
+            <span className="block text-sm font-bold text-slate-900 dark:text-white">پایه</span>
+            <button type="button" onClick={() => setManualPole((v) => !v)} className="text-xs text-violet-600 dark:text-violet-400">
+              {manualPole ? 'بازگشت به کاتالوگ' : 'ورود دستی مشخصات'}
+            </button>
+          </div>
+          {!manualPole ? (
+            <>
+              <input
+                className={inputClass}
+                placeholder="جستجو در پایه‌ها..."
+                value={poleSearch}
+                onChange={(e) => setPoleSearch(e.target.value)}
+              />
+              <select
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-base font-bold text-slate-950 outline-none focus:border-violet-500 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                value={poleKey}
+                onChange={(e) => setPoleKey(e.target.value)}
+              >
+                {filteredPoles.map((p) => (
+                  <option key={p.id} value={p.id}>{p.nameFa}</option>
+                ))}
+              </select>
+              <p className="text-sm font-semibold text-slate-950 dark:text-white">
+                ارتفاع: {formatNumber(POLES[poleKey]?.effectiveHeight ?? 0, 1)} m · بار نوک مجاز: {formatNumber(POLES[poleKey]?.allowableTopLoad ?? 0, 0)} daN · گشتاور: {formatNumber(POLES[poleKey]?.allowableMoment ?? 0, 0)} daN·m
+              </p>
+            </>
+          ) : (
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Field label="نام"><input className={inputClass} value={mpName} onChange={(e) => setMpName(e.target.value)} /></Field>
+              <Field label="ارتفاع (m)"><input className={inputClass} value={mpHeight} onChange={(e) => setMpHeight(e.target.value)} /></Field>
+              <Field label="عمق دفن (m)"><input className={inputClass} value={mpEmbed} onChange={(e) => setMpEmbed(e.target.value)} /></Field>
+              <Field label="بار نوک مجاز (daN)"><input className={inputClass} value={mpTopLoad} onChange={(e) => setMpTopLoad(e.target.value)} /></Field>
+              <Field label="گشتاور مجاز (daN·m)"><input className={inputClass} value={mpMoment} onChange={(e) => setMpMoment(e.target.value)} /></Field>
+            </div>
+          )}
         </div>
+
         <div className="space-y-2 sm:col-span-2">
           <span className="block text-sm font-bold text-slate-900 dark:text-white">نوع پایه</span>
           <ChoiceChips options={POLE_TYPE_OPTIONS} value={poleType} onChange={setPoleType} />
         </div>
+
+        {poleType === 'dead' && (
+          <div className="space-y-2 sm:col-span-2">
+            <label className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+              <input type="checkbox" checked={guyed} onChange={(e) => setGuyed(e.target.checked)} />
+              مهار شده (گای)
+            </label>
+            {guyed && (
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Field label="کشش گای (daN)"><input className={inputClass} value={guyTension} onChange={(e) => setGuyTension(e.target.value)} /></Field>
+                <Field label="زاویه گای (°)"><input className={inputClass} value={guyAngle} onChange={(e) => setGuyAngle(e.target.value)} /></Field>
+              </div>
+            )}
+          </div>
+        )}
+
         <Field label="طول اسپن (m)" hint="حداکثر ۳۰۰">
           <input className={inputClass} value={span} onChange={(e) => setSpan(e.target.value)} placeholder="مثلاً 40" />
         </Field>
+        {poleType !== 'dead' && (
+          <Field label="اسپن مجاور دوم (m)" hint="برای پایه میانی">
+            <input className={inputClass} value={secondSpan} onChange={(e) => setSecondSpan(e.target.value)} placeholder="مثلاً 40" />
+          </Field>
+        )}
         <Field label="سرعت باد (m/s)">
           <input className={inputClass} value={windSpeed} onChange={(e) => setWindSpeed(e.target.value)} placeholder="مثلاً 25" />
         </Field>
@@ -295,6 +485,21 @@ export function PoleMechanicalTool() {
         </Field>
         <Field label="زاویه انحراف خط (°)" hint="فقط برای پایه زاویه">
           <input className={inputClass} value={lineAngle} onChange={(e) => setLineAngle(e.target.value)} placeholder="مثلاً 0" />
+        </Field>
+        <Field label="ضریب بار طراحی (Load Factor)" hint="پیش‌فرض ۱٫۰">
+          <input className={inputClass} value={loadFactor} onChange={(e) => setLoadFactor(e.target.value)} />
+        </Field>
+        <Field label="ضریب اطمینان ظرفیت پایه" hint="پیش‌فرض ۱٫۰">
+          <input className={inputClass} value={poleSafetyFactor} onChange={(e) => setPoleSafetyFactor(e.target.value)} />
+        </Field>
+        <Field label="دمای بیشینه هادی (°C)" hint="برای حداکثر فلش">
+          <input className={inputClass} value={maxTemp} onChange={(e) => setMaxTemp(e.target.value)} />
+        </Field>
+        <Field label="Cd هادی" hint="پیش‌فرض ۱٫۰">
+          <input className={inputClass} value={cdConductor} onChange={(e) => setCdConductor(e.target.value)} />
+        </Field>
+        <Field label="Cd بدنه پایه" hint="پیش‌فرض ۰٫۸">
+          <input className={inputClass} value={cdPole} onChange={(e) => setCdPole(e.target.value)} />
         </Field>
       </div>
 
@@ -305,11 +510,14 @@ export function PoleMechanicalTool() {
             value={formatNumber(result.equivalentTipLoad, 0)}
             unit="daN"
             subvalues={[
-              { label: 'کشش هادی', value: `${formatNumber(result.tension, 2)} daN` },
-              { label: 'فلش', value: `${formatNumber(result.sag, 3)} m` },
+              { label: 'کشش هادی', value: `${formatNumber(result.tension, 0)} daN` },
+              { label: 'فلش قائم', value: `${formatNumber(result.sag, 2)} m` },
+              { label: 'فلش حاصل‌ضرب', value: `${formatNumber(result.sagResultant, 2)} m` },
+              { label: 'زاویه نوسان', value: `${formatNumber(result.swingAngle, 1)}°` },
               { label: 'ضریب بهره‌برداری پایه', value: `${formatNumber(result.utilization * 100, 0)} ٪` },
+              { label: 'طراحی', value: `${formatNumber(result.designUtilization * 100, 0)} ٪` },
             ]}
-            note={`پایه ${UTILIZATION_LABELS[classifyUtilization(result.utilization)]} · هادی ${UTILIZATION_LABELS[classifyUtilization(result.stressRatio)]}`}
+            note={`پایه ${UTILIZATION_LABELS[classifyUtilization(result.utilization)]} · هادی ${UTILIZATION_LABELS[classifyUtilization(result.stressRatio)]} · ${result.overallReasons.length ? result.overallReasons.join('؛ ') : 'بدون مورد خارج از حد'}`}
           />
           {rows.map((row) => (
             <div key={row.no} className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
@@ -336,7 +544,7 @@ export function PoleMechanicalTool() {
       ) : null}
 
       <p className="text-xs leading-5 text-slate-500 dark:text-slate-400">
-        هادی {CONDUCTORS[conductorKey]?.name} · پایه {POLES[poleKey]?.name} (ارتفاع آزاد{' '}
+        هادی {CONDUCTORS[conductorKey]?.name ?? '—'} · پایه {POLES[poleKey]?.name ?? '—'} (ارتفاع آزاد{' '}
         {result ? formatNumber(result.freeHeight, 1) : '—'} m). مقادیر هادی و پایه نمونه‌اند و باید با کاتالوگ سازنده و استاندارد شرکت توزیع تطبیق داده شوند؛ سبز زیر ۷۰٪، نارنجی ۷۰ تا ۱۰۰٪ و قرمز بالای ظرفیت است. تأیید مهندس طراح لازم است.
       </p>
     </div>

@@ -10,6 +10,7 @@ import SagTensionScreen from '../../features/technical-tools/tools/mechanical/sa
 import PitVolumeScreen from '../../features/technical-tools/tools/civil/pit-volume/PitVolumeScreen';
 import PoleCodesScreen from '../../features/technical-tools/tools/civil/pole-codes/PoleCodesScreen';
 import RowCivilScreen from '../../features/technical-tools/tools/civil/row/RowCivilScreen';
+import RowRoadsUtilitiesScreen from '../../features/technical-tools/tools/civil/row-roads-utilities/RowRoadsUtilitiesScreen';
 import CapacitorBankScreen from '../../features/technical-tools/tools/electrical/capacitor-bank/CapacitorBankScreen';
 import FeederScreen from '../../features/technical-tools/tools/electrical/feeder/FeederScreen';
 import CapacitorBillScreen from '../../features/technical-tools/tools/electrical/capacitor-bill/CapacitorBillScreen';
@@ -45,6 +46,7 @@ const SCREENS: Record<string, React.ComponentType<any>> = {
   'civil.pit-volume': PitVolumeScreen,
   'civil.pole-codes': PoleCodesScreen,
   'civil.row': RowCivilScreen,
+  'civil.row-roads-utilities': RowRoadsUtilitiesScreen,
 };
 
 export default function ToolRoute() {

@@ -31,12 +31,12 @@ export const DEFAULT_EDS_PERCENT = 20;
 export const SAG_REFERENCE_TEMPERATURE_C = 15;
 
 /** Drag coefficient 1.0 for a stranded conductor, 0.0625 = 1/16 (ρ·Cd/2). */
-const WIND_PRESSURE_FACTOR = 0.0625;
+const WIND_PRESSURE_FACTOR = 0.5 * 1.225 / 9.80665;
 
 /** Air density, kg/m³. */
 export const AIR_DENSITY_KG_M3 = 1.225;
 /** Dynamic wind pressure factor in daN/m²: 0.5·ρ/10 = 0.06125. */
-const WIND_PRESSURE_Q_FACTOR = 0.06125;
+const WIND_PRESSURE_Q_FACTOR = 0.5 * 1.225 / 9.80665;
 /** Drag coefficient of the conductor / cable bundle. */
 export const WIND_DRAG_COEFFICIENT = 1.0;
 /** Drag coefficient of a round pole. */

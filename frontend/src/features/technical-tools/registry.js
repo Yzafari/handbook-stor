@@ -316,6 +316,15 @@ export const TOOLS = [
     web: true,
   },
   {
+    id: 'civil.row-roads-utilities',
+    name: 'حریم راه‌ها و تأسیسات عمرانی',
+    description: 'حداقل حریم مجاز و فواصل قانونی انواع راه‌ها، راه‌آهن، آب‌ها، پیاده‌روها، پل‌ها، خطوط لوله و خطوط برق مجاور/متقاطع.',
+    type: 'static',
+    category: 'civil',
+    icon: Table,
+    web: true,
+  },
+  {
     id: 'financial.contract-percent',
     name: 'درصد پلوس و مینوس قرارداد',
     description: 'با وارد کردن مبلغ قرارداد و درصد پلوس یا مینوس، مبلغ پلوس/مینوس و مبلغ جدید قرارداد را محاسبه کن.',

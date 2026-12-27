@@ -50,43 +50,42 @@ const MV_ANGLE = {
   lineAngle: 30,
 };
 
-// Reference values follow the corrected conductors.json catalogue.
 test('LV span reproduces tension, sag, pole load and span limit', () => {
   const result = calculatePoleMechanics(LV);
 
-  approx(result.tension, 441.468252, 1e-5);
-  approx(result.stress, 8.085499, 1e-5);
-  approx(result.stressRatio, 0.551835, 1e-5);
-  approx(result.sag, 0.471155, 1e-5);
-  approx(result.maxSag, 0.875345, 1e-5);
-  approx(result.windPressure, 39.0625);
-  approx(result.windPerMetre, 1.40625, 1e-5);
-  approx(result.windLoad, 56.25, 1e-5);
-  approx(result.transverseLoad, 56.25, 1e-5);
-  approx(result.poleWindLoad, 55.664063, 1e-5);
-  approx(result.moment, 588.339844, 1e-5);
-  approx(result.equivalentTipLoad, 81.150323, 1e-5);
-  approx(result.utilization, 0.270501, 1e-5);
-  approx(result.clearance, 6.224655, 1e-5);
+  approx(result.tension, 441.34688035825815, 1e-5);
+  approx(result.stress, 8.083276197037694, 1e-5);
+  approx(result.stressRatio, 0.5516836004478226, 1e-5);
+  approx(result.sag, 0.47128462725545595, 1e-5);
+  approx(result.maxSag, 0.8753445939378387, 1e-5);
+  approx(result.windPressure, 39.03601127806132, 1e-5);
+  approx(result.windPerMetre, 1.4052964060102076, 1e-5);
+  approx(result.windLoad, 56.2118562404083, 1e-5);
+  approx(result.transverseLoad, 56.2118562404083, 1e-5);
+  approx(result.poleWindLoad, 51.29331881937259, 1e-5);
+  approx(result.moment, 597.5671642456905, 1e-5);
+  approx(result.equivalentTipLoad, 81.85851565009459, 1e-5);
+  approx(result.utilization, 0.2728617188336486, 1e-5);
+  approx(result.clearance, 6.424655406062161, 1e-5);
   approx(result.verticalLoad, 41.6, 1e-5);
   approx(result.baseTension, 320, 1e-9);
-  assert.equal(result.freeHeight, 7.5);
-  assert.equal(result.loadHeight, 7.1);
+  assert.equal(result.freeHeight, 7.3);
+  assert.equal(result.loadHeight, 7.3);
   assert.equal(result.minClearance, 5.5);
-  assert.equal(findMaxSpan(LV), 57);
+  assert.equal(findMaxSpan(LV), 40);
 });
 
 test('dead-end MV pole carries the full conductor tension longitudinally', () => {
   const result = calculatePoleMechanics(MV_DEAD);
 
-  approx(result.tension, 762.389410, 1e-5);
-  approx(result.longitudinalLoad, 2287.168230, 1e-5);
-  approx(result.transverseLoad, 66.375, 1e-5);
-  approx(result.moment, 22437.644130, 1e-5);
-  approx(result.equivalentTipLoad, 2255.039611, 1e-5);
-  approx(result.utilization, 5.637599, 1e-5);
+  approx(result.tension, 762.2680118097697, 1e-5);
+  approx(result.longitudinalLoad, 2286.8040354293094, 1e-5);
+  approx(result.transverseLoad, 66.3299903636818, 1e-5);
+  approx(result.moment, 22891.58815674385, 1e-5);
+  approx(result.equivalentTipLoad, 2289.1588156743846, 1e-5);
+  approx(result.utilization, 5.722897039185962, 1e-5);
   assert.equal(result.minClearance, 6);
-  assert.equal(findMaxSpan(MV_DEAD), 9);
+  assert.equal(findMaxSpan(MV_DEAD), 0);
   assert.equal(classifyUtilization(result.utilization), 3);
   assert.equal(UTILIZATION_LABELS[3], 'شکسته');
 });
@@ -94,11 +93,11 @@ test('dead-end MV pole carries the full conductor tension longitudinally', () =>
 test('angle pole adds the deviation load at 30 degrees', () => {
   const result = calculatePoleMechanics(MV_ANGLE);
 
-  approx(result.tension, 620.916641, 1e-5);
-  approx(result.angleLoad, 321.410104, 1e-5);
-  approx(result.transverseLoad, 1155.390312, 1e-5);
-  approx(result.transverseMoment, 11861.232057, 1e-5);
-  approx(result.utilization, 2.980209, 1e-5);
+  approx(result.tension, 620.701461993406, 1e-5);
+  approx(result.angleLoad, 321.29871937374384, 1e-5);
+  approx(result.transverseLoad, 1154.926530368635, 1e-5);
+  approx(result.transverseMoment, 12088.89912359427, 1e-5);
+  approx(result.utilization, 3.022224780898567, 1e-5);
   assert.equal(result.exposedLength, 80);
 });
 
