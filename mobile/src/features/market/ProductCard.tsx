@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Bell, Heart, Package } from 'lucide-react-native';
+import { Package } from 'lucide-react-native';
 import type { MarketProductCard as MarketProductCardType } from '../../core/network/market';
 import { InputNormalizer } from '../../core/utils/inputNormalizer';
 import { TOROB } from './marketTheme';
@@ -21,13 +21,7 @@ function formatCardPrice(item: MarketProductCardType): string {
 }
 
 export function ProductCard({ item, onPress }: Props) {
-  const [favorite, setFavorite] = useState(false);
-  const [priceAlert, setPriceAlert] = useState(false);
   const price = formatCardPrice(item);
-  const storeCount = item.sellersCount ?? 1;
-  const storeLine = storeCount > 1
-    ? `در ${InputNormalizer.toPersianDigits(storeCount)} فروشگاه`
-    : `در ${item.cheapestStore?.name || MARKET_TEXTS.sellersLabel}`;
   const accessibilityLabel = item.available
     ? `${item.name}, ${price}`
     : `${item.name}, ${MARKET_TEXTS.unavailable}`;
@@ -47,45 +41,15 @@ export function ProductCard({ item, onPress }: Props) {
             <Package size={40} color={TOROB.textSecondary} />
           </View>
         )}
-        {item.isPromoted && (
-          <View style={styles.adBadge}>
-            <Text style={styles.adBadgeText}>آگهی</Text>
-          </View>
-        )}
-        {!item.isPromoted && item.isFeatured && (
-          <View style={styles.featuredBadge}>
-            <Text style={styles.featuredBadgeText}>ویژه</Text>
-          </View>
-        )}
       </View>
 
+      <Text numberOfLines={1} style={styles.brand}>{item.brand || ''}</Text>
       <Text numberOfLines={2} style={styles.name}>{item.name}</Text>
 
       {item.available ? (
-        <>
-          <Text numberOfLines={1} style={[styles.price, !item.bestPrice?.verified && styles.priceMuted]}>
-            {price}
-          </Text>
-          <View style={styles.footer}>
-            <Text numberOfLines={1} style={styles.store}>{storeLine}</Text>
-            <Pressable
-              onPress={() => setPriceAlert((value) => !value)}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel="هشدار قیمت"
-            >
-              <Bell size={17} color={priceAlert ? TOROB.adBadge : TOROB.textSecondary} fill={priceAlert ? TOROB.adBadge : 'transparent'} />
-            </Pressable>
-            <Pressable
-              onPress={() => setFavorite((value) => !value)}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel="علاقه‌مندی"
-            >
-              <Heart size={17} color={favorite ? TOROB.accent : TOROB.textSecondary} fill={favorite ? TOROB.accent : 'transparent'} />
-            </Pressable>
-          </View>
-        </>
+        <Text numberOfLines={1} style={[styles.price, !item.bestPrice?.verified && styles.priceMuted]}>
+          {price} تومان
+        </Text>
       ) : (
         <Text numberOfLines={1} style={styles.unavailable}>{MARKET_TEXTS.unavailable}</Text>
       )}
@@ -136,13 +100,20 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   featuredBadgeText: { color: '#04140E', fontSize: 11, fontWeight: '800' },
+  brand: {
+    color: TOROB.textSecondary,
+    fontSize: 12,
+    fontWeight: '700',
+    textAlign: 'right',
+    marginTop: 8,
+  },
   name: {
     color: TOROB.textPrimary,
     fontSize: 13,
     fontWeight: '600',
     lineHeight: 21,
     textAlign: 'right',
-    minHeight: 42,
+    minHeight: 32,
   },
   price: {
     color: TOROB.textPrimary,

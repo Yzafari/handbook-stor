@@ -24,12 +24,9 @@ export function formatMarketPrice(price) {
 }
 
 const SORT_OPTIONS = [
-  ['newest', 'جدیدترین'],
   ['cheapest', 'ارزان‌ترین'],
   ['expensive', 'گران‌ترین'],
-  ['mostViewed', 'پربازدیدترین'],
-  ['mostSellers', 'بیشترین فروشنده'],
-  ['discount', 'بیشترین تخفیف'],
+  ['brand', 'برند'],
 ];
 
 const inputClass =
@@ -73,8 +70,6 @@ export default function Market() {
       if (categoryId) params.categoryId = categoryId;
       if (sort) params.sort = sort;
       if (inStock) params.inStock = 'true';
-      if (featuredOnly) params.isFeatured = 'true';
-      if (promotedOnly) params.isPromoted = 'true';
       if (minPrice) params.minPrice = Number(minPrice);
       if (maxPrice) params.maxPrice = Number(maxPrice);
       if (discountMin) params.discountMin = Number(discountMin);
@@ -112,8 +107,15 @@ export default function Market() {
           <h1 className="text-2xl font-black text-slate-900 dark:text-white">فروشگاه تجهیزات شبکه</h1>
         </div>
         <div className="mt-4 text-sm text-slate-600 dark:text-slate-300">
-          <span>تماس با پشتیبانی: 08346524465</span>
+          <a href="tel:08346524465" className="font-bold text-violet-600">پشتیبانی فروش</a>
         </div>
+        <button
+          type="button"
+          onClick={() => window.print()}
+          className="inline-flex items-center gap-2 rounded-xl bg-slate-200 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-300 dark:bg-slate-700 dark:text-slate-200"
+        >
+          پرینت
+        </button>
         <Link
           to="/market/cart"
           className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2 text-sm font-bold text-white hover:bg-violet-700"
@@ -122,52 +124,10 @@ export default function Market() {
         </Link>
       </div>
 
-      {featured.length > 0 && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-          <h2 className="mb-3 text-lg font-bold text-slate-900 dark:text-white">کالاهای پیشنهادی و تبلیغاتی</h2>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {featured.map((product) => (
-              <Link
-                key={product.id}
-                to={`/market/products/${encodeURIComponent(product.id)}`}
-                className="group flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white transition hover:-translate-y-0.5 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
-              >
-                <div className="flex h-32 items-center justify-center bg-slate-50 dark:bg-slate-800/60">
-                  {product.image ? (
-                    <img src={product.image} alt={product.name} className="h-full w-full object-contain p-2" loading="lazy" />
-                  ) : (
-                    <PackageSearch className="size-8 text-slate-300 dark:text-slate-600" />
-                  )
-                  }
-                </div>
-                <div className="flex flex-1 flex-col p-3">
-                  <p className="line-clamp-2 text-sm font-bold text-slate-900 dark:text-white">{product.name}</p>
-                  {(product.isPromoted || product.isFeatured) && (
-                    <div className="mt-1 flex gap-1">
-                      {product.isPromoted && <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-600">🔥 Promoted</span>}
-                      {product.isFeatured && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-600">⭐ Featured</span>}
-                    </div>
-                  )}
-                    {product.discountPercent > 0 && product.bestPrice ? (
-                    <div className="flex items-center gap-2">
-                      <p className="text-xs font-black text-violet-700 dark:text-violet-300">{formatMarketPrice(Math.round(product.bestPrice * (1 - product.discountPercent / 100)))}</p>
-                      <p className="text-xs text-slate-400 line-through">{formatMarketPrice(product.bestPrice)}</p>
-                      <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-600 dark:bg-rose-900/30 dark:text-rose-400">{product.discountPercent}%</span>
-                    </div>
-                  ) : (
-                    <p className="mt-1 text-xs font-black text-violet-700 dark:text-violet-300">{formatMarketPrice(product.bestPrice)}</p>
-                  )}
-                  {product.brand && <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">برند: {product.brand}</p>}                </div>
-              </Link>
-            ))}
-          </div>
-        </div>
-      )}
 
       <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
           <div className="relative sm:col-span-2">
-            <Search className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -233,12 +193,6 @@ export default function Market() {
           <label className="mt-3 inline-flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
             <input type="checkbox" className="size-4 accent-violet-600" checked={inStock} onChange={(e) => setInStock(e.target.checked)} /> فقط کالاهای موجود
           </label>
-          <label className="mt-3 inline-flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
-            <input type="checkbox" className="size-4 accent-violet-600" checked={featuredOnly} onChange={(e) => setFeaturedOnly(e.target.checked)} /> فقط پیشنهادی‌ها
-          </label>
-          <label className="mt-3 inline-flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
-            <input type="checkbox" className="size-4 accent-violet-600" checked={promotedOnly} onChange={(e) => setPromotedOnly(e.target.checked)} /> فقط تبلیغاتی‌ها
-          </label>
         </div>
       </div>
 
@@ -268,12 +222,6 @@ export default function Market() {
                 </div>
                 <div className="flex flex-1 flex-col p-4">
                   <p className="line-clamp-2 text-sm font-bold text-slate-900 dark:text-white">{product.name}</p>
-                  {(product.isPromoted || product.isFeatured) && (
-                    <div className="mt-1 flex gap-1">
-                      {product.isPromoted && <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-600">🔥 Promoted</span>}
-                      {product.isFeatured && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-600">⭐ Featured</span>}
-                    </div>
-                  )}
                   <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400" dir="ltr">{product.code}</p>
                   {product.brand && <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">برند: {product.brand}</p>}
                   <div className="mt-auto pt-3">

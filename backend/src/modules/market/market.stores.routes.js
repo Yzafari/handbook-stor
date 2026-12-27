@@ -12,9 +12,12 @@ import asyncHandler from '../../utils/asyncHandler.util.js';
 import * as controller from './market.stores.controller.js';
 import * as storeFiles from './market.store-files.service.js';
 import { buildMultiStoreExport } from './market.excel.export.js';
+import { buildProtectedSellerExcel } from './market.excel.protected.js';
+import { syncStoredExcelToShop } from './market.excel.sync.js';
 import { buildApplicationTemplate, parseApplicationWorkbook } from './market.application.excel.js';
 import { ok, AppError, created } from '../../utils/response.util.js';
 import { UPLOADS_DIR } from '../../config/paths.js';
+import prisma from '../../config/database.js';
 
 const router = Router();
 
@@ -329,9 +332,9 @@ router.get(
   authenticate,
   authorizeRoles('ADMIN', 'SUPER_ADMIN'),
   asyncHandler(async (_req, res) => {
-    const buffer = await buildMultiStoreExport();
+    const buffer = await buildProtectedSellerExcel();
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    res.setHeader('Content-Disposition', 'attachment; filename="market-export.xlsx"');
+    res.setHeader('Content-Disposition', 'attachment; filename="market-sellers.xlsx"');
     return res.send(buffer);
   }),
 );
@@ -341,10 +344,50 @@ router.get(
   authenticate,
   authorizeRoles('ADMIN', 'SUPER_ADMIN'),
   asyncHandler(async (_req, res) => {
-    const buffer = await buildMultiStoreExport();
+    const buffer = await buildProtectedSellerExcel();
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    res.setHeader('Content-Disposition', 'attachment; filename="market-export.xlsx"');
+    res.setHeader('Content-Disposition', 'attachment; filename="market-sellers.xlsx"');
     return res.send(buffer);
+  }),
+);
+
+router.post(
+  '/admin/excel/regenerate',
+  authenticate,
+  authorizeRoles('SUPER_ADMIN'),
+  asyncHandler(async (_req, res) => {
+    const buffer = await buildProtectedSellerExcel();
+    return ok(res, { size: buffer.length }, 'Excel regenerated');
+  }),
+);
+
+const adminExcelUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
+router.put(
+  '/admin/excel',
+  authenticate,
+  authorizeRoles('SUPER_ADMIN'),
+  adminExcelUpload.single('file'),
+  asyncHandler(async (req, res) => {
+    if (!req.file || !req.file.buffer) throw new AppError(400, 'FILE_REQUIRED', 'فایلی بارگذاری نشده است');
+    const buffer = req.file.buffer;
+    const existing = await prisma.marketExcelFile.findFirst({ orderBy: { createdAt: 'desc' } });
+    if (existing) {
+      await prisma.marketExcelFile.update({ where: { id: existing.id }, data: { fileName: req.file.originalname || 'market-sellers.xlsx', content: buffer } });
+    } else {
+      await prisma.marketExcelFile.create({ data: { fileName: req.file.originalname || 'market-sellers.xlsx', content: buffer } });
+    }
+    await syncStoredExcelToShop();
+    return ok(res, { size: buffer.length }, 'Excel updated');
+  }),
+);
+
+router.post(
+  '/admin/excel/sync',
+  authenticate,
+  authorizeRoles('SUPER_ADMIN'),
+  asyncHandler(async (_req, res) => {
+    const result = await syncStoredExcelToShop();
+    return ok(res, result, 'Excel synced to shop');
   }),
 );
 

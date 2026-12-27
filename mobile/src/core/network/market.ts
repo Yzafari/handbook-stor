@@ -97,7 +97,7 @@ export type MarketListParams = {
   inStock?: boolean;
   isFeatured?: boolean;
   isPromoted?: boolean;
-  sort?: 'newest' | 'cheapest' | 'expensive' | 'mostViewed' | 'mostSellers' | 'discount';
+  sort?: 'newest' | 'cheapest' | 'expensive' | 'mostViewed' | 'mostSellers' | 'discount' | 'brand';
   page?: number;
   limit?: number;
 };

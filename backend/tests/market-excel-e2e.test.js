@@ -167,12 +167,11 @@ test('Each sheet contains required columns and correct rows', async () => {
   assert.equal(wb.SheetNames.length, 1);
   const ws = wb.Sheets[wb.SheetNames[0]];
   const rows = XLSX.utils.sheet_to_json(ws, { header: 1 });
-  // row index 1 (second row) should be headers
-  const headerRow = rows[1];
-  for (const col of ['name', 'brand', 'price', 'stock', 'discountPercent']) {
+  const headerRow = rows[0];
+  for (const col of ['کد کالا', 'نام کالا', 'برند', 'توضیحات تکمیلی', 'قیمت', 'عکس کالا', 'تعداد موجود']) {
     assert.ok(headerRow.includes(col), `Header should include ${col}`);
   }
   // data rows start at index 2
-  const dataRows = rows.slice(2).filter((r) => Array.isArray(r) && r.length > 0);
+  const dataRows = rows.slice(1).filter((r) => Array.isArray(r) && r.length > 0);
   assert.equal(dataRows.length, 2);
 });

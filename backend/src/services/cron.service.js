@@ -7,6 +7,7 @@ import { expirePendingPayments, reconcilePayments } from './payment.service.js';
 import { env } from '../config/env.js';
 import logger from '../utils/logger.util.js';
 import { ingestStoreFilesDirectory } from '../modules/market/market.excel.ingest.js';
+import { buildProtectedSellerExcel } from '../modules/market/market.excel.protected.js';
 import { retryPendingPurchaseGifts } from '../modules/market/market.payment.service.js';
 import { cleanupSafetyUploads } from './safetyUploadCleanup.service.js';
 
@@ -14,6 +15,7 @@ let isSubscriptionJobRunning = false;
 let isPaymentJobRunning = false;
 let isReconcileJobRunning = false;
 let isMarketIngestRunning = false;
+let isMarketExcelRunning = false;
 let isGiftJobRunning = false;
 let isSafetyCleanupRunning = false;
 
@@ -179,6 +181,27 @@ export function startCronJobs() {
       logger.error('Error in payment reconciliation cron:', error);
     } finally {
       isReconcileJobRunning = false;
+    }
+  });
+
+  // market seller excel every 10 minutes
+  cron.schedule('*/10 * * * *', async () => {
+    if (isMarketExcelRunning) return;
+    isMarketExcelRunning = true;
+    try {
+      await runWithCronLock('market-seller-excel', 9 * 60 * 1000, async () => {
+        const buffer = await buildProtectedSellerExcel();
+        const fs = await import('fs/promises');
+        const path = await import('path');
+        const dir = path.resolve(process.cwd(), 'uploads');
+        await fs.mkdir(dir, { recursive: true });
+        await fs.writeFile(path.join(dir, 'market-sellers.xlsx'), buffer);
+        logger.info('Market seller excel refreshed');
+      });
+    } catch (error) {
+      logger.error('Market seller excel refresh failed', { error: error.message });
+    } finally {
+      isMarketExcelRunning = false;
     }
   });
 

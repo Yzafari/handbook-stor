@@ -86,10 +86,6 @@ export default function MarketProduct() {
           <ArrowRight className="size-4" /> فروشگاه
         </Link>
         <h1 className="mt-2 text-2xl font-black text-slate-900 dark:text-white">{product.name}</h1>
-        <div className="mt-1 flex gap-2">
-          {product.isPromoted && <span className="rounded bg-rose-100 px-2 py-0.5 text-xs font-bold text-rose-600">🔥 Promoted</span>}
-          {product.isFeatured && <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-600">⭐ Featured</span>}
-        </div>
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400" dir="ltr">{product.code}</p>
       </div>
 
@@ -163,6 +159,9 @@ export default function MarketProduct() {
                         onChange={(e) => setQuantities((current) => ({ ...current, [key]: e.target.value }))}
                         className="w-20 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950"
                       />
+                      <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                        جمع کل: {toPersianDigits((Number(listing.price?.amount ?? listing.price ?? 0) * (Number(quantities[key]) || 1)).toLocaleString('fa-IR'))}
+                      </span>
                       <Button
                         type="button"
                         className="flex-1 text-xs"

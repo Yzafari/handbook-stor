@@ -46,6 +46,12 @@ export async function updateMarketSetting(key, value, userId) {
     }
   }
 
+  if (key === 'excel.sheet.password') {
+    if (typeof value !== 'string' || value.length < 4) {
+      throw new AppError(400, 'INVALID_SETTING_VALUE', 'excel.sheet.password must be a string');
+    }
+  }
+
   await prisma.marketSetting.upsert({
     where: { key },
     create: { key, value, updatedById: userId },

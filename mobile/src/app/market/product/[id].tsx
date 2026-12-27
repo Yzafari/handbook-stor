@@ -43,6 +43,7 @@ export default function MarketProductDetailScreen() {
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [addingListingId, setAddingListingId] = useState<string | null>(null);
+  const [quantity, setQuantity] = useState(1);
   const [toast, setToast] = useState<string | null>(null);
   const { width: screenWidth } = useWindowDimensions();
   const galleryWidth = Math.max(0, screenWidth - 32);
@@ -114,6 +115,7 @@ export default function MarketProductDetailScreen() {
 
   const handleAddToCart = async (listing: MarketListing) => {
     if (addingListingId) return;
+    const qty = quantity > 0 ? quantity : 1;
     setAddingListingId(listing.id);
     try {
       const carts = await getMyCarts();
@@ -122,7 +124,7 @@ export default function MarketProductDetailScreen() {
         setToast('افزودن به سبد ناموفق بود');
         return;
       }
-      await addToCart(cart.id, listing.id, listing.minOrderQuantity);
+      await addToCart(cart.id, listing.id, qty);
       setToast('به سبد خرید اضافه شد');
     } catch {
       setToast('افزودن به سبد ناموفق بود');
@@ -340,6 +342,26 @@ export default function MarketProductDetailScreen() {
                 ))}
               </View>
             )}
+
+          <View style={styles.detailSection}>
+            <Text style={[styles.sectionTitle, { color: ui.text, textAlign }]}>
+              تعداد
+            </Text>
+            <View style={{ flexDirection: rowDirection, alignItems: 'center', gap: 12 }}>
+              <Pressable onPress={() => setQuantity((q) => Math.max(1, q - 1))} style={styles.qtyBtn}>
+                <Text style={styles.qtyBtnText}>−</Text>
+              </Pressable>
+              <Text style={[styles.qtyValue, { color: ui.text }]}>{quantity}</Text>
+              <Pressable onPress={() => setQuantity((q) => q + 1)} style={styles.qtyBtn}>
+                <Text style={styles.qtyBtnText}>+</Text>
+              </Pressable>
+              {listings.length > 0 && listings[0].price.verified && (
+                <Text style={[styles.sellerPrice, { color: ui.accent }]}>
+                  جمع کل: {(Number(listings[0].price.amount ?? 0) * quantity).toLocaleString('fa-IR')} تومان
+                </Text>
+              )}
+            </View>
+          </View>
 
           {product.available === false ? (
             <View
@@ -654,6 +676,16 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     lineHeight: 22,
   },
+  qtyBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: '#F3F4F6',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  qtyBtnText: { fontSize: 18, fontWeight: '800' },
+  qtyValue: { fontSize: 16, fontWeight: '800', minWidth: 24, textAlign: 'center' },
   hiddenData: {
     display: 'none',
   },
