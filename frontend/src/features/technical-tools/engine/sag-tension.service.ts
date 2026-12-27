@@ -280,6 +280,9 @@ function classifyRatio(ratio: number, nearLimit = 0.7): CheckStatus {
 function resolvePole(input: SagPoleInput): PoleSpec {
   let base: PoleSpec;
   if (input.poleId === 'manual') {
+    if (!Number.isFinite(input.effectiveHeightM) || (input.effectiveHeightM as number) <= 0) {
+      throw new Error('ارتفاع مفید پایه باید عددی بزرگ‌تر از صفر باشد.');
+    }
     base = createManualPole({
       effectiveHeightM: input.effectiveHeightM ?? NaN,
       allowableMomentDaNm: input.allowableMomentDaNm ?? NaN,

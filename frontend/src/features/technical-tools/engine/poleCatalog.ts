@@ -173,13 +173,17 @@ export function createManualPole(input: ManualPoleInput): PoleSpec {
     if (Number.isFinite(eff) && eff > 0 && height > eff) embed = height - eff;
     else embed = 0;
   }
-  const topLoad = Number(input.allowableTopLoad ?? input.allowableTopLoadDaN ?? input.strength);
   const moment = Number(input.allowableMoment ?? input.allowableMomentDaNm);
+  let topLoad = Number(input.allowableTopLoad ?? input.allowableTopLoadDaN ?? input.strength);
+  if (!Number.isFinite(topLoad) || topLoad <= 0) {
+    if (Number.isFinite(moment) && moment > 0 && height > 0) topLoad = moment / height;
+    else topLoad = NaN;
+  }
   const topDiameterM = Number(input.topDiameter ?? (Number(input.topDiameterMm) > 0 ? Number(input.topDiameterMm) / 1000 : NaN));
   const bottomDiameterM = Number(input.bottomDiameter ?? (Number(input.bottomDiameterMm) > 0 ? Number(input.bottomDiameterMm) / 1000 : NaN));
+  if (!Number.isFinite(embed) || embed < 0) throw new Error('عمق دفن باید عددی بزرگ‌تر یا مساوی صفر باشد.');
   for (const [label, value] of [
     ['ارتفاع', height],
-    ['عمق دفن', embed],
     ['بار نوک مجاز', topLoad],
     ['گشتاور مجاز', moment],
   ] as [string, number][]) {

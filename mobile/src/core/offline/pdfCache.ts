@@ -3,6 +3,7 @@ import * as Network from 'expo-network';
 import { CryptoDigestAlgorithm, digest } from 'expo-crypto';
 import { cacheDocument, getCachedDocument, removeCachedDocument } from './repository';
 import { getDatabase } from '../database';
+import { assertCacheDownloadAllowed } from './cacheDownloadGate';
 
 export const OFFLINE_NOTICE = 'نسخه‌ی آفلاین نمایش داده می‌شود';
 export const NEED_INTERNET_MESSAGE = 'برای مشاهده این فایل نیاز به اینترنت است';
@@ -199,6 +200,7 @@ export function downloadPdf(input: DownloadPdfInput): Promise<CachedPdf> {
 }
 
 async function performDownload(input: DownloadPdfInput): Promise<CachedPdf> {
+  assertCacheDownloadAllowed();
   const directory = cacheDirectory();
   await FileSystem.makeDirectoryAsync(directory, { intermediates: true }).catch(() => {});
 

@@ -44,7 +44,7 @@ test('wind swing follows q = 0.5·rho·V² and tan(phi) = w_wind / w', () => {
     windSpeedMs: 20,
   });
   const conductor = getConductor(CONDUCTOR);
-  const q = (0.5 * 1.225 * 20 * 20) / 10;
+  const q = (0.5 * 1.225 * 20 * 20) / 9.80665;
   const windPerMetre = q * 1.0 * (conductor.diameter / 1000);
   const angle = (Math.atan2(windPerMetre, conductor.weight) * 180) / Math.PI;
 
@@ -151,14 +151,14 @@ test('wind formulas match the 3x70+54.6 example at 20 m/s and phase factor is ex
     pole: { poleId: 'concrete_9_400', supportType: 'dead', guyType: 'none' },
   });
 
-  // q = 0.5 * 1.225 * 20^2 / 10 = 24.5 daN/m2
-  approx(result.windSwing.pressureDaNPerM2, 24.5, 1e-6);
+  // q = 0.5 * 1.225 * 20^2 / 9.80665 = 24.983 daN/m2
+  approx(result.windSwing.pressureDaNPerM2, 24.983047217959246, 1e-6);
   // w_wind = q * Cd(1.0) * d(0.036 m) = 0.882 daN/m
-  approx(result.windSwing.windPerMetreDaN, 0.882, 1e-6);
-  approx(result.windSwing.swingAngleDeg, (Math.atan2(0.882, 1.04) * 180) / Math.PI, 1e-6);
-  assert.ok(Math.abs(result.windSwing.swingAngleDeg - 40.3) < 0.2);
+  approx(result.windSwing.windPerMetreDaN, 0.8993896998465329, 1e-6);
+  approx(result.windSwing.swingAngleDeg, (Math.atan2(0.8993896998465329, 1.04) * 180) / Math.PI, 1e-6);
+  assert.ok(Math.abs(result.windSwing.swingAngleDeg - 40.85) < 0.2);
   // Pole wind force F_wc = w_wind * span * windedConductors (1 for ABC).
-  approx(result.endPoleCheck.windMomentConductorDaNm, 0.882 * 80 * 1 * result.endPoleCheck.attachmentHeightM, 0.01);
+  approx(result.endPoleCheck.windMomentConductorDaNm, 0.8993896998465329 * 80 * 1 * result.endPoleCheck.attachmentHeightM, 0.01);
 });
 
 test('start and end poles are checked separately and the critical pole is shown', () => {
@@ -203,7 +203,7 @@ test('pole catalogue has the required records and manual pole entry works', () =
     assert.ok(ids.includes(id), `${id} is in data/poles.json`);
   }
   const pole = getPole('concrete_9_400');
-  assert.equal(pole.allowableMomentDaNm, 400);
+  assert.equal(pole.allowableMomentDaNm, 2920);
   assert.equal(pole.effectiveHeightM, 7.3);
   const manual = createManualPole({ effectiveHeightM: 8, allowableMomentDaNm: 350 });
   assert.equal(manual.allowableMomentDaNm, 350);

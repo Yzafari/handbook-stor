@@ -1,19 +1,8 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import { closeDatabase, getDatabase } from './index';
+import { userTablesToClear, shouldCollectCachedDocumentFiles } from './clearLocalArtifactsPlan';
 
 const DOCUMENTS_FOLDER = 'handbook-documents';
-
-// Tables that hold per-user local state. `sync_state` is keyed by scope instead
-// of `owner_user_id`, so it is handled separately below.
-const USER_TABLES = [
-  'cached_documents',
-  'ocr_queue',
-  'notebook_entries',
-  'form_drafts',
-  'calculation_history',
-  'search_cache',
-  'outbox',
-] as const;
 
 // Mirrors the segment rule used when cached documents are written, e.g.
 // `${safeFileSegment(userId)}_${safeFileSegment(documentId)}.<uuid>.<ext>` in
@@ -22,18 +11,28 @@ function safeFileSegment(value: string): string {
   return value.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80);
 }
 
-async function collectUserFiles(userId: string): Promise<Set<string>> {
+export type ClearLocalArtifactsOptions = { keepFileCache?: boolean };
+
+async function collectUserFiles(userId: string, options?: ClearLocalArtifactsOptions): Promise<Set<string>> {
   const uris = new Set<string>();
   const db = await getDatabase();
 
   // Cached documents and OCR photos record the exact file they own.
-  const rows = await db.getAllAsync<{ local_uri: string | null }>(
-    `SELECT local_uri FROM cached_documents WHERE owner_user_id=?
-     UNION ALL
-     SELECT local_uri FROM ocr_queue WHERE owner_user_id=?`,
-    [userId, userId],
+  if (shouldCollectCachedDocumentFiles(options)) {
+    const rows = await db.getAllAsync<{ local_uri: string | null }>(
+      `SELECT local_uri FROM cached_documents WHERE owner_user_id=?`,
+      [userId],
+    );
+    for (const row of rows) {
+      if (row.local_uri) uris.add(row.local_uri);
+    }
+  }
+
+  const ocrRows = await db.getAllAsync<{ local_uri: string | null }>(
+    `SELECT local_uri FROM ocr_queue WHERE owner_user_id=?`,
+    [userId],
   );
-  for (const row of rows) {
+  for (const row of ocrRows) {
     if (row.local_uri) uris.add(row.local_uri);
   }
 
@@ -53,17 +52,17 @@ async function collectUserFiles(userId: string): Promise<Set<string>> {
   return uris;
 }
 
-export async function clearLocalArtifacts(userId: string): Promise<void> {
+export async function clearLocalArtifacts(userId: string, options?: ClearLocalArtifactsOptions): Promise<void> {
   if (!userId) return;
 
-  const uris = await collectUserFiles(userId);
+  const uris = await collectUserFiles(userId, options);
   for (const uri of uris) {
     await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
   }
 
   const db = await getDatabase();
   await db.withTransactionAsync(async () => {
-    for (const table of USER_TABLES) {
+    for (const table of userTablesToClear(options)) {
       await db.runAsync(`DELETE FROM ${table} WHERE owner_user_id=?`, [userId]);
     }
     // transport.ts stores the pull cursor as `user:<id>`.

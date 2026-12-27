@@ -6,6 +6,7 @@ import { usePathname, useRouter, type Href } from 'expo-router';
 import { useAuth } from '../../core/auth/AuthContext';
 import { setSubscriptionExpiredHandler } from '../../core/network/api';
 import { clearPdfCache } from '../../core/offline/pdfCache';
+import { setCacheDownloadsBlocked } from '../../core/offline/cacheDownloadGate';
 import { fetchSubscriptionStatus } from './subscription.service';
 import {
   clockOffsetFromStatus,
@@ -106,6 +107,7 @@ export function SubscriptionStatusProvider({ children }: React.PropsWithChildren
     handledRef.current = key;
     await AsyncStorage.setItem(`${HANDLED_PREFIX}${userId}`, key).catch(() => {});
     await clearPdfCache().catch(() => {});
+    setCacheDownloadsBlocked(true);
     Alert.alert('پایان اشتراک', EXPIRY_DIALOG_TEXT, [{ text: 'باشه' }]);
   }, [userId]);
 
@@ -114,6 +116,7 @@ export function SubscriptionStatusProvider({ children }: React.PropsWithChildren
     if (!userId) {
       setData(null);
       handledRef.current = null;
+      setCacheDownloadsBlocked(false);
       return undefined;
     }
     let active = true;
@@ -178,6 +181,7 @@ export function SubscriptionStatusProvider({ children }: React.PropsWithChildren
       handledRef.current = null;
       AsyncStorage.removeItem(`${HANDLED_PREFIX}${userId}`).catch(() => {});
     }
+    setCacheDownloadsBlocked(false);
   }, [userId, effectiveStatus, data?.expiresAt, data?.status, handleExpiry]);
 
   // Global 402 SUBSCRIPTION_EXPIRED handler from the API interceptor.

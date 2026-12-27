@@ -64,10 +64,28 @@ function statusBadge(status: ReportStatus): string {
 
 function todayLabel(generatedAt?: ReportPayload['generatedAt']): string {
   try {
-    if (generatedAt instanceof Date) return generatedAt.toLocaleDateString('fa-IR');
-    if (typeof generatedAt === 'number') return new Date(generatedAt).toLocaleDateString('fa-IR');
-    if (typeof generatedAt === 'string' && generatedAt.trim()) return generatedAt;
-    return new Date().toLocaleDateString('fa-IR');
+    const date =
+      generatedAt instanceof Date
+        ? generatedAt
+        : typeof generatedAt === 'number'
+          ? new Date(generatedAt)
+          : typeof generatedAt === 'string' && generatedAt.trim()
+            ? new Date(generatedAt)
+            : new Date();
+    if (Number.isNaN(date.getTime())) throw new Error('bad date');
+    const dateFmt = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
+      timeZone: 'Asia/Tehran',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+    const timeFmt = new Intl.DateTimeFormat('fa-IR', {
+      timeZone: 'Asia/Tehran',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+    return `${dateFmt.format(date)} — ${timeFmt.format(date)}`;
   } catch {
     return new Date().toISOString().slice(0, 10);
   }
@@ -78,7 +96,7 @@ function renderRow(row: ReportRow): string {
   const badge = row.status ? ` ${statusBadge(row.status)}` : '';
   return `<tr>
                   <th>${escapeHtml(row.label)}</th>
-                  <td>${escapeHtml(row.value)}${unit}${badge}</td>
+                  <td><bdi dir="ltr">${escapeHtml(row.value)}${unit}</bdi>${badge}</td>
                 </tr>`;
 }
 
@@ -115,9 +133,9 @@ export function buildReportHtml(payload: ReportPayload, backgroundDataUri: strin
       <section class="hero-card">
         <div class="hero-title">${escapeHtml(hero.title ?? 'نتیجه اصلی')}</div>
         <div class="hero-label">${escapeHtml(hero.label)}</div>
-        <div class="hero-value">${escapeHtml(hero.value)}${
-          hero.unit ? `<span class="hero-unit"> ${escapeHtml(hero.unit)}</span>` : ''
-        }</div>
+        <div class="hero-value"><bdi dir="ltr">${escapeHtml(hero.value)}${
+          hero.unit ? ` <span class="hero-unit">${escapeHtml(hero.unit)}</span>` : ''
+        }</bdi></div>
         ${hero.note ? `<p class="hero-note">${escapeHtml(hero.note)}</p>` : ''}
         ${subs ? `<table class="hero-sub"><tbody>${subs}</tbody></table>` : ''}
       </section>`);

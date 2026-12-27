@@ -63,7 +63,7 @@ test('tables keep all columns and images are embedded', () => {
 
   assert.ok(html.includes('<table class="data">'));
   assert.ok(html.includes('<th>نام</th>'));
-  assert.ok(html.includes('<td>ب</td>'));
+  assert.ok(html.includes('<td><bdi dir="ltr">ب</bdi></td>'));
   assert.ok(html.includes('data:image/png;base64,AAAA'));
   assert.ok(html.includes('تصویر مرجع'));
   assert.ok(html.includes('page-break-inside: auto'));

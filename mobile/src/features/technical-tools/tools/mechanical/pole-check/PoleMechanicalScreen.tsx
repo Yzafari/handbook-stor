@@ -42,7 +42,7 @@ import {
   type PoleType,
   type UtilizationLevel,
 } from '../../../services/pole-mechanical.service';
-import { formatNumber, parseNumber } from '../../../utils/numberInput';
+import { formatNumber, parseNumber, ltr } from '../../../utils/numberInput';
 import { PoleSchematic } from './PoleSchematic';
 
 const NETWORK_OPTIONS: { label: string; value: NetworkLevel }[] = [
@@ -89,6 +89,9 @@ export default function PoleMechanicalScreen() {
   const [windSpeed, setWindSpeed] = useState<string>('25');
   const [temperature, setTemperature] = useState<string>('15');
   const [lineAngle, setLineAngle] = useState<string>('0');
+  const [loadFactor, setLoadFactor] = useState<string>('1.0');
+  const [poleSafetyFactor, setPoleSafetyFactor] = useState<string>('1.0');
+  const [maxTemp, setMaxTemp] = useState<string>('50');
   const [animated, setAnimated] = useState(true);
   const [printing, setPrinting] = useState(false);
   const { csvBusy, exportCsv } = useCsvExport();
@@ -105,6 +108,9 @@ export default function PoleMechanicalScreen() {
   const windValue = parseNumber(windSpeed);
   const temperatureValue = parseNumber(temperature);
   const angleValue = parseNumber(lineAngle);
+  const loadFactorValue = parseNumber(loadFactor) ?? 1.0;
+  const poleSafetyFactorValue = parseNumber(poleSafetyFactor) ?? 1.0;
+  const maxTempValue = parseNumber(maxTemp) ?? 50;
 
   const inputsValid =
     spanValue !== null &&
@@ -125,6 +131,9 @@ export default function PoleMechanicalScreen() {
         windSpeed: windValue,
         temperature: temperatureValue,
         lineAngle: angleValue,
+        loadFactor: loadFactorValue,
+        poleSafetyFactor: poleSafetyFactorValue,
+        maxConductorTemp: maxTempValue,
       }
     : null;
 
@@ -147,7 +156,7 @@ export default function PoleMechanicalScreen() {
         {
           no: '۴۶',
           title: 'کشش هادی',
-          primary: `${formatNumber(result.tension, 0)} daN`,
+          primary: ltr(`${formatNumber(result.tension, 0)} daN`),
           details: [
             `${formatNumber((result.tension / result.conductor.uts) * 100, 0)}٪ بار گسیختگی (${result.conductor.uts} daN)`,
             `کشش مبنا (EDS، ۲۰٪ در ۱۵°C): ${formatNumber(result.baseTension, 0)} daN`,
@@ -157,9 +166,9 @@ export default function PoleMechanicalScreen() {
         {
           no: '۴۷',
           title: 'فلش (Sag)',
-          primary: `${formatNumber(result.sag, 2)} m`,
+          primary: ltr(`${formatNumber(result.sag, 2)} m`),
           details: [
-            `فلش حداکثر (۵۰°C بدون باد): ${formatNumber(result.maxSag, 2)} m`,
+            `فلش قائم (حداکثر دما ${result.maxTemp}°C): ${formatNumber(result.maxSag, 2)} m`,
             `فلش حاصل‌ضرب (باد): ${formatNumber(result.sagResultant, 2)} m · جابه‌جایی جانبی: ${formatNumber(result.lateralDisplacement, 2)} m`,
             `زاویه نوسان: ${formatNumber(result.swingAngle, 1)}°`,
             `ارتفاع هادی از زمین: ${formatNumber(result.clearance, 2)} m (حداقل ${result.minClearance} m)`,
@@ -169,25 +178,25 @@ export default function PoleMechanicalScreen() {
         {
           no: '۴۸',
           title: 'فاصله پایه‌ها',
-          primary: `حداکثر ${maxSpan >= 300 ? 'بیش از ۳۰۰' : formatNumber(maxSpan, 0)} m`,
+          primary: ltr(`حداکثر ${maxSpan >= 300 ? 'بیش از ۳۰۰' : formatNumber(maxSpan, 0)} m`),
           details: [`اسپن فعلی: ${formatNumber(spanValue ?? 0, 0)} m`],
           level: classifySpan(spanValue ?? 0, maxSpan),
         },
         {
           no: '۴۹',
           title: 'بار وارد بر پایه',
-          primary: `${formatNumber(result.equivalentTipLoad, 0)} از ${result.pole.strength} daN`,
+          primary: ltr(`${formatNumber(result.equivalentTipLoad, 0)} از ${result.pole.strength} daN (${formatNumber(result.utilization * 100, 0)}٪ ظرفیت)`),
           details: [
             `بار قائم هادی‌ها: ${formatNumber(result.verticalLoad, 0)} daN`,
             `بار عرضی ${formatNumber(result.transverseLoad, 0)} — طولی ${formatNumber(result.longitudinalLoad, 0)} daN`,
-            `گشتاور پا: ${formatNumber(result.moment, 0)} daN·m (${formatNumber(result.utilization * 100, 0)}٪ ظرفیت)`,
+            `گشتاور پایه: ${formatNumber(result.moment, 0)} daN·m (${formatNumber(result.utilization * 100, 0)}٪ ظرفیت)`,
           ],
           level: classifyUtilization(result.utilization),
         },
         {
           no: '۵۰',
           title: 'نیروی باد',
-          primary: `${formatNumber(result.windPressure, 1)} daN/m²`,
+          primary: ltr(`${formatNumber(result.windPressure, 1)} daN/m²`),
           details: [
             `سرعت معادل: ${formatNumber((windValue ?? 0) * 3.6, 0)} km/h`,
             `باد روی هر متر هادی: ${formatNumber(result.windPerMetre, 2)} daN/m`,
@@ -198,7 +207,7 @@ export default function PoleMechanicalScreen() {
         {
           no: '۵۱',
           title: 'بارگذاری متقاطع',
-          primary: `${formatNumber(result.moment, 0)} daN·m`,
+          primary: ltr(`${formatNumber(result.moment, 0)} daN·m`),
           details: [
             `نوع پایه: ${POLE_TYPE_LABELS[poleType]}${
               poleType === 'angle'
@@ -213,7 +222,7 @@ export default function PoleMechanicalScreen() {
         {
           no: '۵۲',
           title: 'تنش هادی',
-          primary: `${formatNumber(result.stress, 2)} daN/mm²`,
+          primary: ltr(`${formatNumber(result.stress, 2)} daN/mm²`),
           details: [
             `تنش مجاز (۵۰٪ UTS): ${formatNumber(result.allowableStress, 2)} daN/mm²`,
             `نسبت: ${formatNumber(result.stressRatio * 100, 0)}٪`,
@@ -259,10 +268,13 @@ export default function PoleMechanicalScreen() {
               { label: 'هادی', value: result.conductor.name },
               { label: 'پایه', value: result.pole.name },
               { label: 'نوع پایه', value: POLE_TYPE_LABELS[poleType] },
-              { label: 'طول اسپن', value: `${formatNumber(spanValue ?? 0, 0)} m` },
-              { label: 'سرعت باد', value: `${formatNumber(windValue ?? 0, 0)} m/s` },
-              { label: 'دمای هوا', value: `${formatNumber(temperatureValue ?? 0, 0)} °C` },
-              { label: 'زاویه انحراف خط', value: `${formatNumber(angleValue ?? 0, 0)}°` },
+              { label: 'طول اسپن', value: ltr(`${formatNumber(spanValue ?? 0, 0)} m`) },
+              { label: 'سرعت باد', value: ltr(`${formatNumber(windValue ?? 0, 0)} m/s`) },
+              { label: 'دمای هوا', value: ltr(`${formatNumber(temperatureValue ?? 0, 0)} °C`) },
+              { label: 'زاویه انحراف خط', value: ltr(`${formatNumber(angleValue ?? 0, 0)}°`) },
+              { label: 'ضریب بار طراحی', value: ltr(`${formatNumber(loadFactorValue, 2)}`) },
+              { label: 'ضریب اطمینان ظرفیت پایه', value: ltr(`${formatNumber(poleSafetyFactorValue, 2)}`) },
+              { label: 'دمای بیشینه هادی', value: ltr(`${formatNumber(maxTempValue, 0)} °C`) },
             ],
           },
           ...rows.map((row) => ({
@@ -284,7 +296,7 @@ export default function PoleMechanicalScreen() {
           },
         ],
         notes: [
-          'کشش مبنا در ۲۰٪ بار گسیختگی و دمای ۱۵ درجه، معادله حالت هادی و ضریب پسا ۱٫۰ برای هادی و ۰٫۸ برای پایه به کار رفته است.',
+          'کشش مبنا در ۲۰٪ بار گسیختگی و دمای ۱۵ درجه، معادله حالت هادی و ضریب پسا ۱.۰ برای هادی و ۰.۸ برای پایه به کار رفته است.',
           'مقادیر هادی و پایه نمونه‌اند و باید با کاتالوگ سازنده و استاندارد شرکت توزیع تطبیق داده شوند.',
         ],
       });
@@ -436,6 +448,30 @@ export default function PoleMechanicalScreen() {
             hint="فقط برای پایه زاویه"
           />
 
+          <NumericField
+            label="ضریب بار طراحی (Load Factor)"
+            value={loadFactor}
+            onChangeText={setLoadFactor}
+            placeholder="مثلاً 1.0"
+            hint="پیش‌فرض ۱٫۰"
+          />
+
+          <NumericField
+            label="ضریب اطمینان ظرفیت پایه"
+            value={poleSafetyFactor}
+            onChangeText={setPoleSafetyFactor}
+            placeholder="مثلاً 1.0"
+            hint="پیش‌فرض ۱٫۰"
+          />
+
+          <NumericField
+            label="دمای بیشینه هادی (°C)"
+            value={maxTemp}
+            onChangeText={setMaxTemp}
+            placeholder="مثلاً 50"
+            hint="برای حداکثر فلش"
+          />
+
           {result ? (
             <View
               className={`rounded-2xl border p-3 ${
@@ -481,13 +517,13 @@ export default function PoleMechanicalScreen() {
             <View className="gap-2">
               <HeroResultCard
                 label="بار معادل نوک پایه"
-                value={formatNumber(result.equivalentTipLoad, 0)}
+                value={ltr(formatNumber(result.equivalentTipLoad, 0))}
                 unit={`از ${formatNumber(result.pole.strength, 0)} daN`}
                 tone="blue"
                 subvalues={[
-                  { label: 'کشش هادی', value: `${formatNumber(result.tension, 0)} daN` },
-                  { label: 'فلش (Sag)', value: `${formatNumber(result.sag, 2)} m` },
-                  { label: 'درصد استفاده از ظرفیت پایه', value: `${formatNumber(result.utilization * 100, 0)}٪` },
+                  { label: 'کشش هادی', value: ltr(`${formatNumber(result.tension, 0)} daN`) },
+                  { label: 'فلش (Sag)', value: ltr(`${formatNumber(result.sag, 2)} m`) },
+                  { label: 'درصد استفاده از ظرفیت پایه', value: ltr(`${formatNumber(result.utilization * 100, 0)}٪`) },
                 ]}
               />
 

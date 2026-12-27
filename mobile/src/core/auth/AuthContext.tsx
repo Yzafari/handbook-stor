@@ -191,7 +191,7 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
       setUser(null);
       setSessionAuthenticated(false);
       if (userId) {
-        try { await clearLocalArtifacts(userId); } catch { /* ignore */ }
+        try { await clearLocalArtifacts(userId, { keepFileCache: true }); } catch { /* ignore */ }
       }
     }
   }, []);

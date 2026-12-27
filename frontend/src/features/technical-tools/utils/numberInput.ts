@@ -47,3 +47,8 @@ export function formatNumber(value: number, digits = 2): string {
 
   return String(Number(value.toFixed(digits)));
 }
+
+/** Wraps text in LTR isolation marks so number+unit strings keep their order in RTL. */
+export function ltr(value: string): string {
+  return `\u200E${value}\u200E`;
+}

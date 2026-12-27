@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import Button from '../../components/ui/Button.jsx';
 import { HeroResult } from './ToolPanels.jsx';
 
-import { parseNumber, formatNumber } from './utils/numberInput.ts';
+import { parseNumber, formatNumber, ltr } from './utils/numberInput.ts';
 import { downloadCsvFile, printToolReport } from './utils/reportTools.ts';
 import { csvFileName } from './engine/csv.ts';
 import {
@@ -195,7 +195,7 @@ export function PoleMechanicalTool() {
         {
           no: '۴۶',
           title: 'کشش هادی',
-          primary: `${formatNumber(result.tension, 0)} daN`,
+          primary: ltr(`${formatNumber(result.tension, 0)} daN`),
           details: [
             `${formatNumber((result.tension / result.conductor.uts) * 100, 1)}٪ بار گسیختگی (${result.conductor.uts} daN)`,
             `کشش مبنا (EDS، ۲۰٪ در ۱۵°C): ${formatNumber(result.baseTension, 0)} daN`,
@@ -206,7 +206,7 @@ export function PoleMechanicalTool() {
         {
           no: '۴۷',
           title: 'فلش (Sag)',
-          primary: `${formatNumber(result.sag, 2)} m`,
+          primary: ltr(`${formatNumber(result.sag, 2)} m`),
           details: [
             `فلش قائم (حداکثر دما ${result.maxTemp}°C): ${formatNumber(result.maxSag, 2)} m`,
             `فلش حاصل‌ضرب (باد): ${formatNumber(result.sagResultant, 2)} m`,
@@ -219,18 +219,18 @@ export function PoleMechanicalTool() {
         {
           no: '۴۸',
           title: 'فاصله پایه‌ها',
-          primary: `حداکثر ${maxSpan >= 300 ? 'بیش از ۳۰۰' : formatNumber(maxSpan, 0)} m`,
+          primary: ltr(`حداکثر ${maxSpan >= 300 ? 'بیش از ۳۰۰' : formatNumber(maxSpan, 0)} m`),
           details: [`اسپن فعلی: ${formatNumber(spanValue ?? 0, 0)} m`, `معیار محدودکننده: ${maxSpanCriterion || '—'}`],
           level: classifySpan(spanValue ?? 0, maxSpan),
         },
         {
           no: '۴۹',
           title: 'بار وارد بر پایه',
-          primary: `${formatNumber(result.equivalentTipLoad, 0)} از ${result.pole.allowableTopLoad} daN`,
+          primary: ltr(`${formatNumber(result.equivalentTipLoad, 0)} از ${result.pole.allowableTopLoad} daN (${formatNumber(result.utilization * 100, 0)}٪ ظرفیت)`),
           details: [
             `بار قائم هادی‌ها: ${formatNumber(result.verticalLoad, 0)} daN`,
             `بار عرضی ${formatNumber(result.transverseLoad, 0)} — طولی ${formatNumber(result.longitudinalLoad, 0)} daN`,
-            `گشتاور پا: ${formatNumber(result.moment, 0)} daN·m (${formatNumber(result.utilization * 100, 0)}٪ ظرفیت)`,
+            `گشتاور پایه: ${formatNumber(result.moment, 0)} daN·m (${formatNumber(result.utilization * 100, 0)}٪ ظرفیت)`,
             `طراحی: ${formatNumber(result.designUtilization * 100, 0)}٪`,
           ],
           level: classifyUtilization(result.utilization),
@@ -238,7 +238,7 @@ export function PoleMechanicalTool() {
         {
           no: '۵۰',
           title: 'نیروی باد',
-          primary: `${formatNumber(result.windPressure, 1)} daN/m²`,
+          primary: ltr(`${formatNumber(result.windPressure, 1)} daN/m²`),
           details: [
             `سرعت معادل: ${formatNumber((windValue ?? 0) * 3.6, 0)} km/h`,
             `باد روی هر متر هادی: ${formatNumber(result.windPerMetre, 2)} daN/m`,
@@ -249,7 +249,7 @@ export function PoleMechanicalTool() {
         {
           no: '۵۱',
           title: 'بارگذاری متقاطع',
-          primary: `${formatNumber(result.moment, 0)} daN·m`,
+          primary: ltr(`${formatNumber(result.moment, 0)} daN·m`),
           details: [
             `نوع پایه: ${POLE_TYPE_LABELS[poleType]}${poleType === 'angle' ? ` (زاویه ${formatNumber(angleValue ?? 0, 0)}° ← ${formatNumber(result.angleLoad, 0)} daN)` : ''}`,
             `گشتاور عرضی ${formatNumber(result.transverseMoment, 0)} + طولی ${formatNumber(result.longitudinalMoment, 0)} daN·m`,
@@ -261,7 +261,7 @@ export function PoleMechanicalTool() {
         {
           no: '۵۲',
           title: 'تنش هادی',
-          primary: `${formatNumber(result.stress, 2)} daN/mm²`,
+          primary: ltr(`${formatNumber(result.stress, 2)} daN/mm²`),
           details: [
             `تنش مجاز (۵۰٪ UTS): ${formatNumber(result.allowableStress, 2)} daN/mm²`,
             `نسبت: ${formatNumber(result.stressRatio * 100, 0)}٪`,
@@ -293,12 +293,12 @@ export function PoleMechanicalTool() {
           { label: 'هادی', value: result.conductor.name },
           { label: 'پایه', value: result.pole.name },
           { label: 'نوع پایه', value: POLE_TYPE_LABELS[poleType] },
-          { label: 'طول اسپن', value: `${formatNumber(spanValue ?? 0, 0)} m` },
-          { label: 'سرعت باد', value: `${formatNumber(windValue ?? 0, 0)} m/s` },
-          { label: 'دمای هوا', value: `${formatNumber(temperatureValue ?? 0, 0)} °C` },
-          { label: 'زاویه انحراف خط', value: `${formatNumber(angleValue ?? 0, 0)}°` },
-          { label: 'ضریب بار طراحی', value: `${formatNumber(loadFactorValue, 2)}` },
-          { label: 'ضریب اطمینان ظرفیت پایه', value: `${formatNumber(poleSafetyFactorValue, 2)}` },
+          { label: 'طول اسپن', value: ltr(`${formatNumber(spanValue ?? 0, 0)} m`) },
+          { label: 'سرعت باد', value: ltr(`${formatNumber(windValue ?? 0, 0)} m/s`) },
+          { label: 'دمای هوا', value: ltr(`${formatNumber(temperatureValue ?? 0, 0)} °C`) },
+          { label: 'زاویه انحراف خط', value: ltr(`${formatNumber(angleValue ?? 0, 0)}°`) },
+          { label: 'ضریب بار طراحی', value: ltr(`${formatNumber(loadFactorValue, 2)}`) },
+          { label: 'ضریب اطمینان ظرفیت پایه', value: ltr(`${formatNumber(poleSafetyFactorValue, 2)}`) },
         ],
       },
       ...rows.map((row) => ({
@@ -331,7 +331,7 @@ export function PoleMechanicalTool() {
       subtitle: `${network === 'LV' ? 'فشار ضعیف' : 'فشار متوسط'} · ${result.conductor.name} · ${result.pole.name}`,
       sections: reportSections,
       notes: [
-        'کشش مبنا در ۲۰٪ بار گسیختگی و دمای ۱۵ درجه، معادله حالت هادی و ضریب پسا قابل تنظیم برای هادی و پایه به کار رفته است.',
+        'کشش مبنا در ۲۰٪ بار گسیختگی و دمای ۱۵ درجه، معادله حالت هادی و ضریب پسا ۱.۰ برای هادی و ۰.۸ برای پایه به کار رفته است.',
         'فلش فیزیکی با کشش واقعی محاسبه شده است؛ ضریب بار طراحی فقط در کنترل ظرفیت اعمال می‌شود.',
         'مقادیر هادی و پایه نمونه‌اند و باید با کاتالوگ سازنده و استاندارد شرکت توزیع تطبیق داده شوند.',
       ],
@@ -507,15 +507,15 @@ export function PoleMechanicalTool() {
         <div className="space-y-3">
           <HeroResult
             label="بار معادل نوک پایه"
-            value={formatNumber(result.equivalentTipLoad, 0)}
+            value={ltr(formatNumber(result.equivalentTipLoad, 0))}
             unit="daN"
             subvalues={[
-              { label: 'کشش هادی', value: `${formatNumber(result.tension, 0)} daN` },
-              { label: 'فلش قائم', value: `${formatNumber(result.sag, 2)} m` },
-              { label: 'فلش حاصل‌ضرب', value: `${formatNumber(result.sagResultant, 2)} m` },
-              { label: 'زاویه نوسان', value: `${formatNumber(result.swingAngle, 1)}°` },
-              { label: 'ضریب بهره‌برداری پایه', value: `${formatNumber(result.utilization * 100, 0)} ٪` },
-              { label: 'طراحی', value: `${formatNumber(result.designUtilization * 100, 0)} ٪` },
+              { label: 'کشش هادی', value: ltr(`${formatNumber(result.tension, 0)} daN`) },
+              { label: 'فلش قائم', value: ltr(`${formatNumber(result.sag, 2)} m`) },
+              { label: 'فلش حاصل‌ضرب', value: ltr(`${formatNumber(result.sagResultant, 2)} m`) },
+              { label: 'زاویه نوسان', value: ltr(`${formatNumber(result.swingAngle, 1)}°`) },
+              { label: 'ضریب بهره‌برداری پایه', value: ltr(`${formatNumber(result.utilization * 100, 0)} ٪`) },
+              { label: 'طراحی', value: ltr(`${formatNumber(result.designUtilization * 100, 0)} ٪`) },
             ]}
             note={`پایه ${UTILIZATION_LABELS[classifyUtilization(result.utilization)]} · هادی ${UTILIZATION_LABELS[classifyUtilization(result.stressRatio)]} · ${result.overallReasons.length ? result.overallReasons.join('؛ ') : 'بدون مورد خارج از حد'}`}
           />
