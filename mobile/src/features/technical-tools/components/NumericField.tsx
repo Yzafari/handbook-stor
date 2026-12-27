@@ -17,8 +17,8 @@ export function NumericField({ label, value, onChangeText, placeholder, hint }: 
   return (
     <View className="gap-2">
       <View className="flex-row items-baseline justify-between">
-        <Text className="text-base font-bold text-gray-900 dark:text-white">{label}</Text>
-        {hint ? <Text className="text-[10px] text-gray-500 dark:text-gray-400">{hint}</Text> : null}
+        <Text className="text-base font-extrabold text-black dark:text-white">{label}</Text>
+        {hint ? <Text className="text-sm text-black dark:text-white">{hint}</Text> : null}
       </View>
       <TextInput
         value={value}

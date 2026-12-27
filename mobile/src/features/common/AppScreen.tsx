@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { BookOpen, ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { useAppSettings } from '../../core/settings/AppSettingsContext';
 import { useDesignTokens } from '../../core/theme/useDesignTokens';
 import { getUi, type Ui } from '../../core/theme/gridhandUi';
@@ -32,6 +32,14 @@ export function AppScreen({ title, subtitle, children, scroll = true, contentSty
 
   return (
     <SafeAreaView style={s.safe}>
+      <View style={s.brandBar}>
+        <View style={s.brandIcon}>
+          <BookOpen size={20} color="#FFFFFF" />
+        </View>
+        <Text style={s.brandText} numberOfLines={1} adjustsFontSizeToFit>
+          نرم افزار هندبوک توزیع
+        </Text>
+      </View>
       <View style={s.header}>
         <Pressable
           onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
@@ -76,10 +84,18 @@ export function Card({ children, ui, style }: { children: React.ReactNode; ui: U
 
 const createStyles = (ui: Ui, align: 'left' | 'right', row: 'row' | 'row-reverse') => StyleSheet.create({
   safe: { flex: 1, backgroundColor: ui.bg },
-  header: { flexDirection: row, alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10 },
+  brandBar: { flexDirection: row, alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 8, borderBottomWidth: 2, borderBottomColor: isDarkColor(ui) ? '#60A5FA' : '#2563EB', backgroundColor: ui.surface },
+  brandIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: '#2563EB', alignItems: 'center', justifyContent: 'center' },
+  brandText: { color: ui.text, fontSize: 22, fontWeight: '900', flexShrink: 1 },
+  header: { flexDirection: row, alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: ui.border },
   backBtn: { width: 40, height: 40, borderRadius: 13, backgroundColor: ui.surface, borderWidth: 1, borderColor: ui.border, alignItems: 'center', justifyContent: 'center' },
   headerText: { flex: 1 },
   title: { color: ui.text, fontSize: 18, fontWeight: '800', textAlign: align },
-  subtitle: { color: ui.muted, fontSize: 11, lineHeight: 17, marginTop: 3, textAlign: align },
-  body: { padding: 16, paddingBottom: 40 },
+  subtitle: { color: ui.text, fontSize: 14, fontWeight: '600', lineHeight: 22, marginTop: 3, textAlign: align },
+  body: { padding: 16, paddingBottom: 140 },
 });
+
+function isDarkColor(ui: Ui) {
+  const bg = String(ui.bg).toLowerCase();
+  return bg === '#121212' || bg.startsWith('#0') || bg.startsWith('#1');
+}

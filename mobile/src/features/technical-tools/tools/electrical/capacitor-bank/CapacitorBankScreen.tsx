@@ -10,36 +10,41 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { ArrowRight, Zap } from 'lucide-react-native';
+import { Zap } from 'lucide-react-native';
 import { SegmentedControl } from '../../../components/SegmentedControl';
 import { NumericField } from '../../../components/NumericField';
 import { ToolPdfButton } from '../../../components/ToolPdfButton';
+import { ToolHeader } from '../../../components/ToolHeader';
 import { useToolPdf } from '../../../hooks/useToolPdf';
 import { saveCalculationHistory } from '../../../services/history.service';
 import {
   CAPACITOR_FORMULA_VERSION,
   calculateCapacitorBank,
   type CapacitorBankResult,
+  type CapacitorConnection,
   type CapacitorNetwork,
 } from '../../../services/capacitor.service';
 import { formatNumber, parseNumber } from '../../../utils/numberInput';
 import {
+  CAPACITOR_CONNECTION_OPTIONS,
   CAPACITOR_DEFAULT_VOLTAGE,
   CAPACITOR_NETWORK_OPTIONS,
   buildCapacitorResultRows,
+  capacitorConnectionLabel,
+  commercialBankLabel,
 } from '../capacitor-shared';
-import { useTheme } from '../../../../../core/theme/ThemeContext';
+import { CapacitorResultView } from '../CapacitorResultView';
 
 export default function CapacitorBankScreen() {
   const router = useRouter();
-  const { isDark } = useTheme();
   const { printing, printPdf } = useToolPdf('electrical.capacitor-bank');
 
-  const [network, setNetwork] = useState<CapacitorNetwork>('single');
-  const [voltage, setVoltage] = useState<string>(CAPACITOR_DEFAULT_VOLTAGE.single);
+  const [network, setNetwork] = useState<CapacitorNetwork>('three');
+  const [connection, setConnection] = useState<CapacitorConnection>('star');
+  const [voltage, setVoltage] = useState<string>(CAPACITOR_DEFAULT_VOLTAGE.three);
   const [frequency, setFrequency] = useState<string>('50');
-  const [activePower, setActivePower] = useState<string>('');
-  const [initialPowerFactor, setInitialPowerFactor] = useState<string>('');
+  const [activePower, setActivePower] = useState<string>('100');
+  const [initialPowerFactor, setInitialPowerFactor] = useState<string>('0.8');
   const [targetPowerFactor, setTargetPowerFactor] = useState<string>('0.95');
 
   const [result, setResult] = useState<CapacitorBankResult | null>(null);
@@ -52,7 +57,7 @@ export default function CapacitorBankScreen() {
   // Any input change invalidates the previously displayed result.
   useEffect(() => {
     setResult(null);
-  }, [network, voltage, frequency, activePower, initialPowerFactor, targetPowerFactor]);
+  }, [network, connection, voltage, frequency, activePower, initialPowerFactor, targetPowerFactor]);
 
   const handleCalculate = async () => {
     const voltageValue = parseNumber(voltage);
@@ -72,9 +77,9 @@ export default function CapacitorBankScreen() {
       return;
     }
 
-    // The screen takes kW; the service works in W.
     const inputs = {
       network,
+      connection,
       voltage: voltageValue,
       frequency: frequencyValue,
       activePower: activePowerValue * 1000,
@@ -106,60 +111,56 @@ export default function CapacitorBankScreen() {
   const rows = result
     ? [
         { label: 'ضریب توان فعلی', value: formatNumber(result.initialPowerFactor, 3) },
-        {
-          label: 'توان راکتیو فعلی Q1',
-          value: `${formatNumber(result.initialReactivePower / 1000)} kVAR`,
-        },
-        {
-          label: 'توان راکتیو باقی‌مانده Q2',
-          value: `${formatNumber(result.targetReactivePower / 1000)} kVAR`,
-        },
+        { label: 'توان راکتیو فعلی Q1', value: `${formatNumber(result.initialReactivePower / 1000)} kVAR` },
+        { label: 'توان راکتیو باقی‌مانده Q2', value: `${formatNumber(result.targetReactivePower / 1000)} kVAR` },
         ...buildCapacitorResultRows(result),
       ]
     : [];
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <View className="flex-row items-center justify-between border-b border-gray-200 bg-white px-4 py-3 dark:border-gray-800 dark:bg-gray-900">
-        <TouchableOpacity
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="بازگشت"
-          onPress={() => router.back()}
-          className="h-10 w-10 items-center justify-center rounded-full bg-gray-100 dark:bg-gray-800"
-        >
-          <ArrowRight size={20} color={isDark ? '#E5E7EB' : '#111827'} />
-        </TouchableOpacity>
-
-        <Text className="text-xl font-bold text-gray-900 dark:text-white">محاسبه بانک خازنی</Text>
-
-        <ToolPdfButton
-          busy={printing}
-          onPress={() =>
-            void printPdf(
-              result
-                ? {
-                    title: 'محاسبه بانک خازنی',
-                    sections: [
-                      {
-                        title: 'پارامترهای ورودی',
-                        rows: [
-                          { label: 'نوع شبکه', value: network === 'single' ? 'تک‌فاز' : 'سه‌فاز' },
-                          { label: 'ولتاژ', value: `${voltage} V` },
-                          { label: 'فرکانس', value: `${frequency} Hz` },
-                          { label: 'توان اکتیو بار P', value: `${activePower} kW` },
-                          { label: 'ضریب توان فعلی cos φ₁', value: initialPowerFactor },
-                          { label: 'ضریب توان هدف cos φ₂', value: targetPowerFactor },
-                        ],
+      <ToolHeader
+        title="محاسبه بانک خازنی"
+        onBack={() => router.back()}
+        right={
+          <ToolPdfButton
+            busy={printing}
+            onPress={() =>
+              void printPdf(
+                result
+                  ? {
+                      title: 'محاسبه بانک خازنی',
+                      heroResult: {
+                        label: 'توان راکتیو جبرانی موردنیاز',
+                        value: formatNumber(result.compensationReactivePower / 1000, 2),
+                        unit: 'kVAR',
+                        note: `خازن‌بندی تجاری: ${commercialBankLabel(result)} · ظرفیت هر فاز: ${formatNumber(
+                          result.capacitancePerPhase * 1e6,
+                          1
+                        )} µF — اتصال ${capacitorConnectionLabel(result.connection)}`,
                       },
-                      { title: 'نتایج محاسبه', rows },
-                    ],
-                  }
-                : null
-            )
-          }
-        />
-      </View>
+                      sections: [
+                        {
+                          title: 'پارامترهای ورودی',
+                          rows: [
+                            { label: 'نوع شبکه', value: network === 'single' ? 'تک‌فاز' : 'سه‌فاز' },
+                            { label: 'اتصال بانک', value: capacitorConnectionLabel(connection) },
+                            { label: 'ولتاژ', value: `${voltage} V` },
+                            { label: 'فرکانس', value: `${frequency} Hz` },
+                            { label: 'توان اکتیو بار P', value: `${activePower} kW` },
+                            { label: 'ضریب توان فعلی cos φ₁', value: initialPowerFactor },
+                            { label: 'ضریب توان هدف cos φ₂', value: targetPowerFactor },
+                          ],
+                        },
+                        { title: 'جزئیات محاسبه', rows },
+                      ],
+                    }
+                  : null
+              )
+            }
+          />
+        }
+      />
 
       <KeyboardAvoidingView
         className="flex-1"
@@ -167,20 +168,31 @@ export default function CapacitorBankScreen() {
       >
         <ScrollView
           className="flex-1"
-          contentContainerClassName="gap-5 px-4 py-5 pb-10"
+          contentContainerClassName="gap-5 px-4 py-5 pb-32"
           keyboardShouldPersistTaps="handled"
         >
-          <Text className="text-right text-sm leading-6 text-gray-500 dark:text-gray-400">
-            با وارد کردن توان اکتیو و ضریب توان فعلی، ظرفیت خازن لازم برای رسیدن به ضریب توان
-            هدف و جریان بانک محاسبه می‌شود.
+          <Text className="text-right text-sm font-semibold leading-6 text-black dark:text-white">
+            با وارد کردن توان اکتیو و ضریب توان فعلی، توان راکتیو جبرانی، خازن‌بندی تجاری بر حسب
+            کیلووار و ظرفیت میکروفاراد هر فاز (ستاره یا دلتا) محاسبه می‌شود.
           </Text>
 
           <View className="gap-2">
-            <Text className="text-base font-bold text-gray-900 dark:text-white">نوع شبکه</Text>
+            <Text className="text-right text-base font-bold text-black dark:text-white">نوع شبکه</Text>
             <SegmentedControl
               options={CAPACITOR_NETWORK_OPTIONS}
               selectedValue={network}
               onChange={(value) => setNetwork(value as CapacitorNetwork)}
+            />
+          </View>
+
+          <View className="gap-2">
+            <Text className="text-right text-base font-bold text-black dark:text-white">
+              اتصال بانک خازنی
+            </Text>
+            <SegmentedControl
+              options={CAPACITOR_CONNECTION_OPTIONS}
+              selectedValue={connection}
+              onChange={(value) => setConnection(value as CapacitorConnection)}
             />
           </View>
 
@@ -192,12 +204,7 @@ export default function CapacitorBankScreen() {
             placeholder={network === 'single' ? 'مثلاً 230' : 'مثلاً 400'}
           />
 
-          <NumericField
-            label="فرکانس (Hz)"
-            value={frequency}
-            onChangeText={setFrequency}
-            placeholder="مثلاً 50"
-          />
+          <NumericField label="فرکانس (Hz)" value={frequency} onChangeText={setFrequency} placeholder="مثلاً 50" />
 
           <NumericField
             label="توان اکتیو بار P (kW)"
@@ -227,43 +234,20 @@ export default function CapacitorBankScreen() {
             onPress={() => {
               void handleCalculate();
             }}
-            className="mt-2 flex-row items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-3.5"
+            className="mt-2 flex-row items-center justify-center gap-2 rounded-xl bg-green-700 px-4 py-3.5"
+            style={{ flexDirection: 'row' }}
           >
             <Zap size={18} color="#FFFFFF" />
-            <Text className="text-lg font-bold text-white">محاسبه</Text>
+            <Text className="text-lg font-extrabold text-white">محاسبه</Text>
           </TouchableOpacity>
 
-          {result ? (
-            <View className="gap-3">
-              <View className="rounded-2xl border border-green-200 bg-green-50 p-4 dark:border-green-800 dark:bg-green-900/20">
-                <Text className="text-base font-bold text-green-700 dark:text-green-300">
-                  نتیجه محاسبه
-                </Text>
+          {result ? <CapacitorResultView bank={result} /> : null}
 
-                <View className="mt-3 gap-2">
-                  {rows.map((row) => (
-                    <View
-                      key={row.label}
-                      className="flex-row items-center justify-between rounded-xl bg-white px-3 py-2.5 dark:bg-gray-900"
-                    >
-                      <Text className="text-[11px] text-gray-600 dark:text-gray-300">
-                        {row.label}
-                      </Text>
-                      <Text className="text-base font-bold text-gray-900 dark:text-white">
-                        {row.value}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-              </View>
-
-              <Text className="text-right text-[10px] leading-6 text-gray-500 dark:text-gray-400">
-                روابط: Qc = P (tan φ₁ − tan φ₂) و C = Qc / (ω · U²) برای بانک ستاره. جریان هر
-                خازن از Qc / (۳ · V_phase) و جریان خط بانک از Qc / (√۳ · U) محاسبه می‌شود؛ در
-                اتصال ستاره این دو جریان برابرند.
-              </Text>
-            </View>
-          ) : null}
+          <Text className="text-right text-xs font-semibold leading-6 text-black dark:text-white">
+            روابط: Qc = P (tan φ₁ − tan φ₂)؛ برای اتصال ستاره C هر فاز = (Qc/3) / (2π f V_phase²) و
+            برای دلتا C هر فاز = (Qc/3) / (2π f V_line²). جریان خط bank = Qc / (√۳ U) و در
+            تک‌فاز Qc / U است.
+          </Text>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

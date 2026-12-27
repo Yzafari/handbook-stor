@@ -9,31 +9,20 @@
  */
 
 import { buildCsvDocument, csvNumber } from './csv.ts';
+import {
+  CONDUCTORS,
+  CONDUCTOR_KEYS as CATALOG_CONDUCTOR_KEYS,
+  getConductor,
+  type ConductorSpec,
+} from './conductorCatalog.ts';
+
+export type { ConductorSpec } from './conductorCatalog.ts';
+export { CONDUCTORS } from './conductorCatalog.ts';
 
 export type NetworkLevel = 'LV' | 'MV';
 export type PoleType = 'susp' | 'angle' | 'dead';
-export type ConductorKey = 'lv1' | 'lv2' | 'mv1' | 'mv2' | 'mv3';
+export type ConductorKey = string;
 export type PoleKey = 'p1' | 'p2' | 'p3' | 'p4' | 'p5';
-
-export type ConductorSpec = {
-  key: ConductorKey;
-  name: string;
-  network: NetworkLevel;
-  /** Cross section, mm². */
-  area: number;
-  /** Diameter, mm. */
-  diameter: number;
-  /** Weight per metre, kg/m (×0.981 → daN/m in calculations). */
-  weight: number;
-  /** Ultimate tensile strength, daN. */
-  uts: number;
-  /** Elastic modulus, daN/mm². */
-  elasticModulus: number;
-  /** Linear expansion coefficient, 1/°C. */
-  expansion: number;
-  /** Conductors per phase string. */
-  circuits: number;
-};
 
 export type PoleSpec = {
   key: PoleKey;
@@ -44,70 +33,14 @@ export type PoleSpec = {
   strength: number;
 };
 
-export const CONDUCTORS: Record<ConductorKey, ConductorSpec> = {
-  lv1: {
-    key: 'lv1',
-    name: 'کابل خودنگهدار 3×70+54.6',
-    network: 'LV',
-    area: 54.6,
-    diameter: 32,
-    weight: 1,
-    uts: 1560,
-    elasticModulus: 6000,
-    expansion: 23e-6,
-    circuits: 1,
-  },
-  lv2: {
-    key: 'lv2',
-    name: 'کابل خودنگهدار 3×95+54.6',
-    network: 'LV',
-    area: 54.6,
-    diameter: 38,
-    weight: 1.35,
-    uts: 1560,
-    elasticModulus: 6000,
-    expansion: 23e-6,
-    circuits: 1,
-  },
-  mv1: {
-    key: 'mv1',
-    name: 'ACSR خرگوش (Rabbit) ۳ فاز',
-    network: 'MV',
-    area: 61.7,
-    diameter: 10.05,
-    weight: 0.214,
-    uts: 1840,
-    elasticModulus: 7700,
-    expansion: 19.1e-6,
-    circuits: 3,
-  },
-  mv2: {
-    key: 'mv2',
-    name: 'ACSR سگ (Dog) ۳ فاز',
-    network: 'MV',
-    area: 118.5,
-    diameter: 14.15,
-    weight: 0.394,
-    uts: 3300,
-    elasticModulus: 7700,
-    expansion: 19.2e-6,
-    circuits: 3,
-  },
-  mv3: {
-    key: 'mv3',
-    name: 'ACSR 150/25 ۳ فاز',
-    network: 'MV',
-    area: 173.1,
-    diameter: 17.1,
-    weight: 0.6,
-    uts: 5200,
-    elasticModulus: 7700,
-    expansion: 19e-6,
-    circuits: 3,
-  },
-};
+/** Catalogue keys that can be used for mechanical calculations. */
+export const CONDUCTOR_KEYS: ConductorKey[] = CATALOG_CONDUCTOR_KEYS;
 
-export const CONDUCTOR_KEYS: ConductorKey[] = ['lv1', 'lv2', 'mv1', 'mv2', 'mv3'];
+/** Catalogues for each network level (kept for screens that filter by network). */
+export const CONDUCTORS_BY_NETWORK: Record<NetworkLevel, ConductorSpec[]> = {
+  LV: CATALOG_CONDUCTOR_KEYS.map((key) => CONDUCTORS[key]).filter((item) => item.network === 'LV'),
+  MV: CATALOG_CONDUCTOR_KEYS.map((key) => CONDUCTORS[key]).filter((item) => item.network === 'MV'),
+};
 
 export const POLES: Record<PoleKey, PoleSpec> = {
   p1: { key: 'p1', name: '۹ متر / ۳۰۰ daN', length: 9, strength: 300 },
@@ -123,8 +56,8 @@ export const NETWORK_DEFAULTS: Record<
   NetworkLevel,
   { conductorKey: ConductorKey; poleKey: PoleKey; span: number }
 > = {
-  LV: { conductorKey: 'lv1', poleKey: 'p1', span: 40 },
-  MV: { conductorKey: 'mv2', poleKey: 'p3', span: 80 },
+  LV: { conductorKey: 'abc_3x70_54_6', poleKey: 'p1', span: 40 },
+  MV: { conductorKey: 'acsr_dog', poleKey: 'p3', span: 80 },
 };
 
 /** Minimum conductor height above ground, m. */
@@ -248,11 +181,14 @@ export type PoleMechanicalResult = {
  * States the conductor at a given temperature and wind speed, then derives all
  * row 46–52 quantities from the resulting tension.
  */
-export function calculatePoleMechanics(input: PoleMechanicalInput): PoleMechanicalResult {
-  const conductor = CONDUCTORS[input.conductorKey];
+export function calculatePoleMechanics(input: PoleMechanicalInput & { conductorOverride?: ConductorSpec }): PoleMechanicalResult {
+  const conductor = input.conductorOverride ?? getConductor(input.conductorKey);
   const pole = POLES[input.poleKey];
 
   if (!conductor) throw new Error('هادی انتخاب‌شده شناخته نشد.');
+  if (!conductor.calculable) {
+    throw new Error('این کابل/هادی برای محاسبه مکانیکی (فلش و کشش) مشخصات کافی ندارد.');
+  }
   if (!pole) throw new Error('پایه انتخاب‌شده شناخته نشد.');
   if (!(input.span > 0)) throw new Error('طول اسپن باید بزرگ‌تر از صفر باشد.');
   if (!(input.windSpeed >= 0)) throw new Error('سرعت باد نمی‌تواند منفی باشد.');
@@ -266,7 +202,7 @@ export function calculatePoleMechanics(input: PoleMechanicalInput): PoleMechanic
   }
 
   const span = input.span;
-  const weight = conductor.weight * 0.981;
+  const weight = conductor.weight;
   const area = conductor.area;
   const elasticModulus = conductor.elasticModulus;
 
@@ -326,8 +262,9 @@ export function calculatePoleMechanics(input: PoleMechanicalInput): PoleMechanic
   const windLoad = state.windPerMetre * exposedLength;
   const angleRadians = input.poleType === 'angle' ? (input.lineAngle * Math.PI) / 180 : 0;
   const angleLoad = 2 * tension * Math.sin(angleRadians / 2);
-  const transverseLoad = conductor.circuits * (windLoad + angleLoad);
-  const longitudinalLoad = input.poleType === 'dead' ? conductor.circuits * tension : 0;
+  const windedConductors = conductor.windedConductors ?? conductor.circuits;
+  const transverseLoad = windedConductors * (windLoad + angleLoad);
+  const longitudinalLoad = input.poleType === 'dead' ? windedConductors * tension : 0;
 
   const poleWindLoad =
     state.windPressure * 0.8 * ((topDiameter + baseDiameter) / 2) * freeHeight;
@@ -370,7 +307,7 @@ export function calculatePoleMechanics(input: PoleMechanicalInput): PoleMechanic
     loadHeight,
     clearance,
     minClearance,
-    verticalLoad: conductor.circuits * weight * span,
+    verticalLoad: windedConductors * weight * span,
     baseTension: baseStress * area,
     exposedLength,
   };
@@ -380,7 +317,7 @@ export function calculatePoleMechanics(input: PoleMechanicalInput): PoleMechanic
  * Largest span that keeps the pole, conductor stress and clearance within
  * limits, scanning 10…300 m in 1 m steps. Returns 300 when nothing fails.
  */
-export function findMaxSpan(input: PoleMechanicalInput): number {
+export function findMaxSpan(input: PoleMechanicalInput & { conductorOverride?: ConductorSpec }): number {
   for (let span = 10; span <= 300; span += 1) {
     const result = calculatePoleMechanics({ ...input, span });
 
@@ -508,7 +445,8 @@ export function buildPoleMechanicalCsv(
         heading: 'محدودیت‌ها',
         columns: ['مورد'],
         rows: [
-          ['مقادیر هادی و پایه نمونه‌اند و باید با کاتالوگ سازنده و استاندارد شرکت توزیع تطبیق داده شوند.'],
+          ['مشخصات هادی از فایل داده متمرکز conductors.json خوانده شده و باید با کاتالوگ سازنده و استاندارد شرکت توزیع تطبیق داده شود.'],
+          ['در کابل خودنگهدار (ABC) وزن و قطر کل باندل و بار گسیختگی مبنای سیم نگهدارنده به کار رفته است.'],
           ['کشش مبنا ۲۰٪ بار گسیختگی در ۱۵ درجه، معادله حالت هادی و ضریب پسا ۱٫۰ برای هادی و ۰٫۸ برای پایه به کار رفته است.'],
           ['نتیجه مقدماتی است و تأیید مهندس طراح لازم دارد.'],
         ],

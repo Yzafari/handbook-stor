@@ -38,7 +38,7 @@ export default function ToolHistory() {
   }, [load]);
 
   return (
-    <div className="tools-scale space-y-5">
+    <div className="tools-scale space-y-5 pb-28">
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
         <Link to="/tools" className="inline-flex items-center gap-1.5 text-sm font-semibold text-violet-600">
           <ArrowRight className="size-4" /> فهرست ابزارها

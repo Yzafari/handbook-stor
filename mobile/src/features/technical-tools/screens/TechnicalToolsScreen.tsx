@@ -12,6 +12,7 @@ import {
 import { useTheme } from '../../../core/theme/ThemeContext';
 import FloatingCalculator from '../components/FloatingCalculator';
 
+import { ToolHeader } from '../components/ToolHeader';
 type CategoryFilter = ToolCategory;
 
 const CATEGORY_FILTERS: { key: CategoryFilter; label: string }[] = [
@@ -62,12 +63,12 @@ export default function TechnicalToolsScreen() {
         </View>
 
         <View className="mx-3 flex-1">
-          <Text className="text-lg font-bold text-gray-900 dark:text-white">
+          <Text className="text-lg font-extrabold text-black dark:text-white">
             {item.name}
           </Text>
           <Text
             numberOfLines={2}
-            className="mt-1 text-sm leading-6 text-gray-500 dark:text-gray-400"
+            className="mt-1 text-sm leading-6 text-black dark:text-white"
           >
             {item.description}
           </Text>
@@ -83,8 +84,8 @@ export default function TechnicalToolsScreen() {
           <Text
             className={
               isAvailable
-                ? 'text-[10px] font-bold text-green-700 dark:text-green-300'
-                : 'text-[10px] font-bold text-red-700 dark:text-red-300'
+                ? 'text-sm font-bold text-green-700 dark:text-green-300'
+                : 'text-sm font-bold text-red-700 dark:text-red-300'
             }
           >
             {isAvailable ? 'فعال' : 'در حال توسعه'}
@@ -96,29 +97,21 @@ export default function TechnicalToolsScreen() {
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <View className="flex-row items-center justify-between border-b border-gray-200 bg-white px-4 py-3 dark:border-gray-800 dark:bg-gray-900">
-        <TouchableOpacity
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="بازگشت"
-          onPress={() => router.back()}
-          className="h-10 w-10 items-center justify-center rounded-full bg-gray-100 dark:bg-gray-800"
-        >
-          <ArrowRight size={20} color={isDark ? '#E5E7EB' : '#111827'} />
-        </TouchableOpacity>
-
-        <Text className="text-xl font-bold text-gray-900 dark:text-white">ابزارها و محاسبات فنی</Text>
-
-        <TouchableOpacity
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="تاریخچه محاسبات"
-          onPress={() => router.push('/tools/history')}
-          className="h-10 w-10 items-center justify-center rounded-full bg-gray-100 dark:bg-gray-800"
-        >
-          <History size={20} color={isDark ? '#E5E7EB' : '#111827'} />
-        </TouchableOpacity>
-      </View>
+      <ToolHeader
+        title={"ابزارها و محاسبات فنی"}
+        onBack={() => router.back()}
+        right={
+          <TouchableOpacity
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="تاریخچه محاسبات"
+            onPress={() => router.push('/tools/history')}
+            className="h-10 w-10 items-center justify-center rounded-full bg-gray-100 dark:bg-gray-800"
+          >
+            <History size={20} color={isDark ? '#FFFFFF' : '#000000'} />
+          </TouchableOpacity>
+        }
+      />
 
       <View className="mx-4 mt-4 flex-row items-center rounded-xl border border-gray-200 bg-white px-3 py-2.5 dark:border-gray-800 dark:bg-gray-900">
         <Search size={18} color={isDark ? '#9CA3AF' : '#6B7280'} />
@@ -156,7 +149,7 @@ export default function TechnicalToolsScreen() {
                 className={
                   isActive
                     ? 'text-sm font-bold text-white'
-                    : 'text-sm font-semibold text-gray-600 dark:text-gray-300'
+                    : 'text-sm font-semibold text-black dark:text-white'
                 }
               >
                 {filter.label}
@@ -172,10 +165,10 @@ export default function TechnicalToolsScreen() {
         keyExtractor={(item) => item.id}
         renderItem={renderTool}
         keyboardShouldPersistTaps="handled"
-        contentContainerClassName="gap-3 px-4 pb-8"
+        contentContainerClassName="gap-3 px-4 pb-40"
         ListEmptyComponent={
           <View className="items-center justify-center py-16">
-            <Text className="text-base text-gray-500 dark:text-gray-400">
+            <Text className="text-base text-black dark:text-white">
               ابزاری با این مشخصات یافت نشد.
             </Text>
           </View>

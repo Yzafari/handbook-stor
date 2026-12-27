@@ -20,8 +20,19 @@ import {
 } from './engine/capacitor.service.ts';
 import { calculateHarmonics, HARMONICS_FORMULA_VERSION } from './engine/harmonics.service.ts';
 import { analyzeFeeder, FEEDER_FORMULA_VERSION } from './engine/feeder.service.ts';
-import { calculateSagTension, DEFAULT_EDS_PERCENT } from './engine/sag-tension.service.ts';
-import { CONDUCTORS, CONDUCTOR_KEYS } from './engine/pole-mechanical.service.ts';
+import {
+  calculateSagTension,
+  DEFAULT_EDS_PERCENT,
+  CHECK_STATUS_LABELS,
+  SAG_TENSION_NOTES,
+} from './engine/sag-tension.service.ts';
+import { POLE_LIST, getPole } from './engine/poleCatalog.ts';
+import {
+  CONDUCTORS,
+  CONDUCTOR_KEYS,
+  CONDUCTOR_CATEGORY_LABELS,
+  createManualConductor,
+} from './engine/conductorCatalog.ts';
 import {
   buildPoleCodeTable,
   filterPoleCodes,
@@ -59,9 +70,9 @@ function parseOptional(value) {
 function Field({ label, hint, children }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-sm font-semibold text-slate-700 dark:text-slate-200">{label}</span>
+      <span className="mb-1 block text-sm font-bold text-slate-950 dark:text-white">{label}</span>
       {children}
-      {hint && <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">{hint}</span>}
+      {hint && <span className="mt-1 block text-sm font-semibold text-slate-900 dark:text-white">{hint}</span>}
     </label>
   );
 }
@@ -71,13 +82,42 @@ const inputClass =
 
 function ResultRow({ label, value, unit }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 py-2.5 last:border-b-0 dark:border-slate-800">
-      <span className="text-sm text-slate-500 dark:text-slate-400">{label}</span>
-      <span className="text-sm font-bold text-slate-900 dark:text-slate-100" dir="ltr">
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 py-2.5 last:border-b-0 dark:border-slate-700">
+      <span className="text-sm font-bold text-slate-950 dark:text-white">{label}</span>
+      <span className="text-base font-extrabold text-slate-950 dark:text-white" dir="ltr">
         {value}
         {unit ? ` ${unit}` : ''}
       </span>
     </div>
+  );
+}
+
+/** Main answer of every tool: large, bold and visually separate from details. */
+export function HeroResult({ title = 'نتیجه اصلی', label, value, unit, note, subvalues = [], tone = 'green' }) {
+  const tones = {
+    green: 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40',
+    blue: 'border-blue-500 bg-blue-50 dark:bg-blue-950/40',
+  };
+  return (
+    <section className={`mb-4 rounded-2xl border-2 p-4 ${tones[tone] || tones.green}`} aria-label={title}>
+      <p className="text-sm font-extrabold text-slate-950 dark:text-white">{title}</p>
+      <p className="mt-2 text-base font-extrabold text-slate-950 dark:text-white">{label}</p>
+      <p className="mt-1 text-3xl font-black text-slate-950 dark:text-white" dir="ltr">
+        {value}
+        {unit ? <span className="mr-2 text-xl font-extrabold">{unit}</span> : null}
+      </p>
+      {note ? <p className="mt-2 text-sm font-bold text-slate-950 dark:text-white">{note}</p> : null}
+      {subvalues.length > 0 && (
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          {subvalues.map((item) => (
+            <div key={item.label} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/80 px-3 py-2 dark:bg-slate-900/70">
+              <span className="text-sm font-bold text-slate-950 dark:text-white">{item.label}</span>
+              <span className="text-base font-extrabold text-slate-950 dark:text-white" dir="ltr">{item.value}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -103,7 +143,7 @@ export function CopyButton({ text }) {
 function ToolShell({ children, formula, notes, result, error, onCalculate, onSave, onCopyText }) {
   return (
     <div className="space-y-5">
-      <p className="rounded-xl bg-slate-50 p-3 text-sm leading-6 text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
+      <p className="rounded-xl bg-slate-50 p-3 text-sm font-semibold leading-6 text-slate-950 dark:bg-slate-800/60 dark:text-white">
         {formula}
       </p>
       {children}
@@ -121,12 +161,12 @@ function ToolShell({ children, formula, notes, result, error, onCalculate, onSav
       )}
       {result && (
         <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-          <h3 className="mb-2 font-bold text-slate-900 dark:text-white">نتیجه</h3>
+          <h3 className="mb-2 text-base font-extrabold text-slate-950 dark:text-white">جزئیات محاسبه</h3>
           {result}
         </div>
       )}
       {notes && notes.length > 0 && (
-        <ul className="list-disc space-y-1.5 rounded-xl border border-slate-200 p-4 text-xs leading-5 text-slate-500 dark:border-slate-800 dark:text-slate-400">
+        <ul className="list-disc space-y-1.5 rounded-xl border border-slate-200 p-4 text-sm font-semibold leading-6 text-slate-950 dark:border-slate-800 dark:text-white">
           {notes.map((note) => <li key={note}>{note}</li>)}
         </ul>
       )}
@@ -198,6 +238,15 @@ export function VoltageDropTool() {
       onCalculate={calculate}
       result={result && (
         <>
+          <HeroResult
+            label="درصد افت ولتاژ"
+            value={formatNumber(result.output.percent, 2)}
+            unit="%"
+            subvalues={[
+              { label: 'افت ولتاژ', value: `${formatNumber(result.output.deltaV, 2)} V` },
+              { label: 'وضعیت', value: result.output.status },
+            ]}
+          />
           <ResultRow label="افت ولتاژ" value={formatNumber(result.output.deltaV, 2)} unit="V" />
           <ResultRow label="درصد افت ولتاژ" value={formatNumber(result.output.percent, 2)} unit="%" />
           <ResultRow label="وضعیت" value={result.output.status} />
@@ -289,6 +338,15 @@ export function OhmLawTool() {
       onCalculate={calculate}
       result={out && (
         <>
+          <HeroResult
+            label="جریان مدار"
+            value={formatNumber(out.current, 3)}
+            unit="A"
+            subvalues={[
+              { label: 'توان ظاهری', value: `${formatNumber(out.apparentPower, 2)} VA` },
+              { label: 'ضریب توان', value: formatNumber(out.powerFactor, 4) },
+            ]}
+          />
           <ResultRow label="ولتاژ خط-خط" value={formatNumber(out.voltageLineToLine)} unit="V" />
           <ResultRow label="ولتاژ فاز-نول" value={formatNumber(out.voltageLineToNeutral)} unit="V" />
           <ResultRow label="جریان" value={formatNumber(out.current)} unit="A" />
@@ -300,7 +358,7 @@ export function OhmLawTool() {
           <ResultRow label="توان اکتیو" value={formatNumber(out.activePower)} unit="W" />
           <ResultRow label="توان راکتیو" value={formatNumber(out.reactivePower)} unit="VAR" />
           {out.assumptions.length > 0 && (
-            <ul className="mt-3 list-disc space-y-1 ps-5 text-xs text-slate-500 dark:text-slate-400">
+            <ul className="mt-3 list-disc space-y-1 ps-5 text-sm font-bold text-slate-950 dark:text-white">
               {out.assumptions.map((item) => <li key={item}>{item}</li>)}
             </ul>
           )}
@@ -347,6 +405,7 @@ export function OhmLawTool() {
 export function CapacitorBankTool() {
   const [form, setForm] = useState({
     network: 'three',
+    connection: 'star',
     voltage: '400',
     frequency: '50',
     activePowerKw: '100',
@@ -363,6 +422,7 @@ export function CapacitorBankTool() {
     try {
       const inputs = {
         network: form.network,
+        connection: form.connection,
         voltage: parseOptional(form.voltage),
         frequency: parseOptional(form.frequency),
         activePower: (parseOptional(form.activePowerKw) ?? 0) * 1000,
@@ -380,28 +440,52 @@ export function CapacitorBankTool() {
   };
 
   const out = result?.output;
+  const connectionLabel = out?.connection === 'delta' ? 'مثلث (Delta)' : 'ستاره (Star)';
+  const commercialText = out?.commercial
+    ? `${formatNumber(out.commercial.count, 0)} × ${formatNumber(out.commercial.unitKvar, 0)} kVAR = ${formatNumber(out.commercial.totalKvar, 0)} kVAR`
+    : '';
   return (
     <ToolShell
-      formula="Qc = P·(tan φ₁ − tan φ₂) ؛ C = Qc / (ω·U²) برای بانک ستاره‌ای ؛ ω = 2πf."
+      formula="Qc = P·(tan φ₁ − tan φ₂) ؛ ستاره: C = (Qc/3)/(2πf·V_phase²) ؛ مثلث: C = (Qc/3)/(2πf·V_line²) ؛ ω = 2πf."
       error={error}
       onCalculate={calculate}
       result={out && (
         <>
-          <ResultRow label="توان راکتیو جبرانی" value={formatNumber(out.compensationReactivePower / 1000)} unit="kVAR" />
-          <ResultRow label="ظرفیت کل خازن (ستاره)" value={formatNumber(out.capacitance * 1e6)} unit="µF" />
-          <ResultRow label="جریان هر شاخه خازن" value={formatNumber(out.capacitorCurrent)} unit="A" />
-          <ResultRow label="جریان خطی بانک" value={formatNumber(out.bankLineCurrent)} unit="A" />
-          <ResultRow label="ولتاژ فاز" value={formatNumber(out.phaseVoltage)} unit="V" />
+          <HeroResult
+            label="توان راکتیو جبرانی مورد نیاز"
+            value={formatNumber(out.compensationReactivePower / 1000, 2)}
+            unit="kVAR"
+            note={`خازن‌بندی تجاری: ${commercialText}`}
+            subvalues={[
+              { label: `ظرفیت هر فاز (${connectionLabel})`, value: `${formatNumber(out.capacitancePerPhase * 1e6, 1)} µF` },
+              { label: 'توان راکتیو هر فاز', value: `${formatNumber(out.perPhaseReactivePower / 1000, 2)} kVAR` },
+            ]}
+          />
+          <ResultRow label="خازن‌بندی تجاری پیشنهادی" value={commercialText} />
+          <ResultRow label="اتصال بانک" value={connectionLabel} />
+          <ResultRow label={`ظرفیت خازن هر فاز (${connectionLabel})`} value={formatNumber(out.capacitancePerPhase * 1e6, 2)} unit="µF" />
+          <ResultRow label="ظرفیت خازن هر فاز (ستاره)" value={formatNumber(out.starCapacitancePerPhase * 1e6, 2)} unit="µF" />
+          <ResultRow label="ظرفیت خازن هر فاز (مثلث)" value={formatNumber(out.deltaCapacitancePerPhase * 1e6, 2)} unit="µF" />
+          <ResultRow label="توان راکتیو هر فاز" value={formatNumber(out.perPhaseReactivePower / 1000, 2)} unit="kVAR" />
+          <ResultRow label="جریان هر شاخه خازن" value={formatNumber(out.capacitorCurrent, 2)} unit="A" />
+          <ResultRow label="جریان خطی بانک" value={formatNumber(out.bankLineCurrent, 2)} unit="A" />
+          <ResultRow label="ولتاژ فاز" value={formatNumber(out.phaseVoltage, 1)} unit="V" />
         </>
       )}
       onSave={() => save(result.inputs, result.output)}
-      onCopyText={out ? `Qc=${(out.compensationReactivePower / 1000).toFixed(2)}kVAR C=${(out.capacitance * 1e6).toFixed(2)}uF I=${out.bankLineCurrent.toFixed(2)}A` : ''}
+      onCopyText={out ? `Qc=${(out.compensationReactivePower / 1000).toFixed(2)}kVAR Bank=${commercialText} C=${(out.capacitancePerPhase * 1e6).toFixed(2)}uF(${out.connection}) I=${out.bankLineCurrent.toFixed(2)}A` : ''}
     >
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Field label="نوع شبکه">
           <select className={inputClass} value={form.network} onChange={set('network')}>
             <option value="three">سه‌فاز</option>
             <option value="single">تک‌فاز</option>
+          </select>
+        </Field>
+        <Field label="اتصال بانک خازنی" hint="ستاره یا مثلث">
+          <select className={inputClass} value={form.connection} onChange={set('connection')}>
+            <option value="star">ستاره (Star)</option>
+            <option value="delta">مثلث (Delta)</option>
           </select>
         </Field>
         <Field label="ولتاژ (V)" hint="سه‌فاز: خط به خط">
@@ -420,6 +504,7 @@ export function CapacitorBillTool() {
   const [form, setForm] = useState({
     penaltyPercent: '10',
     network: 'three',
+    connection: 'star',
     voltage: '400',
     frequency: '50',
     activePowerKw: '100',
@@ -437,6 +522,7 @@ export function CapacitorBillTool() {
       const initialPowerFactor = powerFactorFromPenalty(penaltyPercent);
       const bankInputs = {
         network: form.network,
+        connection: form.connection,
         voltage: parseOptional(form.voltage),
         frequency: parseOptional(form.frequency),
         activePower: (parseOptional(form.activePowerKw) ?? 0) * 1000,
@@ -454,20 +540,37 @@ export function CapacitorBillTool() {
   };
 
   const out = result?.output;
+  const connectionLabel = out?.connection === 'delta' ? 'مثلث (Delta)' : 'ستاره (Star)';
+  const commercialText = out?.commercial
+    ? `${formatNumber(out.commercial.count, 0)} × ${formatNumber(out.commercial.unitKvar, 0)} kVAR = ${formatNumber(out.commercial.totalKvar, 0)} kVAR`
+    : '';
   return (
     <ToolShell
-      formula="cos φ = 0.9 / (1 + ضریب زیان) ؛ سپس Qc = P·(tan φ₁ − tan φ₂) و C = Qc / (ω·U²)."
+      formula="cos φ = 0.9 / (1 + ضریب زیان) ؛ سپس Qc = P·(tan φ₁ − tan φ₂)؛ ستاره: C = (Qc/3)/(2πf·V_phase²)؛ مثلث: C = (Qc/3)/(2πf·V_line²)."
       error={error}
       onCalculate={calculate}
       result={out && (
         <>
+          <HeroResult
+            label="توان راکتیو جبرانی مورد نیاز"
+            value={formatNumber(out.compensationReactivePower / 1000, 2)}
+            unit="kVAR"
+            note={`خازن‌بندی تجاری: ${commercialText}`}
+            subvalues={[
+              { label: `ظرفیت هر فاز (${connectionLabel})`, value: `${formatNumber(out.capacitancePerPhase * 1e6, 1)} µF` },
+              { label: 'توان راکتیو هر فاز', value: `${formatNumber(out.perPhaseReactivePower / 1000, 2)} kVAR` },
+            ]}
+          />
           <ResultRow label="ضریب توان استخراج‌شده از قبض" value={formatNumber(result.initialPowerFactor, 4)} />
-          <ResultRow label="توان راکتیو جبرانی" value={formatNumber(out.compensationReactivePower / 1000)} unit="kVAR" />
-          <ResultRow label="ظرفیت کل خازن" value={formatNumber(out.capacitance * 1e6)} unit="µF" />
-          <ResultRow label="جریان خطی بانک" value={formatNumber(out.bankLineCurrent)} unit="A" />
+          <ResultRow label="خازن‌بندی تجاری پیشنهادی" value={commercialText} />
+          <ResultRow label="اتصال بانک" value={connectionLabel} />
+          <ResultRow label={`ظرفیت خازن هر فاز (${connectionLabel})`} value={formatNumber(out.capacitancePerPhase * 1e6, 2)} unit="µF" />
+          <ResultRow label="ظرفیت خازن هر فاز (ستاره)" value={formatNumber(out.starCapacitancePerPhase * 1e6, 2)} unit="µF" />
+          <ResultRow label="ظرفیت خازن هر فاز (مثلث)" value={formatNumber(out.deltaCapacitancePerPhase * 1e6, 2)} unit="µF" />
+          <ResultRow label="جریان خطی بانک" value={formatNumber(out.bankLineCurrent, 2)} unit="A" />
         </>
       )}
-      onCopyText={out ? `PF=${result.initialPowerFactor.toFixed(3)} Qc=${(out.compensationReactivePower / 1000).toFixed(2)}kVAR` : ''}
+      onCopyText={out ? `PF=${result.initialPowerFactor.toFixed(3)} Qc=${(out.compensationReactivePower / 1000).toFixed(2)}kVAR Bank=${commercialText} C=${(out.capacitancePerPhase * 1e6).toFixed(2)}uF(${out.connection})` : ''}
     >
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Field label="ضریب زیان قبض (٪)"><input className={inputClass} value={form.penaltyPercent} onChange={set('penaltyPercent')} /></Field>
@@ -475,6 +578,12 @@ export function CapacitorBillTool() {
           <select className={inputClass} value={form.network} onChange={set('network')}>
             <option value="three">سه‌فاز</option>
             <option value="single">تک‌فاز</option>
+          </select>
+        </Field>
+        <Field label="اتصال بانک خازنی" hint="ستاره یا مثلث">
+          <select className={inputClass} value={form.connection} onChange={set('connection')}>
+            <option value="star">ستاره (Star)</option>
+            <option value="delta">مثلث (Delta)</option>
           </select>
         </Field>
         <Field label="ولتاژ (V)"><input className={inputClass} value={form.voltage} onChange={set('voltage')} /></Field>
@@ -523,6 +632,15 @@ export function HarmonicsTool() {
       onCalculate={calculate}
       result={out && (
         <>
+          <HeroResult
+            label="ضریب اعوجاج جریان THD"
+            value={formatNumber(out.thdPercent, 3)}
+            unit="%"
+            subvalues={[
+              { label: 'جریان مؤثر کل', value: `${formatNumber(out.rmsCurrent, 3)} A` },
+              { label: 'مجموع مؤثر هارمونیک‌ها', value: `${formatNumber(out.harmonicsRms, 3)} A` },
+            ]}
+          />
           <ResultRow label="THD جریان" value={formatNumber(out.thdPercent, 3)} unit="%" />
           <ResultRow label="جریان مؤثر کل" value={formatNumber(out.rmsCurrent, 3)} unit="A" />
           <ResultRow label="مجموع مؤثر هارمونیک‌ها" value={formatNumber(out.harmonicsRms, 3)} unit="A" />
@@ -600,13 +718,23 @@ export function FeederTool() {
       notes={['مدل ساده فیدر شعاعی است و جایگزین پخش بار کامل و تأیید مهندس طراح نیست.']}
       result={out && (
         <>
+          <HeroResult
+            label="افت ولتاژ انتهای فیدر"
+            value={formatNumber(out.endDropPercent, 3)}
+            unit="%"
+            note={out.converged ? `همگرا در ${out.iterations} تکرار` : 'بدون همگرایی'}
+            subvalues={[
+              { label: 'ولتاژ انتهای فیدر', value: `${formatNumber(out.endVoltageKV, 4)} kV` },
+              { label: 'تلفات اهمی کل', value: `${formatNumber(out.totalLossKW, 3)} kW` },
+            ]}
+          />
           <ResultRow label="وضعیت همگرایی" value={out.converged ? `همگرا در ${out.iterations} تکرار` : 'بدون همگرایی'} />
           <ResultRow label="ولتاژ انتهای فیدر" value={formatNumber(out.endVoltageKV, 4)} unit="kV" />
           <ResultRow label="افت ولتاژ انتها" value={formatNumber(out.endDropPercent, 3)} unit="%" />
           <ResultRow label="تلفات اهمی کل" value={formatNumber(out.totalLossKW, 3)} unit="kW" />
           <div className="mt-4 overflow-x-auto">
             <table className="min-w-full text-right text-sm">
-              <thead className="bg-slate-50 text-xs text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
+              <thead className="bg-slate-50 text-sm font-extrabold text-slate-950 dark:bg-slate-800 dark:text-white">
                 <tr>
                   <th className="px-3 py-2">قطعه</th>
                   <th className="px-3 py-2">طول (km)</th>
@@ -676,28 +804,163 @@ export function FeederTool() {
   );
 }
 
+const MANUAL_CONDUCTOR_KEY = '__manual__';
+
+const MANUAL_FIELDS = [
+  ['area', 'سطح مقطع (mm²)', '100'],
+  ['diameter', 'قطر (mm)', '14'],
+  ['weightDaNPerM', 'وزن واحد (daN/m)', '0.4'],
+  ['utsDaN', 'بار گسیختگی UTS (daN)', '3000'],
+  ['elasticModulus', 'مدول الاستیسیته E (daN/mm²)', '8000'],
+  ['alpha', 'ضریب انبساط alpha (1/°C)', '0.0000191'],
+];
+
+const EMPTY_SAG_POLE = {
+  poleId: '',
+  supportType: 'susp',
+  lineAngleDeg: '30',
+  guyType: 'none',
+  attachmentHeightM: '',
+  effectiveHeightM: '',
+  allowableMomentDaNm: '',
+  topDiameterMm: '',
+  bottomDiameterMm: '',
+  weightDaN: '',
+};
+
+function sagPoleFromForm(pole) {
+  if (!pole.poleId) return undefined;
+  return {
+    poleId: pole.poleId,
+    supportType: pole.supportType,
+    lineAngleDeg: pole.supportType === 'angle' ? parseOptional(pole.lineAngleDeg) ?? 0 : 0,
+    guyType: pole.guyType,
+    attachmentHeightM: parseOptional(pole.attachmentHeightM) ?? undefined,
+    effectiveHeightM: parseOptional(pole.effectiveHeightM) ?? undefined,
+    allowableMomentDaNm: parseOptional(pole.allowableMomentDaNm) ?? undefined,
+    topDiameterMm: parseOptional(pole.topDiameterMm) ?? undefined,
+    bottomDiameterMm: parseOptional(pole.bottomDiameterMm) ?? undefined,
+    weightDaN: parseOptional(pole.weightDaN) ?? undefined,
+  };
+}
+
+function SagPoleFields({ title, value, onChange }) {
+  const setField = (key) => (event) => onChange({ ...value, [key]: event.target.value });
+  const cataloguePole = value.poleId && value.poleId !== 'manual' ? getPole(value.poleId) : null;
+
+  return (
+    <div className="grid gap-4 rounded-2xl border border-slate-200 p-3 dark:border-slate-800 sm:col-span-2 lg:col-span-3 sm:grid-cols-2 lg:grid-cols-3">
+      <h4 className="text-base font-extrabold text-slate-950 dark:text-white sm:col-span-2 lg:col-span-3">{title}</h4>
+      <Field label="پایه (اختیاری)">
+        <select className={inputClass} value={value.poleId} onChange={setField('poleId')}>
+          <option value="">بدون پایه</option>
+          {POLE_LIST.map((pole) => (
+            <option key={pole.id} value={pole.id}>{`${pole.nameFa} — ${formatNumber(pole.allowableMomentDaNm, 0)} daN·m`}</option>
+          ))}
+          <option value="manual">✎ ورود دستی پایه</option>
+        </select>
+      </Field>
+      {cataloguePole && (
+        <p className="rounded-xl bg-slate-50 p-2 text-xs font-semibold leading-5 text-slate-950 dark:bg-slate-800/60 dark:text-white sm:col-span-2">
+          {cataloguePole.nameFa} · {cataloguePole.categoryLabel} · ظرفیت خمشی مجاز {formatNumber(cataloguePole.allowableMomentDaNm, 0)} daN·m · ارتفاع مفید {formatNumber(cataloguePole.effectiveHeightM, 2)} m · قطر نوک/کف {formatNumber(cataloguePole.topDiameterMm, 0)}/{formatNumber(cataloguePole.bottomDiameterMm, 0)} mm · {cataloguePole.note}
+        </p>
+      )}
+      {value.poleId && (
+        <>
+          <Field label="نوع تکیه‌گاه">
+            <select className={inputClass} value={value.supportType} onChange={setField('supportType')}>
+              <option value="susp">عبوری (Suspension/Straight)</option>
+              <option value="angle">زاویه‌دار (Angle)</option>
+              <option value="dead">انتهایی / دِداند (Dead-end/Terminal)</option>
+            </select>
+          </Field>
+          {value.supportType === 'angle' && (
+            <Field label="زاویه انحراف خط (°)" hint="بین ۰ و ۱۸۰ درجه"><input className={inputClass} value={value.lineAngleDeg} onChange={setField('lineAngleDeg')} inputMode="decimal" /></Field>
+          )}
+          <Field label="وضعیت مهار">
+            <select className={inputClass} value={value.guyType} onChange={setField('guyType')}>
+              <option value="none">بدون مهار</option>
+              <option value="guy">با گای و مهار</option>
+              <option value="double">دابل‌پل</option>
+              <option value="spindle">اسپیندل</option>
+            </select>
+          </Field>
+          <Field label="ارتفاع مفید پایه (m)" hint="خالی = مقدار کاتالوگ"><input className={inputClass} value={value.effectiveHeightM} onChange={setField('effectiveHeightM')} placeholder={cataloguePole ? String(cataloguePole.effectiveHeightM) : '7.3'} inputMode="decimal" /></Field>
+          <Field label="ارتفاع نقطه اتصال کابل از زمین (m)" hint="خالی = ارتفاع مفید"><input className={inputClass} value={value.attachmentHeightM} onChange={setField('attachmentHeightM')} placeholder={cataloguePole ? String(cataloguePole.effectiveHeightM) : '6.5'} inputMode="decimal" /></Field>
+          <Field label="ظرفیت خمشی مجاز پایه (daN·m)" hint={value.poleId === 'manual' ? 'برای پایه دستی الزامی است' : `کاتالوگ: ${cataloguePole ? formatNumber(cataloguePole.allowableMomentDaNm, 0) : '—'}`}>
+            <input className={inputClass} value={value.allowableMomentDaNm} onChange={setField('allowableMomentDaNm')} placeholder={cataloguePole ? String(cataloguePole.allowableMomentDaNm) : '400'} inputMode="decimal" />
+          </Field>
+          <Field label="قطر نوک پایه (mm)"><input className={inputClass} value={value.topDiameterMm} onChange={setField('topDiameterMm')} placeholder={cataloguePole ? String(cataloguePole.topDiameterMm) : '160'} inputMode="decimal" /></Field>
+          <Field label="قطر کف پایه (mm)"><input className={inputClass} value={value.bottomDiameterMm} onChange={setField('bottomDiameterMm')} placeholder={cataloguePole ? String(cataloguePole.bottomDiameterMm) : '280'} inputMode="decimal" /></Field>
+          <Field label="وزن پایه (daN)"><input className={inputClass} value={value.weightDaN} onChange={setField('weightDaN')} placeholder={cataloguePole ? String(cataloguePole.weightDaN) : '750'} inputMode="decimal" /></Field>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function SagTensionTool() {
   const [form, setForm] = useState({
-    conductorKey: 'mv2',
+    conductorKey: 'acsr_dog',
     spanM: '80',
     temperatureC: '25',
     windSpeedMs: '0',
     edsPercent: String(DEFAULT_EDS_PERCENT),
+    maxSpanM: '',
+    minClearanceM: '',
   });
+  const [startPole, setStartPole] = useState(EMPTY_SAG_POLE);
+  const [endPole, setEndPole] = useState(EMPTY_SAG_POLE);
+  const [manual, setManual] = useState({
+    name: '',
+    area: '100',
+    diameter: '14',
+    weightDaNPerM: '0.4',
+    utsDaN: '3000',
+    elasticModulus: '8000',
+    alpha: '0.0000191',
+  });
+  const [query, setQuery] = useState('');
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
-  const save = useHistorySaver('mechanical.sag-tension', '1.0.0');
+  const save = useHistorySaver('mechanical.sag-tension', '1.3.0');
   const set = (key) => (event) => setForm((prev) => ({ ...prev, [key]: event.target.value }));
+  const setManualField = (key) => (event) => setManual((prev) => ({ ...prev, [key]: event.target.value }));
+  const isManual = form.conductorKey === MANUAL_CONDUCTOR_KEY;
+  const normalizedQuery = query.trim().toLowerCase();
+  const conductorOptions = CONDUCTOR_KEYS.filter((key) => {
+    const item = CONDUCTORS[key];
+    if (!item) return false;
+    const haystack = `${item.name} ${item.id} ${CONDUCTOR_CATEGORY_LABELS[item.category] || ''}`.toLowerCase();
+    return !normalizedQuery || haystack.includes(normalizedQuery);
+  });
 
   const calculate = () => {
     setError('');
     try {
+      let conductorOverride;
+      if (isManual) {
+        conductorOverride = createManualConductor({
+          name: manual.name || undefined,
+          area: parseOptional(manual.area),
+          diameter: parseOptional(manual.diameter),
+          weightDaNPerM: parseOptional(manual.weightDaNPerM),
+          utsDaN: parseOptional(manual.utsDaN),
+          elasticModulus: parseOptional(manual.elasticModulus),
+          alpha: parseOptional(manual.alpha),
+        });
+      }
       const inputs = {
-        conductorKey: form.conductorKey,
+        conductorKey: isManual ? 'manual' : form.conductorKey,
+        conductorOverride,
         spanM: parseOptional(form.spanM),
         temperatureC: parseOptional(form.temperatureC),
         windSpeedMs: parseOptional(form.windSpeedMs),
         edsPercent: parseOptional(form.edsPercent) ?? DEFAULT_EDS_PERCENT,
+        maxSpanM: parseOptional(form.maxSpanM) ?? undefined,
+        minClearanceM: parseOptional(form.minClearanceM) ?? undefined,
+        startPole: sagPoleFromForm(startPole),
+        endPole: sagPoleFromForm(endPole),
       };
       setResult({ inputs, output: calculateSagTension(inputs) });
     } catch (err) {
@@ -707,30 +970,87 @@ export function SagTensionTool() {
   };
 
   const out = result?.output;
+  const renderPole = (check, side) => (
+    <Fragment key={side}>
+      <h4 className="mb-1 mt-3 text-base font-extrabold text-slate-950 dark:text-white">{check.sideLabel}</h4>
+      <ResultRow label="نوع پایه و ظرفیت" value={`${check.pole.nameFa} · ${check.supportLabel} · ${formatNumber(check.allowableMomentDaNm, 0)} daN·m`} />
+      <ResultRow label="ارتفاع مفید / ارتفاع اتصال کابل" value={`${formatNumber(check.effectiveHeightM, 2)} / ${formatNumber(check.attachmentHeightM, 2)}`} unit="m" />
+      <ResultRow label="وضعیت مهار" value={check.guyLabel} />
+      <ResultRow label="لنگر واژگونی محاسبه‌شده" value={formatNumber(check.totalMomentDaNm, 0)} unit="daN·m" />
+      <ResultRow label="باد هادی / باد پایه / کشش نامتعادل" value={`${formatNumber(check.windMomentConductorDaNm, 0)} / ${formatNumber(check.windMomentPoleDaNm, 0)} / ${formatNumber(check.unbalancedMomentDaNm, 0)}`} unit="daN·m" />
+      <ResultRow label="درصد بهره‌برداری پایه" value={`${formatNumber(check.utilizationPercent, 0)}٪ · ${check.statusLabel}`} />
+      <ResultRow label="بار محوری تقریبی پایه" value={formatNumber(check.axialLoadDaN, 0)} unit="daN" />
+      <ResultRow label="مبنای ظرفیت پایه" value={check.pole.note} />
+    </Fragment>
+  );
+
   return (
     <ToolShell
-      formula="فلش سهمی: f = W·L² / (8·T) ؛ کشش از معادله حالت هادی σ²(σ + αE(t−15) + C − σ₀) − W²L²E/24 = 0."
+      formula="فلش سهمی: f = W·L² / (8·T) ؛ کشش از معادله حالت هادی σ²(σ + αE(t−15) + C − σ₀) − W²L²E/24 = 0. با انتخاب پایه: نوسان باد tan φ = w_wind/w، اسپن مجاز، فاصله از زمین و لنگر واژگونی هر پایه جدا کنترل و پایه بحرانی مشخص می‌شود."
       error={error}
+      notes={SAG_TENSION_NOTES}
       onCalculate={calculate}
       result={out && (
         <>
+          <HeroResult
+            label="فلش نهایی هادی"
+            value={formatNumber(out.sagM, 3)}
+            unit="m"
+            subvalues={[
+              { label: 'کشش هادی', value: `${formatNumber(out.tensionDaN, 2)} daN` },
+              { label: 'حداکثر فلش (۵۰°C بدون باد)', value: `${formatNumber(out.maxSagM, 3)} m` },
+              { label: 'تنش هادی', value: `${formatNumber(out.stressDaNPerMm2, 3)} daN/mm²` },
+              { label: 'وضعیت کلی', value: out.overall.label },
+              ...(out.criticalPole
+                ? [{ label: 'پایه بحرانی', value: `${out.criticalPole.label} (${formatNumber(out.criticalPole.poleCheck.utilizationPercent, 0)}٪)` }]
+                : []),
+            ]}
+            note={`${out.conductor.name}${out.poleSelected ? '' : ' · کنترل پایه انجام نشد'}`}
+          />
+          {out.warnings.length > 0 && (
+            <div className="mb-4 rounded-xl border-2 border-amber-500 bg-amber-50 p-3 dark:border-amber-400 dark:bg-amber-950/40">
+              <p className="mb-1 text-base font-extrabold text-amber-800 dark:text-amber-200">وضعیت: {out.overall.label} — هشدارها</p>
+              <ul className="list-disc space-y-1 ps-5 text-sm font-bold leading-6 text-amber-900 dark:text-amber-100">
+                {out.warnings.map((warning) => <li key={warning}>{warning}</li>)}
+              </ul>
+            </div>
+          )}
+          <h4 className="mb-1 text-base font-extrabold text-slate-950 dark:text-white">کنترل پایه و حریم</h4>
+          {!out.poleSelected && (
+            <p className="mb-2 text-sm font-bold text-red-700 dark:text-red-300">کنترل پایه، اسپن مجاز و حریم انجام نشده است.</p>
+          )}
+          <ResultRow label="پایه بحرانی" value={out.criticalPole ? `${out.criticalPole.label} — ${out.criticalPole.poleCheck.pole.nameFa} · بهره‌برداری ${formatNumber(out.criticalPole.poleCheck.utilizationPercent, 0)}٪ · ${out.criticalPole.poleCheck.statusLabel}` : 'انتخاب نشده'} />
+          {out.startPoleCheck && renderPole(out.startPoleCheck, 'start')}
+          {out.endPoleCheck && renderPole(out.endPoleCheck, 'end')}
+          <ResultRow label="زاویه نوسان باد" value={`${formatNumber(out.windSwing.swingAngleDeg, 1)}° (${CHECK_STATUS_LABELS[out.windSwing.status]} · حد مجاز ${formatNumber(out.windSwing.angleLimitDeg, 0)}°)`} />
+          <ResultRow label="جابه‌جایی جانبی وسط اسپن" value={`${formatNumber(out.windSwing.lateralSwingM, 2)} m (حد مجاز ${formatNumber(out.windSwing.displacementLimitM, 1)} m)`} />
+          <ResultRow label="اسپن واردشده / حداکثر مجاز" value={`${formatNumber(out.spanM, 0)} / ${formatNumber(out.maxSpanM, 0)} m${out.poleSelected ? '' : ' (کنترل نشد)'}`} />
+          <ResultRow label="فاصله از زمین" value={out.clearanceCheck ? `${formatNumber(out.clearanceCheck.clearanceM, 2)} m (حداقل حریم ${formatNumber(out.clearanceCheck.minClearanceM, 2)} m)` : 'بدون پایه — کنترل نشد'} />
+          <ResultRow label="فلش نسبت به اسپن" value={`${formatNumber(out.sagPercent, 2)}٪ (حد مجاز ${formatNumber(out.maxSagPercent, 0)}٪)`} />
+          <h4 className="mb-1 mt-4 text-base font-extrabold text-slate-950 dark:text-white">جزئیات محاسبه</h4>
           <ResultRow label="هادی" value={out.conductor.name} />
+          <ResultRow label="وزن واحد" value={formatNumber(out.conductor.weight, 4)} unit="daN/m" />
+          <ResultRow label="قطر بیرونی" value={formatNumber(out.conductor.diameter, 2)} unit="mm" />
+          <ResultRow label="بار گسیختگی UTS" value={formatNumber(out.conductor.uts, 1)} unit="daN" />
+          <ResultRow label="مبنای UTS" value={out.conductor.utsBasis === 'messenger' ? 'سیم نگهدارنده (ABC)' : out.conductor.utsBasis === 'bundle' ? 'کل باندل' : 'هادی'} />
+          <ResultRow label="منبع داده" value={out.conductor.source || out.conductor.utsNote || 'کاتالوگ داخلی'} />
           <ResultRow label="کشش" value={formatNumber(out.tensionDaN, 2)} unit="daN" />
           <ResultRow label="فلش" value={formatNumber(out.sagM, 3)} unit="m" />
           <ResultRow label="تنش" value={formatNumber(out.stressDaNPerMm2, 3)} unit="daN/mm²" />
           <ResultRow label="تنش مجاز (۵۰٪ گسیختگی)" value={formatNumber(out.allowableStressDaNPerMm2, 3)} unit="daN/mm²" />
           <ResultRow label="حداکثر فلش (۵۰°C بدون باد)" value={formatNumber(out.maxSagM, 3)} unit="m" />
+          <ResultRow label="فشار باد / بار هر متر هادی / تعداد هادی بارگذار" value={`${formatNumber(out.windSwing.pressureDaNPerM2, 1)} daN/m² · ${formatNumber(out.windSwing.windPerMetreDaN, 2)} daN/m · ${formatNumber(out.windSwing.windedConductors, 0)}`} />
           <div className="mt-4 overflow-x-auto">
             <table className="min-w-full text-right text-sm">
-              <thead className="bg-slate-50 text-xs text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
+              <thead className="bg-slate-100 text-sm font-extrabold text-slate-950 dark:bg-slate-800 dark:text-white">
                 <tr><th className="px-3 py-2">دما (°C)</th><th className="px-3 py-2">کشش (daN)</th><th className="px-3 py-2">فلش (m)</th></tr>
               </thead>
               <tbody>
                 {out.sagTable.map((row) => (
-                  <tr key={row.temperatureC} className="border-t border-slate-100 dark:border-slate-800">
-                    <td className="px-3 py-2">{formatNumber(row.temperatureC, 0)}</td>
-                    <td className="px-3 py-2">{formatNumber(row.tensionDaN, 2)}</td>
-                    <td className="px-3 py-2">{formatNumber(row.sagM, 3)}</td>
+                  <tr key={row.temperatureC} className="border-t border-slate-200 dark:border-slate-700">
+                    <td className="px-3 py-2 text-base font-bold text-slate-950 dark:text-white">{formatNumber(row.temperatureC, 0)}</td>
+                    <td className="px-3 py-2 text-base font-extrabold text-slate-950 dark:text-white">{formatNumber(row.tensionDaN, 2)}</td>
+                    <td className="px-3 py-2 text-base font-extrabold text-slate-950 dark:text-white">{formatNumber(row.sagM, 3)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -739,20 +1059,40 @@ export function SagTensionTool() {
         </>
       )}
       onSave={() => save(result.inputs, result.output)}
-      onCopyText={out ? `T=${out.tensionDaN.toFixed(2)}daN sag=${out.sagM.toFixed(3)}m` : ''}
+      onCopyText={out ? `T=${out.tensionDaN.toFixed(2)}daN sag=${out.sagM.toFixed(3)}m status=${out.overall.label}` : ''}
     >
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <Field label="هادی">
+        <Field label="جستجوی هادی / کابل">
+          <input className={inputClass} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="مثلاً Dog، خرگوش، 3x95، ABC..." />
+        </Field>
+        <Field label={`هادی / کابل (${formatNumber(conductorOptions.length, 0)} مورد)`} hint="دسته‌بندی کامل + امکان ورود دستی مشخصات">
           <select className={inputClass} value={form.conductorKey} onChange={set('conductorKey')}>
-            {CONDUCTOR_KEYS.map((key) => (
-              <option key={key} value={key}>{CONDUCTORS[key]?.name || key}</option>
+            {conductorOptions.map((key) => (
+              <option key={key} value={key}>
+                {`[${CONDUCTOR_CATEGORY_LABELS[CONDUCTORS[key].category] || CONDUCTORS[key].category}] ${CONDUCTORS[key].name}`}
+              </option>
             ))}
+            <option value={MANUAL_CONDUCTOR_KEY}>✎ ورود دستی مشخصات هادی / کابل</option>
           </select>
         </Field>
+        {isManual && (
+          <div className="grid gap-4 sm:col-span-2 sm:grid-cols-2 lg:col-span-3 lg:grid-cols-3">
+            <Field label="نام هادی (اختیاری)"><input className={inputClass} value={manual.name} onChange={setManualField('name')} placeholder="هادی پروژه" /></Field>
+            {MANUAL_FIELDS.map(([key, label, placeholder]) => (
+              <Field key={key} label={label}>
+                <input className={inputClass} value={manual[key]} onChange={setManualField(key)} placeholder={placeholder} inputMode="decimal" />
+              </Field>
+            ))}
+          </div>
+        )}
         <Field label="طول اسپن (m)"><input className={inputClass} value={form.spanM} onChange={set('spanM')} /></Field>
         <Field label="دمای هوا (°C)"><input className={inputClass} value={form.temperatureC} onChange={set('temperatureC')} /></Field>
         <Field label="سرعت باد (m/s)"><input className={inputClass} value={form.windSpeedMs} onChange={set('windSpeedMs')} /></Field>
         <Field label="کشش مبنا EDS (٪ بار گسیختگی)" hint="بین ۵ تا ۵۰"><input className={inputClass} value={form.edsPercent} onChange={set('edsPercent')} /></Field>
+        <Field label="حداکثر اسپن مجاز (m) — اختیاری" hint="خالی = مقدار دیتابیس هادی"><input className={inputClass} value={form.maxSpanM} onChange={set('maxSpanM')} inputMode="decimal" /></Field>
+        <Field label="حداقل حریم از زمین (m) — اختیاری" hint="خالی = مقدار دیتابیس هادی"><input className={inputClass} value={form.minClearanceM} onChange={set('minClearanceM')} inputMode="decimal" /></Field>
+        <SagPoleFields title="کنترل پایه ابتدای اسپن (اختیاری)" value={startPole} onChange={setStartPole} />
+        <SagPoleFields title="کنترل پایه انتهای اسپن (اختیاری)" value={endPole} onChange={setEndPole} />
       </div>
     </ToolShell>
   );
@@ -785,7 +1125,7 @@ export function PoleCodesTool() {
       <p className="text-xs leading-5 text-slate-500 dark:text-slate-400">{OFFICIAL_CODE_NOTE}</p>
       <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
         <table className="min-w-full text-right text-sm">
-          <thead className="bg-slate-50 text-xs text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
+          <thead className="bg-slate-50 text-sm font-extrabold text-slate-950 dark:bg-slate-800 dark:text-white">
             <tr>
               <th className="px-3 py-2">کد محاسباتی</th>
               <th className="px-3 py-2">طول (m)</th>
@@ -859,6 +1199,15 @@ export function PitVolumeTool() {
       notes={['ابعاد و قطرهای پیش‌فرض تخمینی‌اند؛ اندازه واقعی پایه و چاله را وارد کنید.']}
       result={out && (
         <>
+          <HeroResult
+            label="حجم کندن چاله (هر چاله)"
+            value={formatNumber(out.excavation, 3)}
+            unit="m³"
+            subvalues={[
+              { label: 'عمق چاله', value: `${formatNumber(out.depth, 2)} m` },
+              { label: 'وضعیت استاندارد', value: out.standard ? 'استاندارد' : 'غیراستاندارد' },
+            ]}
+          />
           <ResultRow label="عمق چاله" value={formatNumber(out.depth, 2)} unit="m" />
           <ResultRow label="حجم کندن (هر چاله)" value={formatNumber(out.excavation, 3)} unit="m³" />
           <ResultRow label="حجم پایه در چاله" value={formatNumber(out.poleVolume, 3)} unit="m³" />
@@ -906,6 +1255,61 @@ export function PitVolumeTool() {
   );
 }
 
+function ClearanceTable({ levels, rows, title, note }) {
+  const firstRow = rows[0];
+  return (
+    <section className="rounded-2xl border-2 border-slate-300 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
+      <h3 className="text-lg font-black text-slate-950 dark:text-white">{title}</h3>
+      {note ? <p className="mt-1 text-sm font-semibold leading-6 text-slate-950 dark:text-white">{note}</p> : null}
+      <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
+        {firstRow ? (
+          <table className="w-full min-w-[22rem] text-right text-sm">
+            <thead className="bg-slate-100 dark:bg-slate-800">
+              <tr>
+                <th className="min-w-[12rem] whitespace-normal break-words px-3 py-2.5 text-base font-extrabold text-slate-950 dark:text-white">رده ولتاژ / شرح</th>
+                <th className="px-3 py-2.5 text-base font-extrabold text-slate-950 dark:text-white">مقدار (متر)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {levels.map((level) => {
+                const key = typeof level === 'string' ? level : level.key;
+                const label = typeof level === 'string' ? level : level.label;
+                return (
+                  <tr key={key} className="border-t border-slate-200 dark:border-slate-700">
+                    <td className="whitespace-normal break-words px-3 py-2.5 text-base font-bold leading-7 text-slate-950 dark:text-white">{label}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-xl font-black text-slate-950 dark:text-white" dir="ltr">{formatNumber(firstRow.clearances?.[key], 2)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        ) : null}
+      </div>
+      {rows.length > 1 ? (
+        <div className="mt-4 space-y-3">
+          {rows.slice(1).map((row) => (
+            <div key={row.id ?? row.condition} className="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+              <p className="text-base font-extrabold text-slate-950 dark:text-white">{row.condition}</p>
+              <ul className="mt-2 space-y-1">
+                {levels.map((level) => {
+                  const key = typeof level === 'string' ? level : level.key;
+                  const label = typeof level === 'string' ? level : level.label;
+                  return (
+                    <li key={key} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 py-1.5 text-base font-bold text-slate-950 last:border-b-0 dark:border-slate-800 dark:text-white">
+                      <span>{label}</span>
+                      <span className="font-black" dir="ltr">{formatNumber(row.clearances?.[key], 2)} m</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 export function StaticTableTool({ data }) {
   const columns = data.columns || [];
   const rows = data.rows || [];
@@ -913,25 +1317,13 @@ export function StaticTableTool({ data }) {
 
   if (voltageLevels.length > 0) {
     return (
-      <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
-        <table className="min-w-full text-right text-sm">
-          <thead className="bg-slate-50 text-xs text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
-            <tr>
-              <th className="px-3 py-2">شرط</th>
-              {voltageLevels.map((level) => <th key={level} className="px-3 py-2">{level}</th>)}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.id} className="border-t border-slate-100 dark:border-slate-800">
-                <td className="px-3 py-2">{row.condition}</td>
-                {voltageLevels.map((level) => (
-                  <td key={level} className="px-3 py-2">{formatNumber(row.clearances?.[level], 2)}</td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="space-y-4">
+        <ClearanceTable
+          levels={voltageLevels}
+          rows={rows}
+          title={data.title || 'حریم افقی خطوط برق'}
+          note={data.note}
+        />
       </div>
     );
   }
@@ -939,16 +1331,18 @@ export function StaticTableTool({ data }) {
   return (
     <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
       <table className="min-w-full text-right text-sm">
-        <thead className="bg-slate-50 text-xs text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
+        <thead className="bg-slate-100 text-sm font-extrabold text-slate-950 dark:bg-slate-800 dark:text-white">
           <tr>
-            {columns.map((column) => <th key={column.key} className="whitespace-nowrap px-3 py-2">{column.label}</th>)}
+            {columns.map((column) => (
+              <th key={column.key} className="whitespace-normal break-words px-3 py-2.5">{column.label}</th>
+            ))}
           </tr>
         </thead>
         <tbody>
           {rows.map((row, index) => (
-            <tr key={index} className="border-t border-slate-100 dark:border-slate-800">
+            <tr key={index} className="border-t border-slate-200 dark:border-slate-700">
               {columns.map((column) => (
-                <td key={column.key} className="whitespace-nowrap px-3 py-2">
+                <td key={column.key} className="whitespace-normal break-words px-3 py-2.5 text-base font-bold text-slate-950 dark:text-white">
                   {typeof row[column.key] === 'number' ? formatNumber(row[column.key], 2) : String(row[column.key] ?? '—')}
                 </td>
               ))}
@@ -962,6 +1356,7 @@ export function StaticTableTool({ data }) {
 
 export const STATIC_TOOL_DATA = {
   'electrical.transformer': transformerData,
-  'mechanical.clearances': clearancesData,
+  'electrical.clearances': clearancesData,
   'mechanical.acsr': acsrData,
 };
+

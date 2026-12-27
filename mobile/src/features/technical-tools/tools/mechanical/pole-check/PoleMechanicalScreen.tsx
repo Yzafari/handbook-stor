@@ -11,18 +11,20 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { ArrowRight, Printer, Table, Zap } from 'lucide-react-native';
+import { Printer, Table } from 'lucide-react-native';
 import { SegmentedControl } from '../../../components/SegmentedControl';
 import { NumericField } from '../../../components/NumericField';
 import { ChoiceChips } from '../../../components/ChoiceChips';
+import { ToolHeader } from '../../../components/ToolHeader';
+import { ConductorPicker } from '../../../components/ConductorPicker';
+import { HeroResultCard } from '../../../components/HeroResultCard';
 import { StatusPill, type PillTone } from '../../../components/StatusPill';
+import { getConductor, type ConductorSpec } from '../../../services/conductorCatalog';
 import { AnimatedDiagramFrame } from '../../../components/AnimatedDiagram';
 import { printToolReport } from '../../../services/pdfReport.service';
 import { useCsvExport } from '../../../hooks/useCsvExport';
 import type { ReportStatus } from '../../../utils/reportHtml';
 import {
-  CONDUCTORS,
-  CONDUCTOR_KEYS,
   NETWORK_DEFAULTS,
   POLES,
   POLE_KEYS,
@@ -35,7 +37,6 @@ import {
   classifyUtilization,
   classifyWind,
   findMaxSpan,
-  type ConductorKey,
   type NetworkLevel,
   type PoleKey,
   type PoleType,
@@ -43,7 +44,6 @@ import {
 } from '../../../services/pole-mechanical.service';
 import { formatNumber, parseNumber } from '../../../utils/numberInput';
 import { PoleSchematic } from './PoleSchematic';
-import { useTheme } from '../../../../../core/theme/ThemeContext';
 
 const NETWORK_OPTIONS: { label: string; value: NetworkLevel }[] = [
   { label: 'فشار ضعیف (۰٫۴ kV)', value: 'LV' },
@@ -80,10 +80,9 @@ type DetailRow = {
 
 export default function PoleMechanicalScreen() {
   const router = useRouter();
-  const { isDark } = useTheme();
 
   const [network, setNetwork] = useState<NetworkLevel>('LV');
-  const [conductorKey, setConductorKey] = useState<ConductorKey>(NETWORK_DEFAULTS.LV.conductorKey);
+  const [conductor, setConductor] = useState<ConductorSpec>(() => getConductor(NETWORK_DEFAULTS.LV.conductorKey)!);
   const [poleKey, setPoleKey] = useState<PoleKey>(NETWORK_DEFAULTS.LV.poleKey);
   const [poleType, setPoleType] = useState<PoleType>('susp');
   const [span, setSpan] = useState<string>(String(NETWORK_DEFAULTS.LV.span));
@@ -97,7 +96,7 @@ export default function PoleMechanicalScreen() {
   const changeNetwork = (value: NetworkLevel) => {
     const defaults = NETWORK_DEFAULTS[value];
     setNetwork(value);
-    setConductorKey(defaults.conductorKey);
+    setConductor(getConductor(defaults.conductorKey)!);
     setPoleKey(defaults.poleKey);
     setSpan(String(defaults.span));
   };
@@ -118,7 +117,8 @@ export default function PoleMechanicalScreen() {
   const input = inputsValid
     ? {
         network,
-        conductorKey,
+        conductorKey: conductor.id,
+        conductorOverride: conductor,
         poleKey,
         poleType,
         span: spanValue,
@@ -243,6 +243,12 @@ export default function PoleMechanicalScreen() {
       await printToolReport({
         title: 'بررسی مکانیکی پایه‌های شبکه',
         subtitle: `${network === 'LV' ? 'فشار ضعیف' : 'فشار متوسط'} · ${result.conductor.name} · ${result.pole.name}`,
+        heroResult: {
+          label: 'بار معادل نوک پایه (نتیجه اصلی)',
+          value: formatNumber(result.equivalentTipLoad, 0),
+          unit: 'daN',
+          note: `ظرفیت پایه ${formatNumber(result.pole.strength, 0)} daN · ${formatNumber(result.utilization * 100, 0)}٪ استفاده · کشش هادی ${formatNumber(result.tension, 0)} daN · فلش ${formatNumber(result.sag, 2)} m`,
+        },
         sections: [
           {
             title: 'پارامترهای ورودی',
@@ -288,31 +294,11 @@ export default function PoleMechanicalScreen() {
     }
   };
 
-  const conductorOptions = CONDUCTOR_KEYS.filter(
-    (key) => CONDUCTORS[key].network === network
-  ).map((key) => ({ label: CONDUCTORS[key].name, value: key }));
-
   const poleOptions = POLE_KEYS.map((key) => ({ label: POLES[key].name, value: key }));
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <View className="flex-row items-center justify-between border-b border-gray-200 bg-white px-4 py-3 dark:border-gray-800 dark:bg-gray-900">
-        <TouchableOpacity
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="بازگشت"
-          onPress={() => router.back()}
-          className="h-10 w-10 items-center justify-center rounded-full bg-gray-100 dark:bg-gray-800"
-        >
-          <ArrowRight size={20} color={isDark ? '#E5E7EB' : '#111827'} />
-        </TouchableOpacity>
-
-        <Text className="text-xl font-bold text-gray-900 dark:text-white">
-          بررسی مکانیکی پایه‌ها
-        </Text>
-
-        <View className="h-10 w-10" />
-      </View>
+      <ToolHeader title="بررسی مکانیکی پایه‌ها" onBack={() => router.back()} />
 
       <KeyboardAvoidingView
         className="flex-1"
@@ -320,10 +306,10 @@ export default function PoleMechanicalScreen() {
       >
         <ScrollView
           className="flex-1"
-          contentContainerClassName="gap-5 px-4 py-5 pb-10"
+          contentContainerClassName="gap-5 px-4 py-5 pb-32"
           keyboardShouldPersistTaps="handled"
         >
-          <Text className="text-right text-sm leading-6 text-gray-500 dark:text-gray-400">
+          <Text className="text-right text-sm leading-6 text-black dark:text-white">
             محاسبات ردیف ۴۶ تا ۵۲ (کشش، فلش، فاصله پایه‌ها، بار پایه، باد، بارگذاری متقاطع و تنش
             هادی) به‌صورت زنده با تغییر ورودی‌ها به‌روز می‌شود.
           </Text>
@@ -346,7 +332,7 @@ export default function PoleMechanicalScreen() {
                 className={
                   inputError
                     ? 'text-center text-base leading-7 text-red-600 dark:text-red-400'
-                    : 'text-base text-gray-500 dark:text-gray-400'
+                    : 'text-base text-black dark:text-white'
                 }
               >
                 {inputError || 'برای مشاهده شماتیک، اسپن، باد و دما را عددی وارد کنید.'}
@@ -357,7 +343,7 @@ export default function PoleMechanicalScreen() {
           {result ? (
             <View className="flex-row flex-wrap items-center justify-between gap-2">
               <View className="flex-row flex-wrap items-center gap-2">
-                <Text className="text-[11px] text-gray-500 dark:text-gray-400">وضعیت:</Text>
+                <Text className="text-sm text-black dark:text-white">وضعیت:</Text>
                 <StatusPill
                   label={`پایه ${UTILIZATION_LABELS[classifyUtilization(result.utilization)]}`}
                   tone={TONES[classifyUtilization(result.utilization)]}
@@ -382,7 +368,7 @@ export default function PoleMechanicalScreen() {
                 onPress={() => setAnimated((previous) => !previous)}
                 className="rounded-lg bg-gray-100 px-2.5 py-1.5 dark:bg-gray-800"
               >
-                <Text className="text-[10px] font-bold text-gray-700 dark:text-gray-300">
+                <Text className="text-sm font-bold text-gray-700 dark:text-gray-300">
                   {animated ? '⏸ توقف انیمیشن' : '▶ پخش انیمیشن'}
                 </Text>
               </Pressable>
@@ -390,7 +376,7 @@ export default function PoleMechanicalScreen() {
           ) : null}
 
           <View className="gap-2">
-            <Text className="text-base font-bold text-gray-900 dark:text-white">نوع شبکه</Text>
+            <Text className="text-base font-extrabold text-black dark:text-white">نوع شبکه</Text>
             <SegmentedControl
               options={NETWORK_OPTIONS}
               selectedValue={network}
@@ -398,17 +384,10 @@ export default function PoleMechanicalScreen() {
             />
           </View>
 
-          <View className="gap-2">
-            <Text className="text-base font-bold text-gray-900 dark:text-white">هادی</Text>
-            <ChoiceChips
-              options={conductorOptions}
-              value={conductorKey}
-              onChange={(value) => setConductorKey(value)}
-            />
-          </View>
+          <ConductorPicker value={conductor} onChange={setConductor} network={network} />
 
           <View className="gap-2">
-            <Text className="text-base font-bold text-gray-900 dark:text-white">پایه (بتنی)</Text>
+            <Text className="text-base font-extrabold text-black dark:text-white">پایه (بتنی)</Text>
             <ChoiceChips
               options={poleOptions}
               value={poleKey}
@@ -417,7 +396,7 @@ export default function PoleMechanicalScreen() {
           </View>
 
           <View className="gap-2">
-            <Text className="text-base font-bold text-gray-900 dark:text-white">نوع پایه</Text>
+            <Text className="text-base font-extrabold text-black dark:text-white">نوع پایه</Text>
             <SegmentedControl
               options={POLE_TYPE_OPTIONS}
               selectedValue={poleType}
@@ -457,13 +436,29 @@ export default function PoleMechanicalScreen() {
 
           {result ? (
             <View className="gap-2">
+              <HeroResultCard
+                label="بار معادل نوک پایه"
+                value={formatNumber(result.equivalentTipLoad, 0)}
+                unit={`از ${formatNumber(result.pole.strength, 0)} daN`}
+                tone="blue"
+                subvalues={[
+                  { label: 'کشش هادی', value: `${formatNumber(result.tension, 0)} daN` },
+                  { label: 'فلش (Sag)', value: `${formatNumber(result.sag, 2)} m` },
+                  { label: 'درصد استفاده از ظرفیت پایه', value: `${formatNumber(result.utilization * 100, 0)}٪` },
+                ]}
+              />
+
+              <Text className="mt-1 text-right text-base font-extrabold text-black dark:text-white">
+                جزئیات محاسبه (ردیف‌های ۴۶ تا ۵۲)
+              </Text>
+
               {rows.map((row) => (
                 <View
                   key={row.no}
-                  className="rounded-2xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900"
+                  className="rounded-2xl border border-gray-300 bg-white p-3 dark:border-gray-700 dark:bg-gray-900"
                 >
-                  <View className="flex-row items-center justify-between">
-                    <Text className="text-[11px] text-gray-500 dark:text-gray-400">
+                  <View className="flex-row items-center justify-between" style={{ flexDirection: 'row' }}>
+                    <Text className="flex-1 text-right text-sm font-bold text-black dark:text-white">
                       ردیف {row.no} · {row.title}
                     </Text>
                     <StatusPill
@@ -472,14 +467,14 @@ export default function PoleMechanicalScreen() {
                     />
                   </View>
 
-                  <Text className="mt-2 text-lg font-bold text-gray-900 dark:text-white">
+                  <Text className="mt-2 text-right text-2xl font-black text-black dark:text-white">
                     {row.primary}
                   </Text>
 
                   {row.details.map((detail) => (
                     <Text
                       key={detail}
-                      className="mt-1 text-right text-[11px] leading-6 text-gray-600 dark:text-gray-300"
+                      className="mt-1 text-right text-sm font-semibold leading-6 text-black dark:text-white"
                     >
                       {detail}
                     </Text>
@@ -521,8 +516,8 @@ export default function PoleMechanicalScreen() {
             </View>
           ) : null}
 
-          <Text className="text-right text-[10px] leading-6 text-gray-500 dark:text-gray-400">
-            هادی {CONDUCTORS[conductorKey].name} · پایه {POLES[poleKey].name} (ارتفاع آزاد{' '}
+          <Text className="text-right text-sm font-semibold leading-6 text-black dark:text-white">
+            هادی {conductor.name} · پایه {POLES[poleKey].name} (ارتفاع آزاد{' '}
             {result ? formatNumber(result.freeHeight, 1) : '—'} m). مقادیر هادی و پایه نمونه‌اند و
             باید با کاتالوگ سازنده و استاندارد شرکت توزیع تطبیق داده شوند؛ سبز زیر ۷۰٪، نارنجی
             ۷۰ تا ۱۰۰٪ و قرمز بالای ظرفیت است. تأیید مهندس طراح لازم است.

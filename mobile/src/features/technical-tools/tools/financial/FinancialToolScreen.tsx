@@ -43,6 +43,8 @@ import {
 } from '../../services/financial.service';
 
 
+import { ToolHeader } from '../../components/ToolHeader';
+import { HeroResultCard } from '../../components/HeroResultCard';
 /* ---------------------------------- helpers ---------------------------------- */
 
 function read(value: string, fallback: number | null = null): number | null {
@@ -87,7 +89,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
     <View className="gap-1.5">
       <Text className="text-base font-bold text-gray-800 dark:text-gray-100">{label}</Text>
       {children}
-      {hint ? <Text className="text-[11px] text-gray-500 dark:text-gray-400">{hint}</Text> : null}
+      {hint ? <Text className="text-sm text-black dark:text-white">{hint}</Text> : null}
     </View>
   );
 }
@@ -114,8 +116,8 @@ function Input(props: {
 function ResultRow({ label, value, unit }: { label: string; value: string; unit?: string }) {
   return (
     <View className="flex-row flex-wrap items-center justify-between gap-2 border-b border-gray-100 py-2 last:border-b-0 dark:border-gray-800">
-      <Text className="text-base text-gray-500 dark:text-gray-400">{label}</Text>
-      <Text className="text-base font-bold text-gray-900 dark:text-white" style={{ writingDirection: 'ltr' }}>
+      <Text className="text-base text-black dark:text-white">{label}</Text>
+      <Text className="text-base font-extrabold text-black dark:text-white" style={{ writingDirection: 'ltr' }}>
         {value}
         {unit ? ` ${unit}` : ''}
       </Text>
@@ -123,13 +125,30 @@ function ResultRow({ label, value, unit }: { label: string; value: string; unit?
   );
 }
 
-function ResultBox({ title = 'نتیجه', rows }: { title?: string; rows: { label: string; value: string; unit?: string }[] }) {
+function ResultBox({
+  title = 'نتیجه اصلی',
+  rows,
+  heroIndex = rows.length - 1,
+}: {
+  title?: string;
+  rows: { label: string; value: string; unit?: string }[];
+  heroIndex?: number;
+}) {
+  if (rows.length === 0) return null;
+
+  const safeIndex = Math.min(Math.max(heroIndex, 0), rows.length - 1);
+  const hero = rows[safeIndex];
+  const details = rows.filter((_, index) => index !== safeIndex);
+
   return (
-    <View className="gap-1 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
-      <Text className="mb-1 text-lg font-bold text-gray-900 dark:text-white">{title}</Text>
-      {rows.map((row, index) => (
-        <ResultRow key={`${row.label}-${index}`} {...row} />
-      ))}
+    <View className="gap-3">
+      <HeroResultCard title={title} label={hero.label} value={hero.value} unit={hero.unit} />
+      <View className="gap-1 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
+        <Text className="mb-1 text-lg font-extrabold text-black dark:text-white">جزئیات محاسبه</Text>
+        {details.map((row, index) => (
+          <ResultRow key={`${row.label}-${index}`} {...row} />
+        ))}
+      </View>
     </View>
   );
 }
@@ -220,31 +239,22 @@ function ToolFrame({
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <View className="flex-row items-center justify-between border-b border-gray-200 bg-white px-4 py-3 dark:border-gray-800 dark:bg-gray-900">
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="بازگشت"
-          onPress={() => router.back()}
-          className="h-10 w-10 items-center justify-center rounded-full bg-gray-100 dark:bg-gray-800"
-        >
-          <ArrowRight size={20} color={isDark ? '#E5E7EB' : '#111827'} />
-        </Pressable>
-
-        <Text numberOfLines={1} className="flex-1 text-center text-xl font-bold text-gray-900 dark:text-white">
-          {tool?.name ?? 'ابزار مالی'}
-        </Text>
-
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="دریافت PDF"
-          onPress={onPdf}
-          disabled={printing}
-          className="h-10 w-10 items-center justify-center rounded-full bg-violet-600"
-          style={{ opacity: printing ? 0.6 : 1 }}
-        >
-          <FileDown size={19} color="#FFFFFF" />
-        </Pressable>
-      </View>
+      <ToolHeader
+        title={tool?.name ?? 'ابزار مالی'}
+        onBack={() => router.back()}
+        right={
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="دریافت PDF"
+            onPress={onPdf}
+            disabled={printing}
+            className="h-10 w-10 items-center justify-center rounded-full bg-violet-600"
+            style={{ opacity: printing ? 0.6 : 1 }}
+          >
+            <FileDown size={19} color="#FFFFFF" />
+          </Pressable>
+        }
+      />
 
       <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
@@ -653,7 +663,7 @@ function PettyCashScreen({ toolId }: { toolId: string }) {
       <Note>مبلغ تنخواه را ثبت کن، هزینه‌ها را یک‌به‌یک کسر کن و باقی‌مانده تنخواه را ببین. اطلاعات روی همین دستگاه ذخیره می‌شود.</Note>
       <Field label="مبلغ تنخواه (ریال)"><Input value={initial} onChangeText={setInitial} /></Field>
       <View className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 dark:border-gray-700 dark:bg-gray-800/60">
-        <Text className="text-sm text-gray-500 dark:text-gray-400">باقی‌مانده تنخواه</Text>
+        <Text className="text-sm text-black dark:text-white">باقی‌مانده تنخواه</Text>
         <Text
           className={summary.remaining < 0 ? 'text-xl font-extrabold text-red-600' : 'text-xl font-extrabold text-emerald-700 dark:text-emerald-400'}
           style={{ writingDirection: 'ltr' }}
@@ -670,9 +680,9 @@ function PettyCashScreen({ toolId }: { toolId: string }) {
       ) : (
         expenses.map((item, index) => (
           <View key={item.id} className="flex-row items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
-            <Text className="text-base text-gray-500 dark:text-gray-400">{formatFa(index + 1, 0)}</Text>
-            <Text className="flex-1 text-right text-base font-bold text-gray-900 dark:text-white">{item.title}</Text>
-            <Text className="text-base font-bold text-gray-900 dark:text-white" style={{ writingDirection: 'ltr' }}>{formatRial(item.amount)}</Text>
+            <Text className="text-base text-black dark:text-white">{formatFa(index + 1, 0)}</Text>
+            <Text className="flex-1 text-right text-base font-extrabold text-black dark:text-white">{item.title}</Text>
+            <Text className="text-base font-extrabold text-black dark:text-white" style={{ writingDirection: 'ltr' }}>{formatRial(item.amount)}</Text>
             <Pressable
               onPress={() => setExpenses((list) => list.filter((row) => row.id !== item.id))}
               accessibilityRole="button"
@@ -752,8 +762,8 @@ function ContractDeadlinesScreen({ toolId }: { toolId: string }) {
         rows.map((row) => (
           <View key={row.id} className="flex-row items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
             <View className="flex-1 gap-1">
-              <Text className="text-base font-bold text-gray-900 dark:text-white">{row.title}</Text>
-              <Text className="text-sm text-gray-500 dark:text-gray-400" style={{ writingDirection: 'ltr' }}>{row.date}</Text>
+              <Text className="text-base font-extrabold text-black dark:text-white">{row.title}</Text>
+              <Text className="text-sm text-black dark:text-white" style={{ writingDirection: 'ltr' }}>{row.date}</Text>
               <Text className={
                 row.status.key === 'overdue'
                   ? 'text-sm font-bold text-red-600'
@@ -859,7 +869,7 @@ function ObligationsCalendarScreen({ toolId }: { toolId: string }) {
             <View className="flex-row items-start justify-between gap-2">
               <View className="flex-1 gap-1">
                 <Text className="text-lg font-extrabold text-gray-900 dark:text-white">{row.title}</Text>
-                <Text className="text-base text-gray-600 dark:text-gray-300" style={{ writingDirection: 'ltr' }}>{row.date}</Text>
+                <Text className="text-base text-black dark:text-white" style={{ writingDirection: 'ltr' }}>{row.date}</Text>
               </View>
               <Pressable
                 onPress={() => setItems((list) => list.filter((item) => item.id !== row.id))}
@@ -870,7 +880,7 @@ function ObligationsCalendarScreen({ toolId }: { toolId: string }) {
                 <Trash2 size={18} color="#DC2626" />
               </Pressable>
             </View>
-            {row.note ? <Text className="text-base text-gray-500 dark:text-gray-400">{row.note}</Text> : null}
+            {row.note ? <Text className="text-base text-black dark:text-white">{row.note}</Text> : null}
             <Text className="text-sm font-bold text-gray-700 dark:text-gray-200">{row.status.label}</Text>
           </View>
         ))
@@ -1032,7 +1042,7 @@ function PercentAnalysisScreen({ toolId }: { toolId: string }) {
       <Field label="مقدار جدید (اختیاری)"><Input value={newValue} onChangeText={setNewValue} /></Field>
       <PrimaryButton label="محاسبه" onPress={calculate} />
       <ErrorBox message={error} />
-      {result ? <ResultBox rows={rows} /> : null}
+      {result ? <ResultBox rows={rows} heroIndex={result.rows.length > 0 ? 1 : 0} /> : null}
     </ToolFrame>
   );
 }
@@ -1110,7 +1120,7 @@ function WarehouseScreen({ toolId }: { toolId: string }) {
         summary.rows.map((row) => (
           <View key={row.id} className="gap-1 rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
             <View className="flex-row items-center justify-between">
-              <Text className="text-base font-bold text-gray-900 dark:text-white">{row.name} ({row.unit})</Text>
+              <Text className="text-base font-extrabold text-black dark:text-white">{row.name} ({row.unit})</Text>
               <Pressable
                 onPress={() => setItems((list) => list.filter((item) => item.id !== row.id))}
                 accessibilityRole="button"
@@ -1120,7 +1130,7 @@ function WarehouseScreen({ toolId }: { toolId: string }) {
                 <Trash2 size={18} color="#DC2626" />
               </Pressable>
             </View>
-            <Text className="text-sm text-gray-500 dark:text-gray-400">
+            <Text className="text-sm text-black dark:text-white">
               ورود {formatFa(row.incoming, 2)} · خروج {formatFa(row.outgoing, 2)} · موجودی {formatFa(row.stock, 2)}
             </Text>
             <Text className="text-sm font-bold text-gray-700 dark:text-gray-200">
@@ -1273,7 +1283,7 @@ function AdvancePaymentScreen({ toolId }: { toolId: string }) {
       <Field label="درصد پیش‌پرداخت (٪)"><Input value={percent} onChangeText={setPercent} /></Field>
       <PrimaryButton label="محاسبه" onPress={calculate} />
       <ErrorBox message={error} />
-      {result ? <ResultBox rows={rows} /> : null}
+      {result ? <ResultBox rows={rows} heroIndex={2} /> : null}
     </ToolFrame>
   );
 }
@@ -1362,7 +1372,7 @@ function AdvanceDepreciationScreen({ toolId }: { toolId: string }) {
       <Field label="تعداد صورت‌وضعیت صادرشده"><Input value={paidInstallments} onChangeText={setPaidInstallments} keyboardType="numeric" /></Field>
       <PrimaryButton label="محاسبه" onPress={calculate} />
       <ErrorBox message={error} />
-      {result ? <ResultBox rows={rows} /> : null}
+      {result ? <ResultBox rows={rows} heroIndex={1} /> : null}
     </ToolFrame>
   );
 }

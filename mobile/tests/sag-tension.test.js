@@ -51,7 +51,7 @@ test('the base state is EDS of UTS at 15 °C and its sag follows W·L²/8T', () 
   approx(result.baseTensionDaN, (DEFAULT_EDS_PERCENT / 100) * conductor.uts);
   approx(result.tensionDaN, result.baseTensionDaN, 1e-5);
 
-  const weight = conductor.weight * 0.981;
+  const weight = conductor.weight;
   const expectedSag = (weight * BASE.spanM * BASE.spanM) / (8 * result.tensionDaN);
   approx(result.sagM, expectedSag);
   approx(result.baseSagM, expectedSag);

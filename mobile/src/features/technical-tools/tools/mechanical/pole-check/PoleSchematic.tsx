@@ -101,8 +101,7 @@ export function PoleSchematic({ result, span, isAnglePole }: PoleSchematicProps)
                   strokeWidth={1}
                 />
                 <G
-                  rotation={index === 1 ? -fallAngle : fallAngle}
-                  origin={`${x}, ${GROUND_Y - stubHeight}`}
+                  transform={`rotate(${index === 1 ? -fallAngle : fallAngle} ${x} ${GROUND_Y - stubHeight})`}
                 >
                   <Polygon
                     points={`${x - 7},${GROUND_Y - stubHeight} ${x + 7},${GROUND_Y - stubHeight} ${x + 5},${GROUND_Y - poleHeight} ${x - 5},${GROUND_Y - poleHeight}`}
@@ -113,7 +112,7 @@ export function PoleSchematic({ result, span, isAnglePole }: PoleSchematicProps)
                 </G>
               </G>
             ) : (
-              <G rotation={tilt} origin={`${x}, ${GROUND_Y}`}>
+              <G transform={`rotate(${tilt} ${x} ${GROUND_Y})`}>
                 <Polygon
                   points={`${x - 9},${GROUND_Y} ${x + 9},${GROUND_Y} ${x + 5},${GROUND_Y - poleHeight} ${x - 5},${GROUND_Y - poleHeight}`}
                   fill={statusColor}

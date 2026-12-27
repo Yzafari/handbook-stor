@@ -7,10 +7,24 @@
  */
 
 export type CapacitorNetwork = 'single' | 'three';
+export type CapacitorConnection = 'star' | 'delta';
 
 const SQRT3 = Math.sqrt(3);
 
-export const CAPACITOR_FORMULA_VERSION = '1.0.0';
+/** Standard LV capacitor can sizes on the market, kVAR. */
+export const STANDARD_CAPACITOR_UNITS_KVAR = [5, 10, 15, 20, 25, 30, 50];
+
+export const CAPACITOR_FORMULA_VERSION = '1.1.0';
+
+export type CommercialCapacitorBank = {
+  unitKvar: number;
+  count: number;
+  totalKvar: number;
+  perPhaseKvar: number;
+  /** Over-compensation of the selected standard bank, kVAR. */
+  errorKvar: number;
+  standardUnitsKvar: number[];
+};
 
 export type CapacitorBankInputs = {
   network: CapacitorNetwork;
@@ -23,6 +37,8 @@ export type CapacitorBankInputs = {
   initialPowerFactor: number;
   /** Target cos φ after correction, larger than the present one. */
   targetPowerFactor: number;
+  /** Winding connection of the three-phase bank. Default star (wye). */
+  connection?: CapacitorConnection;
 };
 
 export type CapacitorBankResult = {
@@ -38,13 +54,50 @@ export type CapacitorBankResult = {
   targetReactivePower: number;
   /** Reactive power the bank must supply, in VAR. */
   compensationReactivePower: number;
-  /** Total bank capacitance (star equivalent), in F. */
+  /** Reactive power of each phase, in VAR. */
+  perPhaseReactivePower: number;
+  /** Bank connection used for the capacitance and current. */
+  connection: CapacitorConnection;
+  phaseCount: number;
+  /** Star (wye) bank capacitance, per phase, in F. */
   capacitance: number;
+  /** Selected-connection capacitance per phase, in F. */
+  capacitancePerPhase: number;
+  /** Star connection capacitance per phase, in F. */
+  starCapacitancePerPhase: number;
+  /** Delta connection capacitance per phase, in F. */
+  deltaCapacitancePerPhase: number;
   /** Current through each capacitor branch, in A. */
   capacitorCurrent: number;
   /** Line current feeding the bank, in A. */
   bankLineCurrent: number;
+  /** Closest standard commercial bank with total kVAR ≥ Qc. */
+  commercial: CommercialCapacitorBank;
 };
+
+function pickCommercialBank(neededKvar: number, phaseCount: number): CommercialCapacitorBank {
+  let best: CommercialCapacitorBank | null = null;
+  for (const unit of STANDARD_CAPACITOR_UNITS_KVAR) {
+    const count = Math.max(1, Math.ceil(neededKvar / unit - 1e-9));
+    const totalKvar = count * unit;
+    const errorKvar = totalKvar - neededKvar;
+    if (
+      !best ||
+      errorKvar < best.errorKvar - 1e-9 ||
+      (Math.abs(errorKvar - best.errorKvar) <= 1e-9 && unit > best.unitKvar)
+    ) {
+      best = {
+        unitKvar: unit,
+        count,
+        totalKvar,
+        perPhaseKvar: totalKvar / phaseCount,
+        errorKvar,
+        standardUnitsKvar: [...STANDARD_CAPACITOR_UNITS_KVAR],
+      };
+    }
+  }
+  return best as CommercialCapacitorBank;
+}
 
 function assertPositive(name: string, value: number) {
   if (!Number.isFinite(value) || value <= 0) {
@@ -73,6 +126,8 @@ export function calculateCapacitorBank(inputs: CapacitorBankInputs): CapacitorBa
     );
   }
 
+  const connection: CapacitorConnection = inputs.connection === 'delta' ? 'delta' : 'star';
+  const phaseCount = network === 'single' ? 1 : 3;
   const phaseVoltage = network === 'single' ? voltage : voltage / SQRT3;
   const omega = 2 * Math.PI * frequency;
 
@@ -83,11 +138,31 @@ export function calculateCapacitorBank(inputs: CapacitorBankInputs): CapacitorBa
   const initialReactivePower = activePower * tanInitial;
   const targetReactivePower = activePower * tanTarget;
   const compensationReactivePower = initialReactivePower - targetReactivePower;
+  const perPhaseReactivePower = compensationReactivePower / phaseCount;
 
-  // Star bank: Qc = 3 · V_phase² · ωC = ω · U_line² · C.
-  const capacitance = compensationReactivePower / (omega * voltage * voltage);
+  // Per-phase capacitor for the two common bank connections:
+  // star:  C = (Qc/3) / (ω · V_phase²)
+  // delta: C = (Qc/3) / (ω · V_line²)
+  const starCapacitancePerPhase =
+    network === 'single'
+      ? compensationReactivePower / (omega * voltage * voltage)
+      : perPhaseReactivePower / (omega * phaseVoltage * phaseVoltage);
+  const deltaCapacitancePerPhase =
+    network === 'single'
+      ? starCapacitancePerPhase
+      : perPhaseReactivePower / (omega * voltage * voltage);
+  const capacitancePerPhase = connection === 'delta' ? deltaCapacitancePerPhase : starCapacitancePerPhase;
 
-  const capacitorCurrent = compensationReactivePower / ((network === 'single' ? 1 : 3) * phaseVoltage);
+  // Star bank per-phase capacitance equals Qc / (ω · U_line²).
+  const capacitance = starCapacitancePerPhase;
+
+  // Branch current: star branch sees V_phase, delta branch sees V_line.
+  const capacitorCurrent =
+    network === 'single'
+      ? compensationReactivePower / voltage
+      : connection === 'delta'
+        ? compensationReactivePower / (3 * voltage)
+        : compensationReactivePower / (3 * phaseVoltage);
   const bankLineCurrent =
     network === 'single'
       ? compensationReactivePower / voltage
@@ -102,9 +177,16 @@ export function calculateCapacitorBank(inputs: CapacitorBankInputs): CapacitorBa
     initialReactivePower,
     targetReactivePower,
     compensationReactivePower,
+    perPhaseReactivePower,
+    connection,
+    phaseCount,
     capacitance,
+    capacitancePerPhase,
+    starCapacitancePerPhase,
+    deltaCapacitancePerPhase,
     capacitorCurrent,
     bankLineCurrent,
+    commercial: pickCommercialBank(compensationReactivePower / 1000, phaseCount),
   };
 }
 

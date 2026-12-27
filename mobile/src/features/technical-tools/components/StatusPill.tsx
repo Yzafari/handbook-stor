@@ -19,7 +19,7 @@ type StatusPillProps = {
 export function StatusPill({ label, tone }: StatusPillProps) {
   return (
     <View className="rounded-full px-2.5 py-1" style={{ backgroundColor: TONE_COLORS[tone] }}>
-      <Text className={`text-[10px] font-bold ${tone === 'warn' ? 'text-gray-900' : 'text-white'}`}>
+      <Text className={`text-sm font-bold ${tone === 'warn' ? 'text-gray-900' : 'text-white'}`}>
         {label}
       </Text>
     </View>

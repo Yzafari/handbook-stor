@@ -1,0 +1,170 @@
+{
+  "meta": {
+    "version": "2.0-corrected",
+    "references": [
+      "مصوبه هیئت وزیران ۱۳۹۴ (حریم خطوط برق)",
+      "مبحث سیزدهم مقررات ملی ساختمان",
+      "پیش‌نویس توانیر STD-ROW-91-1-20 (چاپ اول مهر ۱۳۹۰) - موارد دارای برچسب draft_1390",
+      "قانون اصلاح راه‌ها و راه‌آهن - ماده ۱۷"
+    ],
+    "disclaimer": "موارد دارای برچسب draft_1390 یا unverified_guideline صرفاً جنبه راهنما دارند و باید با ضوابط به‌روز و تایید مهندس طراح تطبیق داده شوند."
+  },
+
+  "road_row": {
+    "source_status": "official",
+    "freeway": { "from_axis_m": 60, "description": "آزادراه، ۶۰ متر از آکس به هر طرف" },
+    "highway_4lane": { "from_axis_m": 38, "description": "بزرگراه/راه اصلی چهارخطه، ۳۸ متر از آکس به هر طرف" },
+    "main_road": { "from_axis_m": 22.5, "description": "راه اصلی، ۲۲٫۵ متر از آکس به هر طرف" },
+    "permit_zone_beyond_row_m": 100,
+    "legal_note": "ماده ۱۷ قانون اصلاح راه‌ها و راه‌آهن: ساخت‌وساز تا شعاع ۱۰۰ متری از انتهای حریم قانونی راه بدون مجوز وزارت راه ممنوع است."
+  },
+
+  "general_ground_clearance_by_voltage_m": {
+    "source_status": "official",
+    "note": "طبق مصوبه ۱۳۹۴ / مبحث سیزدهم؛ مقدار کمتر از ۱ کیلوولت از ۱ متر به ۱٫۳ متر اصلاح شد (در تصویر راهنمای قبلی ۱ متر درج شده بود که در این نسخه اصلاح می‌شود).",
+    "items": [
+      { "kv_range": "<1", "clearance_m": 1.3 },
+      { "kv_range": "1-20", "clearance_m": 2.1 },
+      { "kv_range": "33", "clearance_m": 3.5 },
+      { "kv_range": "63", "clearance_m": 8.0 },
+      { "kv_range": "132", "clearance_m": 9.0 },
+      { "kv_range": "230", "clearance_m": 11.9 },
+      { "kv_range": "400", "clearance_m": 14.0 },
+      { "kv_range": "765", "clearance_m": 25.0 }
+    ]
+  },
+
+  "foundation_to_water_structures": {
+    "source_status": "official",
+    "river_stream_floodway_m": 10,
+    "canal_by_discharge_m3s": [
+      { "min": 15, "max": null, "distance_m": "12-15" },
+      { "min": 10, "max": 15, "distance_m": "8-12" },
+      { "min": 5, "max": 10, "distance_m": "6-8" },
+      { "min": 2, "max": 5, "distance_m": "4-6" },
+      { "min": 0, "max": 2, "distance_m": 0 }
+    ],
+    "water_pipe_by_diameter_mm": {
+      "note": "برای قطر ۵۰۰ تا ۸۰۰ میلی‌متر، ۴ متر از هر طرف (۸ متر کل) رعایت شود.",
+      "items": [
+        { "max_mm": 300, "distance_m": 0.5 },
+        { "max_mm": 500, "distance_m": 1 },
+        { "max_mm": 800, "distance_m": 2 },
+        { "max_mm": 1200, "distance_m": 3 },
+        { "max_mm": null, "distance_m": 4 }
+      ]
+    }
+  },
+
+  "adjacent_transmission_lines_horizontal_m": {
+    "source_status": "official",
+    "items": [
+      { "kv": 63, "bare_covered_m": 8.6, "spaced_abc_m": 7.0 },
+      { "kv": 132, "bare_covered_m": 10.0, "spaced_abc_m": 8.5 },
+      { "kv": 230, "bare_covered_m": 11.5, "spaced_abc_m": 10.0 },
+      { "kv": 400, "bare_covered_m": 13.5, "spaced_abc_m": 12.0 }
+    ]
+  },
+
+  "crossing_transmission_lines_vertical_m": {
+    "source_status": "draft_1390",
+    "items": [
+      { "kv": 63, "clearance_m": 2.0 },
+      { "kv": 132, "clearance_m": 3.0 },
+      { "kv": 230, "clearance_m": 3.5 },
+      { "kv": 400, "clearance_m": 5.0 }
+    ]
+  },
+
+  "wall_mounted_abc": {
+    "source_status": "official",
+    "vertical_from_ground_m": 2.5,
+    "above_windows_doors_m": 0.3,
+    "below_sides_windows_m": 0.5,
+    "sides_doors_balconies_m": 1.0,
+    "from_metal_facade_parts_m": 0.05
+  },
+
+  "underground": {
+    "source_status": "official",
+    "mv_depth_m": 1.1,
+    "lv_depth_m": 0.7,
+    "lv_horizontal_each_side_m": 0.5,
+    "mv_horizontal_each_side_m": 0.5,
+    "mv_horizontal_source_status": "draft_1390",
+    "mv_horizontal_note": "عرض ۰٫۵ متر برای فشار متوسط در منابع رسمی تاییدکننده قطعی یافت نشد و به‌عنوان پیش‌نویس/راهنما علامت‌گذاری شده است.",
+    "20kv_sidewalk_crossing_concrete_length_m": 1.0,
+    "min_gap_cable_to_pipe_wall_m": 0.5
+  },
+
+  "mv_horizontal": {
+    "source_status": "draft_1390",
+    "items": [
+      { "id": "bldg_walkable", "title": "ساختمان - جلوی پنجره/در/بالکن/پشت‌بام قابل ایستادن", "bare_m": 3.0, "covered_m": 2.1, "spaced_m": 1.5, "abc_m": 1.0 },
+      { "id": "bldg_inaccessible", "title": "ساختمان - دیوار/فضای بسته غیرقابل‌دسترس", "bare_m": 2.1, "covered_m": 1.5, "spaced_m": 0.75, "abc_m": 0.5 },
+      { "id": "signs_etc", "title": "علائم، آنتن، دودکش، چراغ خیابان، تابلو، کیوسک ثابت", "bare_m": 2.1, "covered_m": 2.0, "spaced_m": 1.0, "abc_m": 0.5 },
+      { "id": "ped_bridge", "title": "پل عابر پیاده", "bare_m": 3.0, "covered_m": 2.1, "spaced_m": 1.5, "abc_m": 1.5 }
+    ],
+    "note": "برای ولتاژ ۳۳ کیلوولت، ۰٫۵ متر به فواصل ردیف ساختمان‌ها اضافه شود."
+  },
+
+  "mv_vertical": {
+    "source_status": "draft_1390",
+    "items": [
+      { "id": "highway", "title": "بزرگراه", "bare_m": 7.5, "covered_m": 7.5, "spaced_m": 7.5, "abc_m": 7.5 },
+      { "id": "street_alley", "title": "خیابان اصلی و کوچه", "bare_m": 6.7, "covered_m": 6.7, "spaced_m": 6.7, "abc_m": 6.7 },
+      { "id": "rural_road", "title": "جاده روستایی", "bare_m": 6.0, "covered_m": 6.0, "spaced_m": 6.0, "abc_m": 6.0 },
+      { "id": "low_slope_vehicle", "title": "زمین با شیب کم و عبور وسیله نقلیه", "bare_m": 6.0, "covered_m": 6.0, "spaced_m": 6.0, "abc_m": 6.0 },
+      { "id": "sidewalk_no_vehicle", "title": "پیاده‌رو بدون عبور وسیله نقلیه", "bare_m": 4.5, "covered_m": 4.5, "spaced_m": 4.5, "abc_m": 4.0 },
+      { "id": "parking_entrance", "title": "ورودی پارکینگ / عبور وسیله نقلیه", "bare_m": 6.7, "covered_m": 6.7, "spaced_m": 6.7, "abc_m": 6.7 },
+      { "id": "steep_no_vehicle", "title": "زمین شیب‌دار بدون عبور وسیله نقلیه", "bare_m": 4.5, "covered_m": 4.5, "spaced_m": 4.5, "abc_m": 4.5 },
+      { "id": "roof_walkable", "title": "بالای پشت‌بام/بالکن قابل ایستادن افراد", "bare_m": null, "covered_m": 4.5, "spaced_m": 3.5, "abc_m": 3.0, "forbidden": ["bare"] },
+      { "id": "roof_not_walkable", "title": "بالای پشت‌بام/بالکن غیرقابل ایستادن افراد", "bare_m": null, "covered_m": 4.0, "spaced_m": 3.0, "abc_m": 2.5, "forbidden": ["bare"] }
+    ],
+    "altitude_adjustment": {
+      "source_status": "unverified_guideline",
+      "note": "افزایش ۵٪ به ازای هر ۵۰۰ متر بالای ۱۵۰۰ متر از سطح دریا — در منابع رسمی تاییدکننده نهایی یافت نشد؛ به‌صورت راهنما نمایش داده شود."
+    }
+  },
+
+  "lv_horizontal": {
+    "source_status": "draft_1390",
+    "items": [
+      { "id": "bldg_walkable", "title": "ساختمان قابل ایستادن", "bare_m": 1.3, "abc_m": 1.0 },
+      { "id": "bldg_inaccessible", "title": "ساختمان غیرقابل‌دسترس", "bare_m": 0.7, "abc_m": 0.5 },
+      { "id": "signs_etc", "title": "علائم، تابلو، آنتن، چراغ، کیوسک", "bare_m": 1.0, "abc_m": 0.5 },
+      { "id": "ped_bridge", "title": "پل عابر پیاده", "bare_m": 1.3, "abc_m": 1.0 },
+      { "id": "next_to_bridge", "title": "کنار پل‌ها", "bare_m": 1.0, "abc_m": 0.5 }
+    ]
+  },
+
+  "lv_vertical": {
+    "source_status": "draft_1390",
+    "items": [
+      { "id": "street_alley", "title": "خیابان اصلی و کوچه", "bare_m": 5.5, "abc_m": 5.5 },
+      { "id": "sidewalk_no_vehicle", "title": "پیاده‌رو بدون عبور وسیله نقلیه", "bare_m": 3.0, "abc_m": 3.0 },
+      { "id": "parking_entrance", "title": "ورودی پارکینگ / عبور وسیله نقلیه", "bare_m": 5.5, "abc_m": 5.5 },
+      { "id": "roof_walkable", "title": "بالای پشت‌بام قابل ایستادن", "bare_m": null, "abc_m": 3.0, "forbidden": ["bare"] },
+      { "id": "roof_not_walkable", "title": "بالای پشت‌بام غیرقابل ایستادن", "bare_m": null, "abc_m": 0.5, "forbidden": ["bare"] },
+      { "id": "street_light_arm", "title": "بازوی چراغ روی پایه مشترک", "bare_m": 0.5, "abc_m": 0.1 },
+      { "id": "bridge_connected", "title": "بالا/پایین/کنار پل متصل به خط", "bare_m": 1.0, "abc_m": 1.0 },
+      { "id": "ped_bridge_above", "title": "بالای پل عابر پیاده (غیرمتصل)", "bare_m": 3.5, "abc_m": 3.0 },
+      { "id": "ped_bridge_below", "title": "پایین پل عابر پیاده (غیرمتصل)", "bare_m": 1.7, "abc_m": 1.5 },
+      { "id": "navigable_water", "title": "مسیر آبی قابل قایقرانی", "bare_m": 8.0, "abc_m": 8.0 },
+      { "id": "non_navigable_water", "title": "مسیر آبی غیرقابل قایقرانی", "bare_m": 4.5, "abc_m": 3.5 },
+      { "id": "signs_billboards", "title": "علائم، تابلو، تانکر، آنتن، دودکش", "bare_m": 1.0, "abc_m": 0.5 },
+      { "id": "lower_lv", "title": "سایر خطوط فشار ضعیف پایینی", "bare_m": 0.6, "abc_m": 0.6 }
+    ]
+  },
+
+  "trees_and_temporary_structures": {
+    "source_status": "unverified_guideline",
+    "note": "فواصل درخت‌ها و سازه‌های موقت تابع دستورالعمل‌های «مدیریت شاخه‌زنی» و «نحوه کار در مجاورت خطوط برق» است که به‌عنوان مرجع راهنما درج می‌شود."
+  },
+
+  "notes": [
+    { "status": "official", "text": "برای موازی بودن لوله‌های آبرسانی، حد خارجی حریم بر اساس قطر آخرین لوله محاسبه می‌شود." },
+    { "status": "draft_1390", "text": "در حریم افقی ساختمان‌ها برای ولتاژ ۳۳ کیلوولت، ۰٫۵ متر اضافه شود." },
+    { "status": "unverified_guideline", "text": "برای ارتفاع بیشتر از ۱۵۰۰ متر از سطح دریا، به ازای هر ۵۰۰ متر، ۵ درصد به فواصل عمودی اضافه شود (راهنما)." }
+  ]
+}

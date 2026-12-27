@@ -70,7 +70,15 @@ export function printElementToPdf(element: HTMLElement | null, title = 'گزار
       background: #ffffff !important;
       color: #0f172a !important;
     }
-    .dark #print-root, #print-root { color: #0f172a; }
+    .dark #print-root, #print-root { color: #000000 !important; background: #ffffff !important; }
+    /* Print/PDF output: every value is pure black and bold, like the titles. */
+    #print-root, #print-root * { color: #000000 !important; }
+    #print-root p, #print-root span, #print-root div, #print-root li, #print-root dt, #print-root dd,
+    #print-root th, #print-root td, #print-root pre, #print-root label {
+      font-weight: 700 !important;
+    }
+    #print-root h1, #print-root h2, #print-root h3 { font-weight: 900 !important; }
+    #print-root .no-print { display: none !important; }
   </style>
 </head>
 <body>

@@ -3,12 +3,13 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { AppScreen } from '../../features/common/AppScreen';
 import AcsrScreen from '../../features/technical-tools/tools/mechanical/acsr/AcsrScreen';
-import ClearancesScreen from '../../features/technical-tools/tools/mechanical/clearances/ClearancesScreen';
+import ClearancesScreen from '../../features/technical-tools/tools/electrical/clearances/ClearancesScreen';
 import PoleMechanicalScreen from '../../features/technical-tools/tools/mechanical/pole-check/PoleMechanicalScreen';
 import NetworkWeightsScreen from '../../features/technical-tools/tools/mechanical/weights/NetworkWeightsScreen';
 import SagTensionScreen from '../../features/technical-tools/tools/mechanical/sag-tension/SagTensionScreen';
 import PitVolumeScreen from '../../features/technical-tools/tools/civil/pit-volume/PitVolumeScreen';
 import PoleCodesScreen from '../../features/technical-tools/tools/civil/pole-codes/PoleCodesScreen';
+import RowCivilScreen from '../../features/technical-tools/tools/civil/row/RowCivilScreen';
 import CapacitorBankScreen from '../../features/technical-tools/tools/electrical/capacitor-bank/CapacitorBankScreen';
 import FeederScreen from '../../features/technical-tools/tools/electrical/feeder/FeederScreen';
 import CapacitorBillScreen from '../../features/technical-tools/tools/electrical/capacitor-bill/CapacitorBillScreen';
@@ -36,13 +37,14 @@ const SCREENS: Record<string, React.ComponentType<any>> = {
   'electrical.harmonics': HarmonicsScreen,
   'electrical.feeder-analyzer': FeederScreen,
   'electrical.transformer': TransformerScreen,
-  'mechanical.clearances': ClearancesScreen,
+  'electrical.clearances': ClearancesScreen,
   'mechanical.acsr': AcsrScreen,
   'mechanical.pole-check': PoleMechanicalScreen,
   'mechanical.network-weights': NetworkWeightsScreen,
   'mechanical.sag-tension': SagTensionScreen,
   'civil.pit-volume': PitVolumeScreen,
   'civil.pole-codes': PoleCodesScreen,
+  'civil.row': RowCivilScreen,
 };
 
 export default function ToolRoute() {

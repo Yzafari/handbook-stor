@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { ArrowRight, Plus, Printer, Table } from 'lucide-react-native';
 import { NumericField } from '../../../components/NumericField';
+import { ToolHeader } from '../../../components/ToolHeader';
 import { SummaryRow } from '../../../components/SummaryRow';
 import { AnimatedDiagramFrame } from '../../../components/AnimatedDiagram';
 import { printToolReport } from '../../../services/pdfReport.service';
@@ -237,23 +238,7 @@ export default function PitVolumeScreen() {
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <View className="flex-row items-center justify-between border-b border-gray-200 bg-white px-4 py-3 dark:border-gray-800 dark:bg-gray-900">
-        <TouchableOpacity
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="بازگشت"
-          onPress={() => router.back()}
-          className="h-10 w-10 items-center justify-center rounded-full bg-gray-100 dark:bg-gray-800"
-        >
-          <ArrowRight size={20} color={isDark ? '#E5E7EB' : '#111827'} />
-        </TouchableOpacity>
-
-        <Text className="text-xl font-bold text-gray-900 dark:text-white">
-          حجم چاله و مصالح پرکردن
-        </Text>
-
-        <View className="h-10 w-10" />
-      </View>
+      <ToolHeader title="حجم چاله و مصالح پرکردن" onBack={() => router.back()} />
 
       <KeyboardAvoidingView
         className="flex-1"
@@ -261,16 +246,16 @@ export default function PitVolumeScreen() {
       >
         <ScrollView
           className="flex-1"
-          contentContainerClassName="gap-4 px-4 py-5 pb-10"
+          contentContainerClassName="gap-4 px-4 py-5 pb-32"
           keyboardShouldPersistTaps="handled"
         >
-          <Text className="text-right text-sm leading-6 text-gray-500 dark:text-gray-400">
+          <Text className="text-right text-sm leading-6 text-black dark:text-white">
             کندن: حجم کل چاله — نصب: سنگ لاشه پایین و ملات ماسه‌سیمان بالا، پس از کسر حجم پایهٔ
             مخروطی داخل چاله (با شیب واقعی قطر). همه نتایج با تغییر ورودی‌ها زنده به‌روز می‌شوند.
           </Text>
 
           <View className="gap-3 rounded-2xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
-            <Text className="text-base font-bold text-gray-900 dark:text-white">تنظیمات کلی</Text>
+            <Text className="text-base font-extrabold text-black dark:text-white">تنظیمات کلی</Text>
 
             <View className="flex-row gap-3">
               <View className="flex-1">
@@ -337,7 +322,7 @@ export default function PitVolumeScreen() {
               </AnimatedDiagramFrame>
 
               <View className="flex-row items-center justify-between">
-                <Text className="text-[10px] text-gray-500 dark:text-gray-400">
+                <Text className="text-sm text-black dark:text-white">
                   مقطع چاله: {selectedRow.pit.name}
                 </Text>
 
@@ -347,7 +332,7 @@ export default function PitVolumeScreen() {
                   onPress={() => setAnimated((previous) => !previous)}
                   className="rounded-lg bg-gray-100 px-2.5 py-1.5 dark:bg-gray-800"
                 >
-                  <Text className="text-[10px] font-bold text-gray-700 dark:text-gray-300">
+                  <Text className="text-sm font-bold text-gray-700 dark:text-gray-300">
                     {animated ? '⏸ توقف انیمیشن' : '▶ پخش انیمیشن'}
                   </Text>
                 </Pressable>
@@ -382,14 +367,14 @@ export default function PitVolumeScreen() {
           </TouchableOpacity>
 
           {calculationError ? (
-            <Text className="text-right text-[11px] text-red-600 dark:text-red-400">
+            <Text className="text-right text-sm text-red-600 dark:text-red-400">
               {calculationError}
             </Text>
           ) : null}
 
           {totals ? (
             <View className="gap-1 rounded-2xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
-              <Text className="mb-1 text-base font-bold text-gray-900 dark:text-white">
+              <Text className="mb-1 text-base font-extrabold text-black dark:text-white">
                 جمع حجم‌ها
               </Text>
 
@@ -454,7 +439,7 @@ export default function PitVolumeScreen() {
             </View>
           ) : null}
 
-          <Text className="text-right text-[10px] leading-6 text-gray-500 dark:text-gray-400">
+          <Text className="text-right text-sm leading-6 text-black dark:text-white">
             «اختلاف شیب» مصالح اضافه‌ای است که به‌دلیل باریک‌شدن پایه از کف تا تراز زمین نسبت به
             استوانه‌ای با قطر x لازم می‌شود. قطرهای پیش‌فرض تخمینی‌اند؛ قطر پایهٔ واقعی را در دو
             ارتفاع اندازه بگیرید و وارد کنید تا شیب (تانژانت)، قطر در کف و تراز زمین خودکار محاسبه

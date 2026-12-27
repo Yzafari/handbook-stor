@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import Button from '../../components/ui/Button.jsx';
+import { HeroResult } from './ToolPanels.jsx';
 
 import { parseNumber, formatNumber } from './utils/numberInput.ts';
 import { downloadCsvFile, printToolReport } from './utils/reportTools.ts';
@@ -256,8 +257,24 @@ export function PoleMechanicalTool() {
           <ChoiceChips options={NETWORK_OPTIONS} value={network} onChange={changeNetwork} />
         </div>
         <div className="space-y-2 sm:col-span-2">
-          <span className="block text-sm font-bold text-slate-900 dark:text-white">هادی</span>
-          <ChoiceChips options={conductorOptions} value={conductorKey} onChange={setConductorKey} />
+          <label className="block">
+            <span className="mb-1 block text-sm font-bold text-slate-950 dark:text-white">هادی / کابل (لیست کامل کاتالوگ)</span>
+            <select
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-base font-bold text-slate-950 outline-none focus:border-violet-500 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+              value={conductorKey}
+              onChange={(event) => setConductorKey(event.target.value)}
+            >
+              {conductorOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {CONDUCTORS[option.value]?.categoryLabel ? `[${CONDUCTORS[option.value].categoryLabel}] ` : ''}
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="text-sm font-semibold text-slate-950 dark:text-white">
+            وزن باندل: {formatNumber(CONDUCTORS[conductorKey]?.weight, 3)} daN/m · قطر بیرونی: {formatNumber(CONDUCTORS[conductorKey]?.diameter, 2)} mm · UTS: {formatNumber(CONDUCTORS[conductorKey]?.uts, 0)} daN ({CONDUCTORS[conductorKey]?.utsBasis === 'messenger' ? 'سیم نگهدارنده' : CONDUCTORS[conductorKey]?.utsBasis === 'bundle' ? 'کل باندل' : 'هادی'}) · منبع: {CONDUCTORS[conductorKey]?.source || 'کاتالوگ داخلی'}
+          </p>
         </div>
         <div className="space-y-2 sm:col-span-2">
           <span className="block text-sm font-bold text-slate-900 dark:text-white">پایه (بتنی)</span>
@@ -283,15 +300,26 @@ export function PoleMechanicalTool() {
 
       {result ? (
         <div className="space-y-3">
+          <HeroResult
+            label="بار معادل نوک پایه"
+            value={formatNumber(result.equivalentTipLoad, 0)}
+            unit="daN"
+            subvalues={[
+              { label: 'کشش هادی', value: `${formatNumber(result.tension, 2)} daN` },
+              { label: 'فلش', value: `${formatNumber(result.sag, 3)} m` },
+              { label: 'ضریب بهره‌برداری پایه', value: `${formatNumber(result.utilization * 100, 0)} ٪` },
+            ]}
+            note={`پایه ${UTILIZATION_LABELS[classifyUtilization(result.utilization)]} · هادی ${UTILIZATION_LABELS[classifyUtilization(result.stressRatio)]}`}
+          />
           {rows.map((row) => (
             <div key={row.no} className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs text-slate-500 dark:text-slate-400">ردیف {row.no} · {row.title}</span>
+                <span className="text-sm font-extrabold text-slate-950 dark:text-white">ردیف {row.no} · {row.title}</span>
                 <StatusPill label={UTILIZATION_LABELS[row.level]} level={row.level} />
               </div>
-              <p className="mt-2 text-base font-bold text-slate-900 dark:text-white">{row.primary}</p>
+              <p className="mt-2 text-xl font-black text-slate-950 dark:text-white">{row.primary}</p>
               {row.details.map((detail) => (
-                <p key={detail} className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">{detail}</p>
+                <p key={detail} className="mt-1 text-sm font-bold leading-6 text-slate-950 dark:text-white">{detail}</p>
               ))}
             </div>
           ))}

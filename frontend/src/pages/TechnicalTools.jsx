@@ -24,11 +24,14 @@ export default function TechnicalTools() {
   }, [query, categoryTools]);
 
   return (
-    <div className="tools-scale space-y-6">
+    <div className="tools-scale space-y-6 pb-28">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-black text-slate-900 dark:text-white">ابزارها و محاسبات فنی</h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          <div className="mb-3 flex items-center gap-2 border-b-2 border-violet-600 pb-3">
+            <span className="text-2xl font-black text-slate-950 dark:text-white">نرم افزار هندبوک توزیع</span>
+          </div>
+          <h1 className="text-2xl font-black text-slate-950 dark:text-white">ابزارها و محاسبات فنی</h1>
+          <p className="mt-1 text-base font-semibold text-slate-900 dark:text-slate-200">
             محاسبات مهندسی، فنی و مالی با همان موتور محاسباتی نسخه موبایل.
           </p>
         </div>

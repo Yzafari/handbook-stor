@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
-import { ArrowRight, FileDown } from 'lucide-react';
+import { ArrowRight, BookOpen, FileDown } from 'lucide-react';
 import { PhotoReferenceTool } from '../features/technical-tools/PhotoReferenceTool.jsx';
 
 import { findTool } from '../features/technical-tools/registry.js';
@@ -16,6 +16,7 @@ import {
   STATIC_TOOL_DATA,
   VoltageDropTool,
 } from '../features/technical-tools/ToolPanels.jsx';
+import RowCivilTool from '../features/technical-tools/RowCivilTool.jsx';
 import { PoleMechanicalTool } from '../features/technical-tools/PoleMechanicalTool.jsx';
 import { NetworkWeightsTool } from '../features/technical-tools/NetworkWeightsTool.jsx';
 import {
@@ -91,7 +92,7 @@ export default function ToolDetail() {
   };
 
   return (
-    <div className="tools-scale space-y-5">
+    <div className="tools-scale space-y-5 pb-28">
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
         <Link to="/tools" className="inline-flex items-center gap-1.5 text-sm font-semibold text-violet-600">
           <ArrowRight className="size-4" /> فهرست ابزارها
@@ -106,9 +107,15 @@ export default function ToolDetail() {
       </div>
 
       <div id="tool-print-root" className="space-y-5">
-        <div>
-          <h1 className="text-2xl font-black text-slate-900 dark:text-white">{tool.name}</h1>
-          <p className="mt-1 text-sm leading-6 text-slate-500 dark:text-slate-400">{tool.description}</p>
+        <div className="border-b-2 border-violet-600 pb-3">
+          <div className="flex items-center gap-2">
+            <span className="flex size-10 items-center justify-center rounded-xl bg-violet-600 text-white">
+              <BookOpen className="size-5" />
+            </span>
+            <span className="text-2xl font-black text-slate-950 dark:text-white">نرم افزار هندبوک توزیع</span>
+          </div>
+          <h1 className="mt-3 text-xl font-black text-slate-950 dark:text-white">{tool.name}</h1>
+          <p className="mt-1 text-base font-semibold leading-7 text-slate-950 dark:text-white">{tool.description}</p>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 sm:p-6">
@@ -116,6 +123,8 @@ export default function ToolDetail() {
             <PhotoReferenceTool id={id} title={tool.name} />
           ) : id === 'civil.pole-codes' ? (
             <PoleCodesTool />
+          ) : id === 'civil.row' ? (
+            <RowCivilTool />
           ) : Panel ? (
             <Panel />
           ) : staticData ? (

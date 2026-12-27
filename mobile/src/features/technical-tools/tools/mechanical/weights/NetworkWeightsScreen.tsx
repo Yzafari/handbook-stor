@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { ArrowRight, FileDown, Plus, Save, Table, Trash2 } from 'lucide-react-native';
 import { NumericField } from '../../../components/NumericField';
+import { ToolHeader } from '../../../components/ToolHeader';
 import { ChoiceChips, type Choice } from '../../../components/ChoiceChips';
 import { SegmentedControl } from '../../../components/SegmentedControl';
 import { SummaryRow } from '../../../components/SummaryRow';
@@ -406,7 +407,7 @@ export default function NetworkWeightsScreen() {
 
   const galvanizeControl = (
     <View className="gap-1.5">
-      <Text className="text-[11px] font-bold text-gray-700 dark:text-gray-300">پوشش</Text>
+      <Text className="text-sm font-bold text-gray-700 dark:text-gray-300">پوشش</Text>
       <SegmentedControl
         options={GALVANIZE_OPTIONS}
         selectedValue={galvanize}
@@ -417,26 +418,12 @@ export default function NetworkWeightsScreen() {
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <View className="flex-row items-center justify-between border-b border-gray-200 bg-white px-4 py-3 dark:border-gray-800 dark:bg-gray-900">
-        <TouchableOpacity
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="بازگشت"
-          onPress={() => router.back()}
-          className="h-10 w-10 items-center justify-center rounded-full bg-gray-100 dark:bg-gray-800"
-        >
-          <ArrowRight size={20} color={isDark ? '#E5E7EB' : '#111827'} />
-        </TouchableOpacity>
-
-        <Text className="text-xl font-bold text-gray-900 dark:text-white">محاسبه وزن متعلقات شبکه</Text>
-
-        <View className="h-10 w-10" />
-      </View>
+      <ToolHeader title="محاسبه وزن متعلقات شبکه" onBack={() => router.back()} />
 
       <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView className="flex-1" contentContainerClassName="gap-4 px-4 py-4 pb-12" keyboardShouldPersistTaps="handled">
+        <ScrollView className="flex-1" contentContainerClassName="gap-4 px-4 py-4 pb-32" keyboardShouldPersistTaps="handled">
           <View className="rounded-2xl border border-blue-200 bg-blue-50 p-3 dark:border-blue-900 dark:bg-blue-950">
-            <Text className="text-right text-[11px] leading-6 text-blue-800 dark:text-blue-200">
+            <Text className="text-right text-sm leading-6 text-blue-800 dark:text-blue-200">
               در این بخش وزن و حجم همهٔ متعلقات شبکهٔ توزیع — مقره، نبشی، ناودانی، تسمه، میلگرد، پیچ، مهره و
               واشر — ثبت شده است. قلم مورد نیاز را انتخاب کنید تا وزن و حجم همان قلم، و در ادامه جمع کل
               محاسبه شود. داده‌ها از فایل «وزن و حجم متعلقات شبکه توزیع» گرفته شده‌اند.
@@ -444,7 +431,7 @@ export default function NetworkWeightsScreen() {
           </View>
 
           <View className="gap-2">
-            <Text className="text-base font-bold text-gray-900 dark:text-white">دستهٔ قلم</Text>
+            <Text className="text-base font-extrabold text-black dark:text-white">دستهٔ قلم</Text>
             <ChoiceChips
               options={CATEGORIES}
               value={category}
@@ -470,7 +457,7 @@ export default function NetworkWeightsScreen() {
                   onChange={(value) => setModel(String(value))}
                 />
                 {selectedInsulator ? (
-                  <Text className="text-right text-[10px] leading-6 text-gray-500 dark:text-gray-400">
+                  <Text className="text-right text-sm leading-6 text-black dark:text-white">
                     {selectedInsulator.ratedKV ? `ولتاژ نامی ${formatNumber(selectedInsulator.ratedKV, 1)} kV · ` : ''}
                     قطر {selectedInsulator.diameter ?? '—'} {selectedInsulator.dimensionUnit} · ارتفاع{' '}
                     {selectedInsulator.height ?? '—'} {selectedInsulator.dimensionUnit} · وزن{' '}
@@ -512,7 +499,7 @@ export default function NetworkWeightsScreen() {
                   onChange={(value) => setSteelSection(String(value))}
                 />
                 {selectedSteel ? (
-                  <Text className="text-right text-[10px] text-gray-500 dark:text-gray-400">
+                  <Text className="text-right text-sm text-black dark:text-white">
                     وزن واحد طول: {formatNumber(selectedSteel.kgPerM, 3)} kg/m ({selectedSteel.description})
                   </Text>
                 ) : null}
@@ -555,7 +542,7 @@ export default function NetworkWeightsScreen() {
 
                 <NumericField label="تعداد" value={fastenerQuantity} onChangeText={setFastenerQuantity} placeholder="1" />
                 {galvanizeControl}
-                <Text className="text-right text-[10px] leading-6 text-gray-500 dark:text-gray-400">
+                <Text className="text-right text-sm leading-6 text-black dark:text-white">
                   تعداد ردیف‌های «{FASTENER_KIND_TEXT[fastenerKind]}» در کاتالوگ:{' '}
                   {formatNumber(kindCatalogueCount)} ردیف · سایز {fastenerSize}:{' '}
                   {formatNumber(sizeCatalogueCount)} ردیف{lengths.length ? ' طول' : ''}
@@ -606,9 +593,9 @@ export default function NetworkWeightsScreen() {
           ) : null}
 
           <View className="gap-2">
-            <Text className="text-base font-bold text-gray-900 dark:text-white">اقلام فهرست</Text>
+            <Text className="text-base font-extrabold text-black dark:text-white">اقلام فهرست</Text>
             {items.length === 0 ? (
-              <Text className="rounded-xl bg-white p-3 text-right text-[11px] text-gray-500 dark:bg-gray-900 dark:text-gray-400">
+              <Text className="rounded-xl bg-white p-3 text-right text-sm text-gray-500 dark:bg-gray-900 dark:text-gray-400">
                 هنوز قلمی اضافه نشده است.
               </Text>
             ) : (
@@ -619,8 +606,8 @@ export default function NetworkWeightsScreen() {
                 >
                   <View className="flex-1">
                     <Text className="text-right text-sm font-bold text-gray-900 dark:text-white">{item.label}</Text>
-                    <Text className="mt-1 text-right text-[10px] text-gray-500 dark:text-gray-400">{item.detail}</Text>
-                    <Text className="mt-1 text-right text-[11px] font-bold text-green-700 dark:text-green-400">
+                    <Text className="mt-1 text-right text-sm text-black dark:text-white">{item.detail}</Text>
+                    <Text className="mt-1 text-right text-sm font-bold text-green-700 dark:text-green-400">
                       {formatNumber(item.massKg, 3)} kg
                       {item.volumeCm3 == null ? '' : ` · ${formatNumber(item.volumeCm3, 1)} cm³`}
                     </Text>
@@ -639,7 +626,7 @@ export default function NetworkWeightsScreen() {
           </View>
 
           <View className="gap-1 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
-            <Text className="mb-1 text-right text-base font-bold text-gray-900 dark:text-white">جمع کل</Text>
+            <Text className="mb-1 text-right text-base font-extrabold text-black dark:text-white">جمع کل</Text>
             <SummaryRow label="تعداد اقلام" value={formatNumber(summary.count)} />
             <SummaryRow label="وزن کل" value={`${formatNumber(summary.totalMassKg, 3)} kg`} />
             <SummaryRow label="حجم کل" value={`${formatNumber(summary.totalVolumeCm3, 1)} cm³`} />
@@ -647,9 +634,9 @@ export default function NetworkWeightsScreen() {
           </View>
 
           <View className="gap-2">
-            <Text className="text-base font-bold text-gray-900 dark:text-white">تاریخچهٔ این ابزار</Text>
+            <Text className="text-base font-extrabold text-black dark:text-white">تاریخچهٔ این ابزار</Text>
             {history.length === 0 ? (
-              <Text className="rounded-xl bg-white p-3 text-right text-[11px] leading-6 text-gray-500 dark:bg-gray-900 dark:text-gray-400">
+              <Text className="rounded-xl bg-white p-3 text-right text-sm leading-6 text-gray-500 dark:bg-gray-900 dark:text-gray-400">
                 هنوز نسخه‌ای ذخیره نشده است. فهرست فعلی خودکار نگه داشته می‌شود تا با خروج از صفحه از دست نرود.
               </Text>
             ) : (
@@ -658,7 +645,7 @@ export default function NetworkWeightsScreen() {
                   key={entry.calculationId}
                   className="gap-1 rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900"
                 >
-                  <Text className="text-right text-[10px] text-gray-500 dark:text-gray-400">
+                  <Text className="text-right text-sm text-black dark:text-white">
                     {formatSavedAt(entry.createdAt)}
                   </Text>
                   <SummaryRow label="تعداد اقلام" value={`${formatNumber(entry.count)} قلم`} />
@@ -675,7 +662,7 @@ export default function NetworkWeightsScreen() {
                     className="mt-1 self-start rounded-lg bg-gray-100 px-3 py-1.5 dark:bg-gray-800"
                     style={{ opacity: historyBusy || entry.items.length === 0 ? 0.5 : 1 }}
                   >
-                    <Text className="text-[11px] font-bold text-gray-700 dark:text-gray-200">
+                    <Text className="text-sm font-bold text-gray-700 dark:text-gray-200">
                       بازگردانی این نسخه
                     </Text>
                   </TouchableOpacity>
@@ -687,7 +674,7 @@ export default function NetworkWeightsScreen() {
           <View className="gap-1 rounded-2xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
             <Text className="text-right text-sm font-bold text-gray-900 dark:text-white">یادداشت‌های داده</Text>
             {WEIGHT_NOTES.map(note => (
-              <Text key={note} className="text-right text-[10px] leading-6 text-gray-500 dark:text-gray-400">
+              <Text key={note} className="text-right text-sm leading-6 text-black dark:text-white">
                 · {note}
               </Text>
             ))}

@@ -18,6 +18,7 @@ import {
 import { formatNumber } from '../../../utils/numberInput';
 import { useTheme } from '../../../../../core/theme/ThemeContext';
 
+import { ToolHeader } from '../../../components/ToolHeader';
 type LengthFilter = 'all' | number;
 
 export default function PoleCodesScreen() {
@@ -48,20 +49,7 @@ export default function PoleCodesScreen() {
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <View className="flex-row items-center justify-between border-b border-gray-200 bg-white px-4 py-3 dark:border-gray-800 dark:bg-gray-900">
-        <TouchableOpacity
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="بازگشت"
-          onPress={() => router.back()}
-          className="h-10 w-10 items-center justify-center rounded-full bg-gray-100 dark:bg-gray-800"
-        >
-          <ArrowRight size={20} color={isDark ? '#E5E7EB' : '#111827'} />
-        </TouchableOpacity>
-
-        <Text className="text-xl font-bold text-gray-900 dark:text-white">کدهای پایه بتنی</Text>
-
-        <ToolPdfButton
+      <ToolHeader title={"کدهای پایه بتنی"} onBack={() => router.back()} right={<ToolPdfButton
           busy={printing}
           onPress={() =>
             void printPdf({
@@ -86,19 +74,18 @@ export default function PoleCodesScreen() {
               notes: [POLE_CODE_DISCLAIMER, ...POLE_CODE_NOTES],
             })
           }
-        />
-      </View>
+        />} />
 
       <ScrollView
         className="flex-1"
-        contentContainerClassName="gap-4 px-4 py-4 pb-12"
+        contentContainerClassName="gap-4 px-4 py-4 pb-32"
         keyboardShouldPersistTaps="handled"
       >
         <View className="gap-1 rounded-2xl border border-amber-300 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-950">
           <Text className="text-right text-sm font-bold text-amber-900 dark:text-amber-200">
             این کد محاسباتی است، نه کد رسمی
           </Text>
-          <Text className="text-right text-[11px] leading-6 text-amber-800 dark:text-amber-200">
+          <Text className="text-right text-sm leading-6 text-amber-800 dark:text-amber-200">
             {POLE_CODE_DISCLAIMER}
           </Text>
         </View>
@@ -109,12 +96,12 @@ export default function PoleCodesScreen() {
           </Text>
           <SummaryRow label="کد محاسباتی (این ابزار)" value="طول/مقاومت نوک، مثلاً ۱۲/۴۰۰" />
           <SummaryRow label="کد رسمی کارخانه / شرکت توزیع" value="ثبت نشده در این ابزار" />
-          <Text className="text-right text-[10px] leading-6 text-gray-500 dark:text-gray-400">
+          <Text className="text-right text-sm leading-6 text-black dark:text-white">
             {OFFICIAL_CODE_NOTE}
           </Text>
         </View>
 
-        <Text className="text-right text-sm leading-6 text-gray-500 dark:text-gray-400">
+        <Text className="text-right text-sm leading-6 text-black dark:text-white">
           کد محاسباتی از «طول/مقاومت نوک» ساخته می‌شود؛ مثلاً 12/400 یعنی پایهٔ ۱۲ متری با مقاومت
           ۴۰۰ دسی‌نیوتن. قطر نوک و کف از مدل مخروطی ۱۵ میلی‌متر بر متر و عمق نصب ۱۰٪ طول به‌علاوهٔ
           ۰٫۶ متر محاسبه می‌شود.
@@ -132,7 +119,7 @@ export default function PoleCodesScreen() {
         </View>
 
         <View className="gap-2">
-          <Text className="text-base font-bold text-gray-900 dark:text-white">طول پایه</Text>
+          <Text className="text-base font-extrabold text-black dark:text-white">طول پایه</Text>
           <ChoiceChips
             dense
             options={lengthOptions}
@@ -141,13 +128,13 @@ export default function PoleCodesScreen() {
           />
         </View>
 
-        <Text className="text-right text-[11px] text-gray-500 dark:text-gray-400">
+        <Text className="text-right text-sm text-black dark:text-white">
           {formatNumber(table.length, 0)} کد در جدول · {formatNumber(records.length, 0)} کد نمایش
           داده می‌شود
         </Text>
 
         {records.length === 0 ? (
-          <Text className="rounded-xl bg-white p-3 text-right text-[11px] leading-6 text-gray-500 dark:bg-gray-900 dark:text-gray-400">
+          <Text className="rounded-xl bg-white p-3 text-right text-sm leading-6 text-gray-500 dark:bg-gray-900 dark:text-gray-400">
             کدی با این جست‌وجو پیدا نشد. طول یا مقاومت را جدا وارد کنید (مثلاً 400).
           </Text>
         ) : (
@@ -158,14 +145,14 @@ export default function PoleCodesScreen() {
             >
               <View className="flex-row items-center justify-between">
                 <View className="flex-row items-center gap-2">
-                  <Text className="rounded-md bg-gray-100 px-1.5 py-0.5 text-[9px] font-bold text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+                  <Text className="rounded-md bg-gray-100 px-1.5 py-0.5 text-xs font-bold text-gray-600 dark:bg-gray-800 dark:text-gray-300">
                     کد محاسباتی
                   </Text>
-                  <Text className="text-lg font-bold text-gray-900 dark:text-white">
+                  <Text className="text-lg font-extrabold text-black dark:text-white">
                     {formatNumber(record.lengthM, 0)}/{formatNumber(record.strengthDaN, 0)}
                   </Text>
                 </View>
-                <Text className="text-[10px] text-gray-500 dark:text-gray-400">
+                <Text className="text-sm text-black dark:text-white">
                   طول {formatNumber(record.lengthM, 0)} m · مقاومت نوک{' '}
                   {formatNumber(record.strengthDaN, 0)} daN
                 </Text>
@@ -188,7 +175,7 @@ export default function PoleCodesScreen() {
                 )} m`}
               />
               <SummaryRow label="شیب" value={`${formatNumber(record.conicityMmPerM, 0)} mm/m`} />
-              <Text className="text-right text-[10px] leading-6 text-gray-500 dark:text-gray-400">
+              <Text className="text-right text-sm leading-6 text-black dark:text-white">
                 کاربرد رایج: {record.usage}
               </Text>
             </View>
@@ -202,7 +189,7 @@ export default function PoleCodesScreen() {
           {POLE_CODE_NOTES.map((note) => (
             <Text
               key={note}
-              className="text-right text-[10px] leading-6 text-gray-500 dark:text-gray-400"
+              className="text-right text-sm leading-6 text-black dark:text-white"
             >
               · {note}
             </Text>

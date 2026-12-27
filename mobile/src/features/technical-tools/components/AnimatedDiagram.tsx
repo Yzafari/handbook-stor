@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, View } from 'react-native';
+import { Animated, Easing, Platform, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
 type AnimatedDiagramFrameProps = {
@@ -58,7 +58,8 @@ export function AnimatedDiagramFrame({
         toValue: 1,
         duration: variant === 'wind' ? 1700 : 2800,
         easing: Easing.linear,
-        useNativeDriver: true,
+        // Native driver is not available on the web build.
+        useNativeDriver: Platform.OS !== 'web',
       })
     );
 

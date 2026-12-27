@@ -59,10 +59,10 @@ export function PitFormCard({
         className="flex-row items-center justify-between"
       >
         <View className="flex-1">
-          <Text className="text-right text-base font-bold text-gray-900 dark:text-white">
+          <Text className="text-right text-base font-extrabold text-black dark:text-white">
             چاله {index + 1} · {form.name || 'بدون نام'}
           </Text>
-          <Text className="mt-1 text-right text-[10px] text-gray-500 dark:text-gray-400">
+          <Text className="mt-1 text-right text-sm text-black dark:text-white">
             {form.poleLength} m / {form.poleStrength} daN · تعداد {form.count}
           </Text>
         </View>
@@ -77,7 +77,7 @@ export function PitFormCard({
 
       <View className="flex-row items-end gap-3">
         <View className="flex-1 gap-1">
-          <Text className="text-[11px] text-gray-500 dark:text-gray-400">نام / نوع</Text>
+          <Text className="text-sm text-black dark:text-white">نام / نوع</Text>
           <TextInput
             value={form.name}
             onChangeText={(value) => onChange({ name: value })}
@@ -100,7 +100,7 @@ export function PitFormCard({
       </View>
 
       <View className="gap-1.5">
-        <Text className="text-[11px] font-bold text-gray-700 dark:text-gray-300">
+        <Text className="text-sm font-bold text-gray-700 dark:text-gray-300">
           طول پایه (m)
         </Text>
         <ChoiceChips
@@ -112,7 +112,7 @@ export function PitFormCard({
       </View>
 
       <View className="gap-1.5">
-        <Text className="text-[11px] font-bold text-gray-700 dark:text-gray-300">
+        <Text className="text-sm font-bold text-gray-700 dark:text-gray-300">
           قدرت کشش پایه (daN)
         </Text>
         <ChoiceChips
@@ -126,12 +126,12 @@ export function PitFormCard({
         />
       </View>
 
-      <Text className="text-right text-[10px] text-gray-500 dark:text-gray-400">
+      <Text className="text-right text-sm text-black dark:text-white">
         کاربرد متداول: {PIT_POLE_LENGTH_USES[form.poleLength] ?? '—'}
       </Text>
 
       <View className="gap-1.5">
-        <Text className="text-[11px] font-bold text-gray-700 dark:text-gray-300">شکل چاله</Text>
+        <Text className="text-sm font-bold text-gray-700 dark:text-gray-300">شکل چاله</Text>
         <SegmentedControl
           options={SHAPE_OPTIONS}
           selectedValue={form.shape}
@@ -200,7 +200,7 @@ export function PitFormCard({
         </View>
       </View>
 
-      <Text className="text-[11px] font-bold text-gray-700 dark:text-gray-300">
+      <Text className="text-sm font-bold text-gray-700 dark:text-gray-300">
         اندازه‌گیری قطر پایه در دو ارتفاع (از انتهای پایین پایه)
       </Text>
 
@@ -283,7 +283,7 @@ export function PitFormCard({
           </View>
 
           {!result.standard ? (
-            <Text className="mt-1 text-right text-[10px] leading-6 text-red-600 dark:text-red-400">
+            <Text className="mt-1 text-right text-sm leading-6 text-red-600 dark:text-red-400">
               {!result.stoneStandard
                 ? `ارتفاع سنگ لاشه ${formatNumber(result.stoneHeight, 2)} m کمتر از حداقل ${formatNumber(settings.minStoneRatio * result.depth, 2)} m است. `
                 : ''}

@@ -41,6 +41,15 @@ export type ReportPayload = {
   formula?: string;
   disclaimer?: string;
   sections?: ReportSection[];
+  /** Main answer of the tool, shown in a highlighted card at the top of the report. */
+  heroResult?: {
+    title?: string;
+    label: string;
+    value: string;
+    unit?: string;
+    note?: string;
+    subvalues?: ReportRow[];
+  };
   tables?: ReportTable[];
   images?: ReportImage[];
   notes?: string[];
@@ -106,6 +115,27 @@ export function buildReportHtml(payload: ReportPayload, backgroundDataUri: strin
     : '';
 
   const sections: string[] = [];
+
+  if (payload.heroResult) {
+    const hero = payload.heroResult;
+    const subs = (hero.subvalues ?? [])
+      .map(
+        (row) => `<tr><th>${escapeHtml(row.label)}</th><td>${escapeHtml(row.value)}${
+          row.unit ? ` ${escapeHtml(row.unit)}` : ''
+        }</td></tr>`
+      )
+      .join('');
+    sections.push(`
+      <section class="hero-card">
+        <div class="hero-title">${escapeHtml(hero.title ?? 'نتیجه اصلی')}</div>
+        <div class="hero-label">${escapeHtml(hero.label)}</div>
+        <div class="hero-value">${escapeHtml(hero.value)}${
+          hero.unit ? `<span class="hero-unit"> ${escapeHtml(hero.unit)}</span>` : ''
+        }</div>
+        ${hero.note ? `<p class="hero-note">${escapeHtml(hero.note)}</p>` : ''}
+        ${subs ? `<table class="hero-sub"><tbody>${subs}</tbody></table>` : ''}
+      </section>`);
+  }
 
   if (payload.inputs?.length) {
     sections.push(
@@ -195,8 +225,8 @@ export function buildReportHtml(payload: ReportPayload, backgroundDataUri: strin
       background: #F1F5FA;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
-      font-size: 11.5px;
-      line-height: 1.8;
+      font-size: 13px;
+      line-height: 1.85;
     }
     .page-bg {
       position: absolute;
@@ -230,11 +260,25 @@ export function buildReportHtml(payload: ReportPayload, backgroundDataUri: strin
       color: #FFFFFF;
       background: linear-gradient(120deg, rgba(6,21,43,0.92), rgba(11,47,99,0.72));
     }
-    .brand { font-size: 12px; font-weight: 700; letter-spacing: 2px; opacity: 0.85; }
-    h1 { font-size: 19px; margin: 6px 0 2px; }
-    .subtitle { font-size: 11px; opacity: 0.9; margin: 0; }
-    .date { font-size: 10px; opacity: 0.8; margin-top: 6px; }
-    .category { font-size: 10.5px; opacity: 0.85; margin-top: 2px; }
+    .brand { font-size: 20px; font-weight: 900; letter-spacing: 0.5px; opacity: 1; color: #FFFFFF; }
+    h1 { font-size: 22px; margin: 6px 0 2px; font-weight: 900; color: #FFFFFF; }
+    .subtitle { font-size: 13px; font-weight: 700; opacity: 1; margin: 0; color: #FFFFFF; }
+    .date { font-size: 12px; font-weight: 700; opacity: 1; margin-top: 6px; color: #FFFFFF; }
+    .category { font-size: 12px; font-weight: 700; opacity: 1; margin-top: 2px; color: #FFFFFF; }
+    .hero-card {
+      border: 2px solid #047857;
+      border-radius: 14px;
+      background: #ECFDF5;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+      page-break-inside: avoid;
+    }
+    .hero-title { font-size: 12.5px; font-weight: 900; color: #047857; }
+    .hero-label { font-size: 14px; font-weight: 800; color: #000000; margin-top: 4px; }
+    .hero-value { font-size: 30px; font-weight: 900; color: #000000; line-height: 1.3; }
+    .hero-unit { font-size: 16px; font-weight: 800; color: #000000; }
+    .hero-note { font-size: 12px; font-weight: 700; color: #000000; margin: 4px 0 0; }
+    .hero-sub { margin-top: 6px; }
     .card {
       background: #FFFFFF;
       border: 1px solid #DCE5EF;
@@ -248,36 +292,42 @@ export function buildReportHtml(payload: ReportPayload, backgroundDataUri: strin
     .image-card { page-break-inside: avoid; break-inside: avoid; }
     .image-card img { display: block; width: 100%; height: auto; border-radius: 8px; }
     .card h2 {
-      font-size: 12.5px;
+      font-size: 15px;
+      font-weight: 900;
       margin: 0 0 6px;
       padding-bottom: 4px;
-      border-bottom: 2px solid #E8EFF7;
-      color: #0B2F63;
+      border-bottom: 2px solid #DCE5EF;
+      color: #000000;
       page-break-after: avoid;
     }
     table { width: 100%; border-collapse: collapse; }
     th, td {
-      padding: 4px 6px;
-      border-bottom: 1px solid #EEF3F8;
+      padding: 5px 6px;
+      border-bottom: 1px solid #DCE5EF;
       text-align: right;
       vertical-align: top;
-      font-size: 11px;
-      font-weight: normal;
+      font-size: 13px;
+      font-weight: 700;
+      color: #000000;
     }
-    th { width: 46%; color: #587089; }
-    td { font-weight: bold; color: #0A1B2E; }
+    th { width: 46%; font-weight: 700; color: #000000; }
+    td { font-weight: 800; color: #000000; }
     tr:last-child th, tr:last-child td { border-bottom: 0; }
     tr { page-break-inside: avoid; break-inside: avoid; }
-    table.data { font-size: 9px; }
+    table.data { font-size: 11.5px; }
     table.data th, table.data td {
       width: auto;
-      padding: 3px 4px;
-      border: 1px solid #DCE5EF;
+      padding: 4px 5px;
+      border: 1px solid #B6C2D0;
       text-align: center;
-      font-size: 9px;
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #000000;
+      white-space: normal;
+      word-break: break-word;
     }
-    table.data th { background: #F1F5FA; color: #0B2F63; font-weight: bold; }
-    table.data td { font-weight: normal; }
+    table.data th { background: #E9EEF5; color: #000000; font-weight: 900; }
+    table.data td { font-weight: 800; color: #000000; }
     thead { display: table-header-group; }
     tfoot { display: table-footer-group; }
     .badge {
@@ -293,13 +343,14 @@ export function buildReportHtml(payload: ReportPayload, backgroundDataUri: strin
     .badge.warn { background: #F59E0B; color: #1F2937; }
     .badge.bad { background: #DC2626; }
     .badge.info { background: #0A6CD6; }
-    .note { color: #587089; font-size: 10px; margin: 6px 0 0; }
-    .notes p { margin: 0 0 4px; font-size: 10px; color: #587089; }
+    .note { color: #000000; font-size: 12px; font-weight: 600; margin: 6px 0 0; }
+    .notes p { margin: 0 0 4px; font-size: 12px; font-weight: 600; color: #000000; }
     .footer {
       margin-top: 6px;
       text-align: center;
-      font-size: 9px;
-      color: #587089;
+      font-size: 11px;
+      font-weight: 700;
+      color: #000000;
     }
   </style>
 </head>

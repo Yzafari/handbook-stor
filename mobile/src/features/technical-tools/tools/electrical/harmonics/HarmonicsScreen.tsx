@@ -14,6 +14,7 @@ import { useRouter } from 'expo-router';
 import { ArrowRight, Plus, Trash2, Zap } from 'lucide-react-native';
 import { NumericField } from '../../../components/NumericField';
 import { ToolPdfButton } from '../../../components/ToolPdfButton';
+import { HeroResultCard } from '../../../components/HeroResultCard';
 import { useToolPdf } from '../../../hooks/useToolPdf';
 import { saveCalculationHistory } from '../../../services/history.service';
 import {
@@ -25,6 +26,7 @@ import {
 import { formatNumber, parseNumber, readOptionalNumber } from '../../../utils/numberInput';
 import { useTheme } from '../../../../../core/theme/ThemeContext';
 
+import { ToolHeader } from '../../../components/ToolHeader';
 type HarmonicRow = {
   order: string;
   current: string;
@@ -144,20 +146,7 @@ export default function HarmonicsScreen() {
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-gray-50 dark:bg-gray-950">
-      <View className="flex-row items-center justify-between border-b border-gray-200 bg-white px-4 py-3 dark:border-gray-800 dark:bg-gray-900">
-        <TouchableOpacity
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="بازگشت"
-          onPress={() => router.back()}
-          className="h-10 w-10 items-center justify-center rounded-full bg-gray-100 dark:bg-gray-800"
-        >
-          <ArrowRight size={20} color={isDark ? '#E5E7EB' : '#111827'} />
-        </TouchableOpacity>
-
-        <Text className="text-xl font-bold text-gray-900 dark:text-white">بررسی هارمونیک‌ها</Text>
-
-        <ToolPdfButton
+      <ToolHeader title={"بررسی هارمونیک‌ها"} onBack={() => router.back()} right={<ToolPdfButton
           busy={printing}
           onPress={() =>
             void printPdf(
@@ -183,8 +172,7 @@ export default function HarmonicsScreen() {
                 : null
             )
           }
-        />
-      </View>
+        />} />
 
       <KeyboardAvoidingView
         className="flex-1"
@@ -192,10 +180,10 @@ export default function HarmonicsScreen() {
       >
         <ScrollView
           className="flex-1"
-          contentContainerClassName="gap-5 px-4 py-5 pb-10"
+          contentContainerClassName="gap-5 px-4 py-5 pb-32"
           keyboardShouldPersistTaps="handled"
         >
-          <Text className="text-right text-sm leading-6 text-gray-500 dark:text-gray-400">
+          <Text className="text-right text-sm leading-6 text-black dark:text-white">
             جریان اصلی و دامنه هر هارمونیک را وارد کنید تا THD جریان و جریان مؤثر کل محاسبه شود.
             ردیف‌هایی که جریانشان خالی بماند نادیده گرفته می‌شوند.
           </Text>
@@ -208,12 +196,12 @@ export default function HarmonicsScreen() {
           />
 
           <View className="gap-3">
-            <Text className="text-base font-bold text-gray-900 dark:text-white">هارمونیک‌ها</Text>
+            <Text className="text-base font-extrabold text-black dark:text-white">هارمونیک‌ها</Text>
 
             {rows.map((row, index) => (
               <View key={index} className="flex-row items-end gap-2">
                 <View className="w-24 gap-2">
-                  <Text className="text-[11px] font-semibold text-gray-600 dark:text-gray-300">
+                  <Text className="text-sm font-semibold text-black dark:text-white">
                     مرتبه
                   </Text>
                   <TextInput
@@ -227,7 +215,7 @@ export default function HarmonicsScreen() {
                 </View>
 
                 <View className="flex-1 gap-2">
-                  <Text className="text-[11px] font-semibold text-gray-600 dark:text-gray-300">
+                  <Text className="text-sm font-semibold text-black dark:text-white">
                     جریان هارمونیک (A)
                   </Text>
                   <TextInput
@@ -281,21 +269,32 @@ export default function HarmonicsScreen() {
 
           {result ? (
             <View className="gap-3">
-              <View className="rounded-2xl border border-green-200 bg-green-50 p-4 dark:border-green-800 dark:bg-green-900/20">
-                <Text className="text-base font-bold text-green-700 dark:text-green-300">
-                  نتیجه محاسبه
+              <HeroResultCard
+                label="ضریب اعوجاج جریان THD_I"
+                value={formatNumber(result.thdPercent, 2)}
+                unit="%"
+                subvalues={[
+                  { label: 'جریان مؤثر کل I_RMS', value: `${formatNumber(result.rmsCurrent, 2)} A` },
+                  { label: 'مجموع هارمونیک‌ها', value: `${formatNumber(result.harmonicsRms, 2)} A` },
+                ]}
+              />
+
+              <View className="rounded-2xl border border-gray-300 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
+                <Text className="text-base font-extrabold text-black dark:text-white">
+                  جزئیات محاسبه
                 </Text>
 
                 <View className="mt-3 gap-2">
                   {resultRows.map((row) => (
                     <View
                       key={row.label}
-                      className="flex-row items-center justify-between rounded-xl bg-white px-3 py-2.5 dark:bg-gray-900"
+                      className="flex-row items-center justify-between gap-2 rounded-xl bg-gray-50 px-3 py-2.5 dark:bg-gray-950"
+                      style={{ flexDirection: 'row' }}
                     >
-                      <Text className="text-[11px] text-gray-600 dark:text-gray-300">
+                      <Text className="flex-1 text-right text-sm font-bold text-black dark:text-white">
                         {row.label}
                       </Text>
-                      <Text className="text-base font-bold text-gray-900 dark:text-white">
+                      <Text className="text-base font-extrabold text-black dark:text-white">
                         {row.value}
                       </Text>
                     </View>
@@ -303,7 +302,7 @@ export default function HarmonicsScreen() {
                 </View>
               </View>
 
-              <Text className="text-right text-[10px] leading-6 text-gray-500 dark:text-gray-400">
+              <Text className="text-right text-sm font-semibold leading-6 text-black dark:text-white">
                 THD_I = √(Σ I_h²) ÷ I₁ × ۱۰۰ و I_RMS = √(I₁² + Σ I_h²). این تحلیل اولیه است و
                 جایگزین اندازه‌گیری با دستگاه تحلیل هارمونیک نیست.
               </Text>
