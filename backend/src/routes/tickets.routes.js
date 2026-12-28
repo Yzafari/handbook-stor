@@ -56,6 +56,7 @@ function uploadAttachment(req, res, next) {
 }
 
 router.post('/', authLimiter, optionalAuthenticate, controller.createTicketHandler);
+router.get('/', authLimiter, authenticate, controller.myTicketsHandler);
 router.get('/my', authLimiter, authenticate, controller.myTicketsHandler);
 router.get('/unread-count', authLimiter, authenticate, controller.unreadTicketsCountHandler);
 router.post('/upload', authLimiter, authenticate, uploadAttachment, (req, res, next) => {
@@ -66,6 +67,7 @@ router.post('/upload', authLimiter, authenticate, uploadAttachment, (req, res, n
 router.get('/id/:id', authLimiter, authenticate, controller.getMyTicketHandler);
 router.post('/:id/messages', authLimiter, authenticate, controller.addMessageHandler);
 router.post('/:id/close', authLimiter, authenticate, controller.closeMyTicketHandler);
-router.get('/:tracking_code', authLimiter, controller.getTicketByTrackingCodeHandler);
+// Single-segment lookup: owners get their ticket by id, guests by tracking code.
+router.get('/:tracking_code', authLimiter, optionalAuthenticate, controller.getTicketByIdOrTrackingCodeHandler);
 
 export default router;

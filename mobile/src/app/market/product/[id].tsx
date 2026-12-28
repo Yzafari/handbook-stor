@@ -11,7 +11,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Camera, Package, ShoppingCart, X } from 'lucide-react-native';
 import { AppScreen } from '../../../features/common/AppScreen';
 import { MARKET_TEXTS } from '../../../features/market/texts';
@@ -30,7 +30,14 @@ import { getUi } from '../../../core/theme/gridhandUi';
 
 type LoadStatus = 'loading' | 'error' | 'notFound' | 'ready';
 
+function toTomanAmount(amount: string | number | null, currency?: string) {
+  const value = Number(amount ?? 0);
+  if (!Number.isFinite(value)) return 0;
+  return Math.round(currency === 'IRT' ? value : value / 10);
+}
+
 export default function MarketProductDetailScreen() {
+  const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const productId = typeof id === 'string' ? id : '';
   const { isDark, rowDirection, textAlign } = useDesignTokens();
@@ -106,6 +113,9 @@ export default function MarketProductDetailScreen() {
   }, [productId, retryKey]);
 
   const title = product?.name ?? MARKET_TEXTS.title;
+  const primaryPrice = listings.find((listing) => listing.price.amount !== null)?.price ?? null;
+  const unitPriceToman = primaryPrice ? toTomanAmount(primaryPrice.amount, primaryPrice.currency) : null;
+  const totalPriceToman = unitPriceToman !== null ? unitPriceToman * quantity : null;
 
   useEffect(() => {
     if (!toast) return;
@@ -347,20 +357,34 @@ export default function MarketProductDetailScreen() {
             <Text style={[styles.sectionTitle, { color: ui.text, textAlign }]}>
               تعداد
             </Text>
+            {unitPriceToman !== null && (
+              <Text style={[styles.metaText, { color: ui.muted, textAlign }]}>
+                قیمت واحد: {unitPriceToman.toLocaleString('fa-IR')} تومان
+              </Text>
+            )}
             <View style={{ flexDirection: rowDirection, alignItems: 'center', gap: 12 }}>
               <Pressable onPress={() => setQuantity((q) => Math.max(1, q - 1))} style={styles.qtyBtn}>
                 <Text style={styles.qtyBtnText}>−</Text>
               </Pressable>
-              <Text style={[styles.qtyValue, { color: ui.text }]}>{quantity}</Text>
+              <Text style={[styles.qtyValue, { color: ui.text }]}>{quantity.toLocaleString('fa-IR')}</Text>
               <Pressable onPress={() => setQuantity((q) => q + 1)} style={styles.qtyBtn}>
                 <Text style={styles.qtyBtnText}>+</Text>
               </Pressable>
-              {listings.length > 0 && listings[0].price.verified && (
-                <Text style={[styles.sellerPrice, { color: ui.accent }]}>
-                  جمع کل: {(Number(listings[0].price.amount ?? 0) * quantity).toLocaleString('fa-IR')} تومان
-                </Text>
-              )}
             </View>
+            {totalPriceToman !== null && (
+              <Text style={[styles.sellerPrice, { color: ui.accent, textAlign }]}>
+                قیمت کل: {totalPriceToman.toLocaleString('fa-IR')} تومان
+              </Text>
+            )}
+            <Pressable
+              onPress={() => router.push('/market/cart' as any)}
+              accessibilityRole="button"
+              accessibilityLabel={MARKET_TEXTS.cartTitle}
+              style={[styles.addToCartButton, { backgroundColor: ui.accent, marginTop: 12 }]}
+            >
+              <ShoppingCart size={14} color="#FFFFFF" />
+              <Text style={styles.addToCartText}>{MARKET_TEXTS.cartTitle}</Text>
+            </Pressable>
           </View>
 
           {product.available === false ? (

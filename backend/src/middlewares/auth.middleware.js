@@ -31,10 +31,10 @@ async function attachUser(req, token) {
   let decoded;
   try { decoded = verifyAccessToken(token); }
   catch (error) {
-    if (error.name === 'TokenExpiredError') throw new AppError(401, 'TOKEN_EXPIRED', 'Access token expired');
-    throw new AppError(401, 'UNAUTHORIZED', 'Invalid token');
+    if (error.name === 'TokenExpiredError') throw new AppError(401, 'TOKEN_EXPIRED', 'توکن دسترسی منقضی شده است. دوباره وارد شوید.');
+    throw new AppError(401, 'UNAUTHORIZED', 'توکن دسترسی نامعتبر است. دوباره وارد شوید.');
   }
-  if (typeof decoded.sub !== 'string' || !decoded.sub) throw new AppError(401, 'UNAUTHORIZED', 'Invalid token subject');
+  if (typeof decoded.sub !== 'string' || !decoded.sub) throw new AppError(401, 'UNAUTHORIZED', 'شناسه کاربر در توکن نامعتبر است.');
   const current = await getCurrentUserState(decoded.sub);
   if (!current || current.isActive === false) throw new AppError(401, 'ACCOUNT_DISABLED', 'حساب کاربری غیرفعال است');
   if (Number(decoded.tokenVersion ?? 0) !== Number(current.tokenVersion ?? 0)) throw new AppError(401, 'TOKEN_REVOKED', 'نشست نیازمند ورود مجدد است');
@@ -43,7 +43,7 @@ async function attachUser(req, token) {
 
 export async function authenticate(req, res, next) {
   const token = readBearerToken(req);
-  if (!token) return next(new AppError(401, 'UNAUTHORIZED', 'No bearer token provided'));
+  if (!token) return next(new AppError(401, 'UNAUTHORIZED', 'برای دسترسی وارد حساب کاربری خود شوید.'));
   try { await attachUser(req, token); return next(); }
   catch (error) { return next(error); }
 }

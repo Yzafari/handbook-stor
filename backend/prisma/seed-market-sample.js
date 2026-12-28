@@ -6,23 +6,24 @@ async function main() {
 
   const category = await prisma.marketCategory.upsert({
     where: { slug: 'sample-category' },
-    update: {},
-    create: { name: 'Sample Category', slug: 'sample-category', isActive: true },
+    update: { name: 'تجهیزات شبکه برق', isActive: true },
+    create: { name: 'تجهیزات شبکه برق', slug: 'sample-category', isActive: true },
   });
 
   const store = await prisma.marketStore.upsert({
     where: { code: 'SAMPLE-STORE' },
-    update: { status: 'APPROVED' },
-    create: { code: 'SAMPLE-STORE', name: 'Sample Store', slug: 'sample-store', status: 'APPROVED', ownerUserId: owner.id },
+    update: { name: 'فروشگاه نمونه', status: 'APPROVED' },
+    create: { code: 'SAMPLE-STORE', name: 'فروشگاه نمونه', slug: 'sample-store', status: 'APPROVED', ownerUserId: owner.id },
   });
 
+  // Sample store products written to the database; the store reads from here, not from UI code.
   const samples = [
-    { code: 'SMP-001', name: 'کابل شبکه Cat6', brand: 'BrandA', description: 'کابل شبکه کت ۶', price: 120000, stock: 50, image: 'img1.jpg' },
-    { code: 'SMP-002', name: 'سوئیچ 24 پورت', brand: 'BrandB', description: 'سوئیچ گیگابیت', price: 4500000, stock: 10, image: 'img2.jpg' },
-    { code: 'SMP-003', name: 'پچ کورد 2 متر', brand: 'BrandC', description: 'پچ کورد', price: 35000, stock: 200, image: 'img3.jpg' },
-    { code: 'SMP-004', name: 'پریز شبکه RJ45', brand: 'BrandD', description: 'پریز شبکه', price: 15000, stock: 500, image: 'img4.jpg' },
-    { code: 'SMP-005', name: 'پنل پچ 24 پورت', brand: 'BrandE', description: 'پنل پچ', price: 320000, stock: 25, image: 'img5.jpg' },
-    { code: 'SMP-006', name: 'رک 12 یونیت', brand: 'BrandF', description: 'رک دیواری', price: 2800000, stock: 5, image: 'img6.jpg' },
+    { code: 'SMP-001', name: 'ترانسفورماتور توزیع 200KVA', brand: 'ایران ترانسفو', description: 'ترانسفورماتور روغنی توزیع فشار ضعیف', price: 185000000, stock: 4, image: 'photos/transformer.jpg' },
+    { code: 'SMP-002', name: 'کابل خودنگهدار 3×70+54.6', brand: 'کابل البرز', description: 'کابل خودنگهدار فشار ضعیف', price: 420000, stock: 120, image: 'photos/cable.jpg' },
+    { code: 'SMP-003', name: 'فیوز مینیاتوری 32A', brand: 'Schneider', description: 'کلید مینیاتوری تک‌فاز', price: 185000, stock: 60, image: 'photos/mcb.jpg' },
+    { code: 'SMP-004', name: 'رله کنترل فاز', brand: 'Selec', description: 'رله کنترل فاز دیجیتال', price: 1250000, stock: 15, image: 'photos/phase_relay.jpg' },
+    { code: 'SMP-005', name: 'کنتور سه‌فاز دیجیتال', brand: 'فراتب', description: 'کنتور هوشمند سه‌فاز', price: 6800000, stock: 8, image: 'photos/meter.jpg' },
+    { code: 'SMP-006', name: 'پایه بتنی 9 متری', brand: 'پایه‌سازان', description: 'پایه بتنی گرد 9 متری', price: 3200000, stock: 20, image: 'photos/pole.jpg' },
   ];
 
   for (const s of samples) {
@@ -33,8 +34,8 @@ async function main() {
     });
     await prisma.marketListing.upsert({
       where: { productId_storeId: { productId: product.id, storeId: store.id } },
-      update: { price: s.price, inventoryQuantity: s.stock, status: 'ACTIVE' },
-      create: { productId: product.id, storeId: store.id, price: s.price, currency: 'IRR', status: 'ACTIVE', inventoryQuantity: s.stock, priceVerified: true },
+      update: { price: s.price, inventoryQuantity: s.stock, status: 'ACTIVE', priceVerified: true, availability: 'IN_STOCK' },
+      create: { productId: product.id, storeId: store.id, price: s.price, currency: 'IRR', status: 'ACTIVE', inventoryQuantity: s.stock, priceVerified: true, availability: 'IN_STOCK' },
     });
   }
 

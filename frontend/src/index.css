@@ -24,10 +24,11 @@ html[data-theme="light"] {
   --primary: #4338ca;
   --primary-hover: #3730a3;
   --primary-text: #ffffff;
-  --bubble-user-bg: #eef2ff;
-  --bubble-user-text: #1e1b4b;
-  --bubble-admin-bg: #ecfdf5;
-  --bubble-admin-text: #064e3b;
+  --bubble-user-bg: #2563eb;
+  --bubble-user-text: #ffffff;
+  --bubble-admin-bg: #e5e7eb;
+  --bubble-admin-text: #1f2937;
+  --row-unread-bg: #eff6ff;
   --danger: #b91c1c;
   --danger-bg: #fef2f2;
   --danger-border: #fecaca;
@@ -52,10 +53,11 @@ html[data-theme="dark"] {
   --primary: #818cf8;
   --primary-hover: #a5b4fc;
   --primary-text: #0b1220;
-  --bubble-user-bg: #1e1b4b;
-  --bubble-user-text: #e0e7ff;
-  --bubble-admin-bg: #052e2b;
-  --bubble-admin-text: #d1fae5;
+  --bubble-user-bg: #1d4ed8;
+  --bubble-user-text: #ffffff;
+  --bubble-admin-bg: #374151;
+  --bubble-admin-text: #f3f4f6;
+  --row-unread-bg: #1e293b;
   --danger: #f87171;
   --danger-bg: #2a1414;
   --danger-border: #7f1d1d;
@@ -233,12 +235,16 @@ html[data-theme="dark"] .ticket-status--in_progress { background: #082f49; color
 .ticket-bubble-user {
   background: var(--bubble-user-bg);
   color: var(--bubble-user-text);
-  border: 1px solid var(--border);
+  border: 1px solid var(--bubble-user-bg);
+  max-width: 88%;
+  margin-inline-start: auto;
 }
 .ticket-bubble-admin {
   background: var(--bubble-admin-bg);
   color: var(--bubble-admin-text);
   border: 1px solid var(--border);
+  max-width: 88%;
+  margin-inline-end: auto;
 }
 .ticket-divider {
   display: flex;

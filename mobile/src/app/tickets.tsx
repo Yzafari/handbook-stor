@@ -183,6 +183,14 @@ function applyFormat(text: string, selection: { start: number; end: number }, fo
   return { text: next, caret: selection.start + wrapped.length };
 }
 
+const PERSIAN_RE = /[\u0600-\u06FF]/;
+
+/** Show the server message only when it is Persian; never expose raw English errors. */
+function friendlyError(error: any, fallback: string) {
+  const raw = error?.response?.data?.error?.message || error?.response?.data?.message || '';
+  return typeof raw === 'string' && PERSIAN_RE.test(raw) ? raw : fallback;
+}
+
 function absoluteUrl(url: string) {
   if (/^https?:\/\//i.test(url)) return url;
   try {
@@ -286,7 +294,7 @@ export default function TicketsScreen() {
       }
       setClosedTickets(await loadClosedTickets());
     } catch (e: any) {
-      setFormError(e?.response?.data?.message || 'دریافت تیکت‌ها ناموفق بود.');
+      setFormError(friendlyError(e, 'دریافت تیکت‌ها ناموفق بود. لطفاً دوباره تلاش کنید.'));
     } finally {
       setLoading(false);
     }
@@ -336,7 +344,7 @@ export default function TicketsScreen() {
       const attachment = { url: data.url, name: data.name || asset.name || 'فایل پیوست' };
       if (target === 'new') setNewAttachment(attachment); else setReplyAttachment(attachment);
     } catch (e: any) {
-      const msg = e?.response?.data?.message || e?.message || 'آپلود فایل ناموفق بود.';
+      const msg = friendlyError(e, 'آپلود فایل ناموفق بود. لطفاً دوباره تلاش کنید.');
       if (target === 'new') setFormError(msg); else setReplyError(msg);
     } finally {
       setUploading(false);
@@ -364,7 +372,7 @@ export default function TicketsScreen() {
       setNewAttachment(null);
       await loadTickets();
     } catch (e: any) {
-      setFormError(e?.response?.data?.message || 'ثبت تیکت ناموفق بود.');
+      setFormError(friendlyError(e, 'ارسال تیکت ناموفق بود. لطفاً بعداً تلاش کنید.'));
     } finally {
       setCreating(false);
     }
@@ -392,7 +400,7 @@ export default function TicketsScreen() {
       if (fresh) setSelected(fresh);
       await loadTickets();
     } catch (e: any) {
-      setReplyError(e?.response?.data?.message || 'ثبت پاسخ ناموفق بود.');
+      setReplyError(friendlyError(e, 'ارسال پیام ناموفق بود. لطفاً دوباره تلاش کنید.'));
     } finally {
       setSending(false);
     }
@@ -415,7 +423,7 @@ export default function TicketsScreen() {
       setClosedTickets(await saveClosedTicket(closed));
       await loadTickets();
     } catch (e: any) {
-      setReplyError(e?.response?.data?.message || 'بستن تیکت ناموفق بود.');
+      setReplyError(friendlyError(e, 'بستن تیکت ناموفق بود.'));
     } finally {
       setClosing(false);
     }
@@ -705,13 +713,13 @@ const createStyles = (ui: Ui, isDark: boolean, align: 'left' | 'right', row: 'ro
   dividerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   dividerLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: ui.border },
   dividerText: { color: ui.muted, fontSize: 11, fontWeight: '700' },
-  bubbleUser: { backgroundColor: isDark ? '#1E1B4B' : '#EEF2FF', borderRadius: 14, borderWidth: 1, borderColor: isDark ? '#3730A3' : '#C7D2FE', padding: 12, gap: 6 },
-  bubbleAdmin: { backgroundColor: isDark ? '#052E2B' : '#ECFDF5', borderRadius: 14, borderWidth: 1, borderColor: isDark ? '#065F46' : '#A7F3D0', padding: 12, gap: 6 },
+  bubbleUser: { maxWidth: '88%', marginLeft: 'auto', marginRight: 0, backgroundColor: isDark ? '#1D4ED8' : '#2563EB', borderRadius: 14, borderWidth: 1, borderColor: isDark ? '#1E40AF' : '#1D4ED8', padding: 12, gap: 6 },
+  bubbleAdmin: { maxWidth: '88%', marginRight: 'auto', marginLeft: 0, backgroundColor: isDark ? '#374151' : '#E5E7EB', borderRadius: 14, borderWidth: 1, borderColor: isDark ? '#4B5563' : '#D1D5DB', padding: 12, gap: 6 },
   bubbleHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
   bubbleSender: { fontSize: 12, fontWeight: '800', color: ui.text },
   bubbleTime: { fontSize: 10, color: ui.muted },
-  bubbleTextUser: { color: isDark ? '#E0E7FF' : '#1E1B4B', fontSize: 14, lineHeight: 24, textAlign: align },
-  bubbleTextAdmin: { color: isDark ? '#D1FAE5' : '#064E3B', fontSize: 14, lineHeight: 24, textAlign: align },
+  bubbleTextUser: { color: '#FFFFFF', fontSize: 14, lineHeight: 24, textAlign: align },
+  bubbleTextAdmin: { color: isDark ? '#F3F4F6' : '#1F2937', fontSize: 14, lineHeight: 24, textAlign: align },
   attachmentLink: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 },
   link: { color: ui.blue, fontSize: 12, fontWeight: '700', textDecorationLine: 'underline', flexShrink: 1 },
   rulesBox: { backgroundColor: ui.surfaceAlt, borderRadius: 12, borderWidth: 1, borderColor: ui.border, padding: 12, gap: 6 },

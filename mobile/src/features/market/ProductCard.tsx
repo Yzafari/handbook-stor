@@ -9,6 +9,7 @@ import { MARKET_TEXTS } from './texts';
 type Props = {
   item: MarketProductCardType;
   onPress: () => void;
+  imageHeight?: number;
 };
 
 function formatCardPrice(item: MarketProductCardType): string {
@@ -20,7 +21,7 @@ function formatCardPrice(item: MarketProductCardType): string {
   return InputNormalizer.formatToman(toman);
 }
 
-export function ProductCard({ item, onPress }: Props) {
+export function ProductCard({ item, onPress, imageHeight = 160 }: Props) {
   const price = formatCardPrice(item);
   const accessibilityLabel = item.available
     ? `${item.name}, ${price}`
@@ -33,7 +34,7 @@ export function ProductCard({ item, onPress }: Props) {
       accessibilityLabel={accessibilityLabel}
       style={styles.card}
     >
-      <View style={styles.imageWrap}>
+      <View style={[styles.imageWrap, { height: imageHeight }]}>
         {item.image ? (
           <Image source={{ uri: item.image }} resizeMode="contain" style={styles.image} />
         ) : (
@@ -44,7 +45,7 @@ export function ProductCard({ item, onPress }: Props) {
       </View>
 
       <Text numberOfLines={1} style={styles.brand}>{item.brand || ''}</Text>
-      <Text numberOfLines={2} style={styles.name}>{item.name}</Text>
+      <Text numberOfLines={1} style={styles.name}>{item.name}</Text>
 
       {item.available ? (
         <Text numberOfLines={1} style={[styles.price, !item.bestPrice?.verified && styles.priceMuted]}>
@@ -65,7 +66,6 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   imageWrap: {
-    height: 150,
     borderRadius: 12,
     backgroundColor: '#FFFFFF',
     overflow: 'hidden',

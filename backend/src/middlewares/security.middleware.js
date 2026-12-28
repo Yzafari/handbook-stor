@@ -73,8 +73,8 @@ export function csrfProtect(req, res, next) {
     return res.status(403).json({
       success: false,
       code: 'FORBIDDEN',
-      message: 'Invalid CSRF token',
-      error: { code: 'FORBIDDEN', message: 'Invalid CSRF token', requestId: req.requestId },
+      message: 'نشست امنیتی نامعتبر است. صفحه را تازه‌سازی کنید.',
+      error: { code: 'FORBIDDEN', message: 'نشست امنیتی نامعتبر است. صفحه را تازه‌سازی کنید.', requestId: req.requestId },
     });
   }
 

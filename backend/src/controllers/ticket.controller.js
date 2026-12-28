@@ -23,8 +23,19 @@ export const getMyTicketHandler = asyncHandler(async (req, res) => {
   return ok(res, ticket, 'ticket');
 });
 
-export const getTicketByTrackingCodeHandler = asyncHandler(async (req, res) => {
-  const ticket = await svc.getTicketByTrackingCode(req.params.tracking_code || req.params.trackingCode);
+// GET /tickets/:id for the owner (used by clients calling /api/tickets/:id).
+// Unknown ids fall back to the public tracking-code lookup.
+export const getTicketByIdOrTrackingCodeHandler = asyncHandler(async (req, res) => {
+  const value = req.params.tracking_code || req.params.id;
+  if (req.user?.id) {
+    try {
+      const ticket = await svc.getTicketForUser(req.user.id, value);
+      return ok(res, ticket, 'ticket');
+    } catch (error) {
+      if (error?.status !== 404) throw error;
+    }
+  }
+  const ticket = await svc.getTicketByTrackingCode(value);
   return ok(res, ticket, 'ticket');
 });
 

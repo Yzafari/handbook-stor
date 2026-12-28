@@ -90,7 +90,7 @@ export default function MarketProduct() {
       </div>
 
       <div className="text-sm text-slate-600 dark:text-slate-300">
-        <span>تماس با پشتیبانی: 08346524465</span>
+        <a href="tel:08346524465" className="font-bold text-violet-600">پشتیبانی فروش</a>
       </div>
 
       <div className="grid gap-5 lg:grid-cols-3">
@@ -103,10 +103,6 @@ export default function MarketProduct() {
             )}
           </div>
           <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
-            <div>
-              <dt className="text-xs text-slate-500 dark:text-slate-400">دسته‌بندی</dt>
-              <dd className="mt-0.5 font-semibold text-slate-800 dark:text-slate-100">{product.category?.name || '—'}</dd>
-            </div>
             <div>
               <dt className="text-xs text-slate-500 dark:text-slate-400">برند</dt>
               <dd className="mt-0.5 font-semibold text-slate-800 dark:text-slate-100">{product.brand || '—'}</dd>
@@ -160,7 +156,14 @@ export default function MarketProduct() {
                         className="w-20 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950"
                       />
                       <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                        جمع کل: {toPersianDigits((Number(listing.price?.amount ?? listing.price ?? 0) * (Number(quantities[key]) || 1)).toLocaleString('fa-IR'))}
+                        قیمت واحد: {formatMarketPrice(listing.price)}
+                      </span>
+                      <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                        قیمت کل: {formatMarketPrice({
+                          amount: String(Number(listing.price?.amount ?? 0) * (Number(quantities[key]) || 1)),
+                          currency: listing.price?.currency || 'IRR',
+                          verified: listing.price?.verified !== false,
+                        })}
                       </span>
                       <Button
                         type="button"

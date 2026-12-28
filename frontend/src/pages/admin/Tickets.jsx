@@ -345,7 +345,7 @@ export default function Tickets() {
                   <tr
                     key={ticket.id}
                     style={{
-                      background: unread ? 'var(--bubble-user-bg)' : 'transparent',
+                      background: unread ? 'var(--row-unread-bg)' : 'transparent',
                       borderTop: '1px solid var(--border)',
                       color: 'var(--text)',
                     }}

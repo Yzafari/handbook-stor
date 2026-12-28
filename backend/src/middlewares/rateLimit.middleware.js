@@ -29,7 +29,7 @@ const globalLimiter = jsonLimiter({
   // Mobile users share carrier NAT addresses, so this is a per-IP abuse guard,
   // not a per-user quota. Tune with the load test in tests/load/search.js.
   max: Number(process.env.RATE_LIMIT_GLOBAL_MAX) || 3000,
-  message: 'Too many requests, please try again later',
+  message: 'تعداد درخواست‌ها بیش از حد مجاز است؛ کمی بعد دوباره تلاش کنید',
 });
 
 // Credential attempts (login/register/password change).
@@ -81,7 +81,7 @@ const paymentLimiter = jsonLimiter({
   name: 'payment',
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 20, // limit each IP to 20 requests per windowMs
-  message: 'Too many payment requests, please try again later',
+  message: 'تعداد درخواست‌های پرداخت بیش از حد مجاز است؛ کمی بعد دوباره تلاش کنید',
 });
 
 // User-submitted safety messages that reach a human on Bale; keep this small.

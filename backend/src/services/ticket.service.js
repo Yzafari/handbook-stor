@@ -148,7 +148,7 @@ function normalizeAttachment(body = {}) {
 export async function createTicket(body = {}, userId = null) {
   const subject = String(body.subject || '').trim();
   const message = String(body.message || body.body || '').trim();
-  if (!subject || !message) throw new AppError(400, 'VALIDATION_ERROR', 'subject و message الزامی هستند');
+  if (!subject || !message) throw new AppError(400, 'VALIDATION_ERROR', 'موضوع و متن تیکت الزامی است.');
   const category = body.category || 'Other';
   const guestIdentifier = body.guest_identifier || body.guestIdentifier || null;
   const attachment = normalizeAttachment(body);
@@ -259,12 +259,14 @@ export async function getTicketByTrackingCode(code) {
     },
   });
   if (!ticket) throw new AppError(404, 'NOT_FOUND', 'تیکت یافت نشد');
-  return ticket;
+  const senderNames = await loadSenderNames(ticket.messages, ticket.user);
+  // Same public shape as the list and owner-detail endpoints.
+  return serializeTicket(ticket, { unreadRole: 'user', senderNames });
 }
 
 export async function addMessageToTicket(ticketId, body, senderType, senderId) {
   const message = String(body.message || body.body || '').trim();
-  if (!message) throw new AppError(400, 'VALIDATION_ERROR', 'message الزامی است');
+  if (!message) throw new AppError(400, 'VALIDATION_ERROR', 'متن پیام الزامی است.');
   const ticket = await prisma.supportTicket.findUnique({
     where: { id: ticketId },
     include: { user: { select: { id: true, name: true } } },
