@@ -34,6 +34,8 @@ import BillPayment from '../pages/BillPayment.jsx';
 import Market from '../pages/Market.jsx';
 import MarketProduct from '../pages/MarketProduct.jsx';
 import MarketCart from '../pages/MarketCart.jsx';
+import OrderPay from '../pages/market/OrderPay.jsx';
+import InvoiceView from '../pages/market/InvoiceView.jsx';
 import BuyerMarketOrders from '../pages/MarketOrders.jsx';
 import UserOrders from '../pages/UserOrders.jsx';
 import UserOrderDetail from '../pages/UserOrderDetail.jsx';
@@ -113,6 +115,8 @@ export function AppRoutes() {
 
           <Route path="/market" element={<Market />} />
           <Route path="/market/cart" element={<MarketCart />} />
+          <Route path="/market/orders/:id/pay" element={<OrderPay />} />
+          <Route path="/market/orders/:id/invoice" element={<InvoiceView />} />
           <Route path="/market/orders" element={<BuyerMarketOrders />} />
           <Route path="/user/orders" element={<UserOrders />} />
           <Route path="/user/orders/:id" element={<UserOrderDetail />} />

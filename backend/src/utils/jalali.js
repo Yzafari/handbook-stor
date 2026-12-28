@@ -70,3 +70,24 @@ export function formatTehranJalaliDateTime(date) {
     return '';
   }
 }
+
+export function getJalaliParts(date = new Date()) {
+  const tz = 'Asia/Tehran';
+  const fmtDate = new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' });
+  const fmtTime = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false });
+  const parts = fmtDate.formatToParts(date instanceof Date ? date : new Date(date));
+  const get = (type) => String(parts.find((p) => p.type === type)?.value || '').padStart(2, '0');
+  const year = get('year');
+  const month = get('month');
+  const day = get('day');
+  const timeParts = fmtTime.formatToParts(date instanceof Date ? date : new Date(date));
+  const hour = String(timeParts.find((p) => p.type === 'hour')?.value || '00').padStart(2, '0');
+  const minute = String(timeParts.find((p) => p.type === 'minute')?.value || '00').padStart(2, '0');
+  return {
+    year: Number(year),
+    month: Number(month),
+    day: Number(day),
+    jalaliDate: `${year}/${month}/${day}`,
+    time: `${hour}:${minute}`,
+  };
+}

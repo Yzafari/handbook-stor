@@ -9,6 +9,7 @@ import { computeOrderTotals, normalizeIranPhone, commissionRateBpFromPercent } f
 import { canTransition, getAllowedTransitions, ORDER_STATES } from './market.order-state.js';
 import { getPurchaseAccess } from './market.access.js';
 import { getTrialDays } from './market.settings.service.js';
+import { issueInvoiceForOrder } from './market.invoices.service.js';
 import { MARKET_TERMS } from './market.terms.js';
 
 function toDecimalString(value) {
@@ -1147,4 +1148,36 @@ export async function getUserOrderTracking(userId, orderId) {
     status: order.status,
     history,
   };
+}
+export async function mockPayOrder(orderId, actor = null) {
+  return prisma.$transaction(async (tx) => {
+    const order = await tx.marketOrder.findUnique({
+      where: { id: orderId },
+      include: { sellerOrders: { include: { items: true } } },
+    });
+    if (!order) throw new AppError(404, 'ORDER_NOT_FOUND', 'سفارش یافت نشد.');
+    if (order.status === 'PAID') throw new AppError(400, 'ORDER_ALREADY_PAID', 'این سفارش قبلاً پرداخت شده است.');
+
+    const ref = 'SBX-' + Math.random().toString(36).slice(2, 10).toUpperCase();
+    const now = new Date();
+    await tx.marketOrder.update({
+      where: { id: orderId },
+      data: {
+        status: 'PAID',
+        paymentAuthority: 'sandbox',
+        paymentRefId: ref,
+        paidAt: now,
+        statusChangedAt: now,
+        statusChangedBy: actor?.id ?? null,
+      },
+    });
+
+    const updated = await tx.marketOrder.findUnique({
+      where: { id: orderId },
+      include: { sellerOrders: { include: { items: true } }, buyer: true },
+    });
+
+    const invoice = await issueInvoiceForOrder(tx, updated);
+    return { paymentReference: ref, invoiceCode: invoice.invoiceCode, orderId };
+  });
 }

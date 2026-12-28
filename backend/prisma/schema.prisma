@@ -974,10 +974,32 @@ model MarketOrder {
   updatedAt        DateTime            @updatedAt
   sellerOrders     MarketSellerOrder[]
   buyer            User                @relation(fields: [buyerId], references: [id], onDelete: Restrict)
+  invoice          MarketInvoice?
 
   @@index([buyerId, createdAt])
   @@index([status, createdAt])
   @@index([paymentAuthority])
+}
+
+model MarketInvoice {
+  id               Int      @id @default(autoincrement())
+  orderId          String   @unique
+  order            MarketOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  invoiceCode      String   @unique
+  systemUid        String   @unique
+  jalaliDate       String
+  time             String
+  subtotalToman    Int
+  discountToman    Int      @default(0)
+  vatToman         Int      @default(0)
+  shippingToman    Int      @default(0)
+  totalToman       Int
+  totalTomanWords  String
+  paymentStatus    String
+  paymentMethod    String?
+  paymentReference String?
+  paidAtJalali     String?
+  createdAt        DateTime @default(now())
 }
 
 model MarketOrderStatusLog {

@@ -10,6 +10,7 @@ import {
   createPurchaseRequest,
   getDefaultCart,
   getMarketTerms,
+  listMyOrders,
   removeCartItem,
   updateCartItem,
 } from '../services/market-buyer.service.js';
@@ -49,6 +50,7 @@ export default function MarketCart() {
   const [submitting, setSubmitting] = useState(false);
   const [orderError, setOrderError] = useState('');
   const [createdOrder, setCreatedOrder] = useState(null);
+  const [lastOrder, setLastOrder] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -60,6 +62,13 @@ export default function MarketCart() {
       ]);
       setCart(cartData);
       setTerms(termsData);
+      try {
+        const orders = await listMyOrders('active', 1, 5);
+        const first = (orders.items || [])[0];
+        setLastOrder(first || null);
+      } catch {
+        setLastOrder(null);
+      }
     } catch (err) {
       setError(getErrorMessage(err, 'دریافت سبد خرید ناموفق بود.'));
     } finally {
@@ -173,6 +182,17 @@ export default function MarketCart() {
             <CheckCircle2 className="size-5" /> درخواست خرید {createdOrder.orderNumber} با موفقیت ثبت شد.
           </p>
           <Button type="button" className="text-xs" onClick={() => navigate('/market/orders')}>مشاهده سفارش‌های من</Button>
+        </div>
+      )}
+
+      {lastOrder && (
+        <div className="market-card p-4 mt-4 border border-slate-200 rounded-2xl">
+          <div className="text-sm text-slate-600 dark:text-slate-300">آخرین سفارش: {lastOrder.code} — {lastOrder.status === 'PAID' ? 'پرداخت‌شده' : 'در انتظار پرداخت'}</div>
+          {lastOrder.status === 'PAID' ? (
+            <Button className="mt-2" onClick={() => navigate(`/market/orders/${lastOrder.id}/invoice`)}>دریافت فاکتور رسمی</Button>
+          ) : (
+            <Button className="mt-2" onClick={() => navigate(`/market/orders/${lastOrder.id}/pay`)}>پرداخت سفارش</Button>
+          )}
         </div>
       )}
 

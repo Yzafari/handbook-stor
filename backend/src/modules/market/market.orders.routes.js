@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import prisma from '../../config/database.js';
 import { z } from 'zod';
 import { authenticate } from '../../middlewares/auth.middleware.js';
 import { validate } from '../../middlewares/validation.middleware.js';
@@ -25,7 +26,9 @@ import {
   deliverOrderByAdmin,
   getUserOrderTracking,
   shipOrderBySeller,
+  mockPayOrder,
 } from './market.orders.service.js';
+import { getInvoiceForOrder } from './market.invoices.service.js';
 
 const toAsciiDigits = (value) =>
   typeof value === 'string'
@@ -287,6 +290,46 @@ router.get(
   asyncHandler(async (req, res) => {
     const result = await getUserOrderTracking(req.user.id, req.params.id);
     return ok(res, result);
+  }),
+);
+
+router.post(
+  '/orders/:id/mock-pay',
+  authenticate,
+  validate({ params: idParamsSchema }),
+  asyncHandler(async (req, res) => {
+    if (process.env.NODE_ENV === 'production' && process.env.ENABLE_SANDBOX_PAYMENT !== 'true') {
+      return res.status(403).json({ message: 'پرداخت آزمایشی در محیط تولید غیرفعال است.' });
+    }
+    const result = await mockPayOrder(req.params.id, req.user);
+    return ok(res, result, 'پرداخت با موفقیت ثبت شد.');
+  }),
+);
+
+router.get(
+  '/orders/:id/invoice',
+  authenticate,
+  validate({ params: idParamsSchema }),
+  asyncHandler(async (req, res) => {
+    const order = await prisma.marketOrder.findUnique({ where: { id: req.params.id }, select: { buyerId: true } });
+    if (!order) throw new Error('سفارش یافت نشد.');
+    const isAdmin = req.user?.role === 'ADMIN' || req.user?.role === 'SUPER_ADMIN';
+    if (!isAdmin && order.buyerId !== req.user.id) {
+      return res.status(403).json({ message: 'شما اجازه دسترسی به این فاکتور را ندارید.' });
+    }
+    const invoice = await getInvoiceForOrder(req.params.id, isAdmin);
+    return ok(res, invoice);
+  }),
+);
+
+router.get(
+  '/admin/orders/:id/invoice',
+  authenticate,
+  authorizeRoles('ADMIN', 'SUPER_ADMIN'),
+  validate({ params: idParamsSchema }),
+  asyncHandler(async (req, res) => {
+    const invoice = await getInvoiceForOrder(req.params.id, true);
+    return ok(res, invoice);
   }),
 );
 
