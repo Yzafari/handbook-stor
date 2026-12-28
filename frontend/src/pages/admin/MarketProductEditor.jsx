@@ -17,6 +17,7 @@ export default function MarketProductEditor() {
   const [error, setError] = useState('');
 
   const [stores, setStores] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [variantForm, setVariantForm] = useState({ modelCode: '', title: '' });
   const [selectedVariantId, setSelectedVariantId] = useState('');
   const [offerForm, setOfferForm] = useState({ id: '', storeId: '', price: '', stock: '', minOrderQuantity: '1', leadTimeDays: '', status: 'ACTIVE' });
@@ -68,7 +69,16 @@ export default function MarketProductEditor() {
     }
   }, []);
 
-  useEffect(() => { loadProducts(); loadStores(); }, [loadProducts, loadStores]);
+  const loadCategories = useCallback(async () => {
+    try {
+      const res = await api.get('/v1/market/admin/categories', { headers: authHeaders() });
+      setCategories(res.data?.data || res.data || []);
+    } catch (err) {
+      setError(getErrorMessage(err, 'دریافت دسته‌بندی‌ها ناموفق بود.'));
+    }
+  }, []);
+
+  useEffect(() => { loadProducts(); loadStores(); loadCategories(); }, [loadProducts, loadStores, loadCategories]);
   useEffect(() => { if (selectedId) loadProductDetail(selectedId); }, [selectedId, loadProductDetail]);
 
   const saveProduct = async () => {
@@ -116,6 +126,7 @@ export default function MarketProductEditor() {
 
   const deleteVariant = async (id) => {
     if (!id) return;
+    if (!window.confirm('این مدل و همه پیشنهادهایش حذف شود؟')) return;
     setError('');
     try {
       await api.delete(`/v1/market/admin/variants/${id}`, { headers: authHeaders() });
@@ -210,7 +221,10 @@ export default function MarketProductEditor() {
             <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="نام کالا" className="rounded-xl border px-3 py-2 text-sm" />
             <input value={form.brand} onChange={(e) => setForm({ ...form, brand: e.target.value })} placeholder="برند" className="rounded-xl border px-3 py-2 text-sm" />
             <textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="توضیحات" className="rounded-xl border px-3 py-2 text-sm sm:col-span-2" rows={3} />
-            <input value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })} placeholder="شناسه دسته‌بندی" className="rounded-xl border px-3 py-2 text-sm" />
+            <select value={form.categoryId || ''} onChange={(e) => setForm({ ...form, categoryId: e.target.value })} className="rounded-xl border px-3 py-2 text-sm">
+              <option value="">بدون دسته</option>
+              {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
             <div className="flex items-center gap-3">
               {uploadPreview && <img src={uploadPreview} alt="پیش‌نمایش" className="h-20 w-20 object-contain rounded-xl border" onError={(e) => { e.currentTarget.src = '/photos/placeholder.png'; }} />}
               <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setImageFile(e.target.files?.[0] || null)} />
@@ -225,7 +239,7 @@ export default function MarketProductEditor() {
                 <div className="mb-2 flex flex-wrap gap-2">
                   {variants.map((v) => (
                     <button key={v.id} type="button" onClick={() => setSelectedVariantId(v.id)} className={`rounded-lg border px-3 py-1.5 text-xs ${selectedVariantId === v.id ? 'border-violet-500 bg-violet-50' : 'border-slate-200'}`}>
-                      {v.modelCode} {v.title ? `- ${v.title}` : ''}
+                      {v.modelCode} {v.title ? `- ${v.title}` : ''} — پیشنهاد: {(v.listings || []).length}
                     </button>
                   ))}
                   {variants.length === 0 && <p className="text-xs text-slate-500">مدلی ثبت نشده است.</p>}

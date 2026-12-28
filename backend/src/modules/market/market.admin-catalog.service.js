@@ -170,8 +170,10 @@ export async function deleteAdminProduct(id, actor = null) {
 export async function createAdminVariant(productId, payload = {}, actor = null) {
   const product = await prisma.marketProduct.findUnique({ where: { id: productId }, select: { id: true } });
   if (!product) throw new AppError(404, 'PRODUCT_NOT_FOUND', 'محصول یافت نشد');
-  const modelCode = String(payload.modelCode || 'DEFAULT').trim();
+  const modelCode = String(payload.modelCode || '').trim();
   if (!modelCode) throw new AppError(400, 'VALIDATION_ERROR', 'کد مدل الزامی است.');
+  const duplicate = await prisma.marketProductVariant.findFirst({ where: { productId, modelCode } });
+  if (duplicate) throw new AppError(409, 'DUPLICATE_MODEL_CODE', 'این کد مدل قبلاً در این محصول ثبت شده است.');
   const variant = await prisma.marketProductVariant.create({
     data: {
       productId,
@@ -190,7 +192,13 @@ export async function updateAdminVariant(variantId, payload = {}, actor = null) 
   const existing = await prisma.marketProductVariant.findUnique({ where: { id: variantId } });
   if (!existing) throw new AppError(404, 'VARIANT_NOT_FOUND', 'مدل کالا یافت نشد');
   const data = {};
-  if (payload.modelCode !== undefined) data.modelCode = String(payload.modelCode).trim();
+  if (payload.modelCode !== undefined) {
+    const modelCode = String(payload.modelCode).trim();
+    if (!modelCode) throw new AppError(400, 'VALIDATION_ERROR', 'کد مدل الزامی است.');
+    const duplicate = await prisma.marketProductVariant.findFirst({ where: { productId: existing.productId, modelCode, id: { not: variantId } } });
+    if (duplicate) throw new AppError(409, 'DUPLICATE_MODEL_CODE', 'این کد مدل قبلاً در این محصول ثبت شده است.');
+    data.modelCode = modelCode;
+  }
   if (payload.title !== undefined) data.title = String(payload.title || '').trim() || null;
   if (payload.specs !== undefined) data.specs = payload.specs || null;
   const updated = await prisma.marketProductVariant.update({ where: { id: variantId }, data });
@@ -219,13 +227,18 @@ export async function createAdminOffer(variantId, payload = {}, actor = null) {
   const storeId = String(payload.storeId || '').trim();
   if (!storeId) throw new AppError(400, 'VALIDATION_ERROR', 'فروشگاه داخلی الزامی است.');
   if (payload.price === undefined || payload.price === null) throw new AppError(400, 'VALIDATION_ERROR', 'قیمت الزامی است.');
+  const price = Number(payload.price);
+  if (!Number.isInteger(price) || price <= 0) throw new AppError(400, 'VALIDATION_ERROR', 'قیمت تومان باید عدد مثبت باشد.');
   const stock = Number(payload.stock ?? 0);
+  if (!Number.isInteger(stock) || stock < 0) throw new AppError(400, 'VALIDATION_ERROR', 'موجودی نامعتبر است.');
+  const store = await prisma.marketStore.findUnique({ where: { id: storeId }, select: { id: true, status: true } });
+  if (!store || store.status !== 'APPROVED') throw new AppError(400, 'STORE_INVALID', 'فروشگاه داخلی معتبر نیست.');
   const offer = await prisma.marketListing.create({
     data: {
       productId: variant.productId,
       variantId: variant.id,
       storeId,
-      price: String(payload.price),
+      price: String(price),
       currency: 'IRR',
       inventoryQuantity: Number.isFinite(stock) ? Math.max(0, Math.trunc(stock)) : 0,
       minOrderQuantity: Number(payload.minOrderQuantity ?? 1) || 1,
@@ -249,12 +262,15 @@ export async function updateAdminOffer(offerId, payload = {}, actor = null) {
   if (payload.storeId !== undefined) data.storeId = String(payload.storeId);
   if (payload.variantId !== undefined) data.variantId = payload.variantId ? String(payload.variantId) : null;
   if (payload.price !== undefined) {
-    data.price = String(payload.price);
+    const price = Number(payload.price);
+    if (!Number.isInteger(price) || price <= 0) throw new AppError(400, 'VALIDATION_ERROR', 'قیمت تومان باید عدد مثبت باشد.');
+    data.price = String(price);
     data.priceVerified = true;
     data.lastPriceUpdate = new Date();
   }
   if (payload.stock !== undefined) {
     const stock = Number(payload.stock);
+    if (!Number.isInteger(stock) || stock < 0) throw new AppError(400, 'VALIDATION_ERROR', 'موجودی نامعتبر است.');
     data.inventoryQuantity = Number.isFinite(stock) ? Math.max(0, Math.trunc(stock)) : existing.inventoryQuantity;
     data.availability = data.inventoryQuantity > 0 ? 'IN_STOCK' : 'OUT_OF_STOCK';
     if (data.inventoryQuantity <= 0) data.status = 'UNAVAILABLE';

@@ -32,15 +32,19 @@ export default function MarketProduct() {
   const [error, setError] = useState('');
   const [addingId, setAddingId] = useState(null);
   const [quantities, setQuantities] = useState({});
+  const [supportPhone, setSupportPhone] = useState('08346524465');
 
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const [detail, listingItems] = await Promise.all([
+      const { fetchPublicCompanySettings } = await import('../services/market.service.js');
+      const [detail, listingItems, settings] = await Promise.all([
         getMarketProduct(id),
         getMarketProductListings(id),
+        fetchPublicCompanySettings().catch(() => ({})),
       ]);
+      setSupportPhone(settings?.supportPhone || '08346524465');
       setProduct(detail);
       setListings(listingItems);
       const initialQuantities = {};
@@ -92,7 +96,7 @@ export default function MarketProduct() {
       </div>
 
       <div className="text-sm text-slate-600 dark:text-slate-300">
-        <a href="tel:08346524465" className="font-bold text-violet-600">پشتیبانی فروش</a>
+        <a href={`tel:${supportPhone}`} className="font-bold text-violet-600">پشتیبانی فروش</a>
       </div>
 
       <div className="grid gap-5 lg:grid-cols-3">

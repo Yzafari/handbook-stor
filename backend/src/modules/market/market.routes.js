@@ -10,6 +10,7 @@ import paymentRouter from './market.payment.routes.js';
 import sellerOrdersRouter from './market.seller-orders.routes.js';
 import sellerProductsRouter from './market.seller-products.routes.js';
 import categoriesRouter from './market.categories.routes.js';
+import companySettingsRouter from './market.company-settings.routes.js';
 import adminInventoryRouter from './market.admin-inventory.routes.js';
 import adminProductsRouter from './market.admin-products.routes.js';
 import adminCatalogRouter from './market.admin-catalog.routes.js';
@@ -52,6 +53,7 @@ router.use('/', adminCatalogRouter);
 router.use('/', adminProductsRouter);
 router.use('/', settlementsRouter);
 router.use('/', categoriesRouter);
+router.use('/', companySettingsRouter);
 router.use('/', adminInventoryRouter);
 router.use('/', sellersRouter);
 

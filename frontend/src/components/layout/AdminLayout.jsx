@@ -103,6 +103,18 @@ const ADMIN_NAVIGATION = [
     icon: FolderTree
   },
   {
+    to: '/admin/market/categories',
+    label: 'دسته‌بندی محصولات',
+    icon: FolderTree,
+    superAdminOnly: true
+  },
+  {
+    to: '/admin/company-settings',
+    label: 'تنظیمات شرکت',
+    icon: Settings,
+    superAdminOnly: true
+  },
+  {
     to: '/admin/reports',
     label: 'گزارش‌های مالی',
     icon: BarChart3

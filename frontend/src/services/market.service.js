@@ -168,6 +168,21 @@ export async function fetchAdminSettings() {
   return response.data?.data ?? {};
 }
 
+export async function fetchPublicCompanySettings() {
+  const response = await api.get('/v1/market/company-settings/public');
+  return response.data?.data ?? {};
+}
+
+export async function fetchAdminCompanySettings() {
+  const response = await api.get('/v1/market/admin/company-settings');
+  return response.data?.data ?? {};
+}
+
+export async function updateAdminCompanySettings(data) {
+  const response = await api.put('/v1/market/admin/company-settings', data);
+  return response.data?.data;
+}
+
 export async function updateAdminSetting(key, value) {
   const response = await api.put('/v1/market/admin/settings', { key, value });
   return response.data?.data;
