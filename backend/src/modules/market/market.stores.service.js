@@ -915,8 +915,8 @@ export async function publishApplicationItems(tx, store, items, actor) {
       status: stock > 0 ? 'ACTIVE' : 'UNAVAILABLE',
       lastPriceUpdate: new Date(),
     };
-    const existing = await tx.marketListing.findUnique({
-      where: { productId_storeId: { productId: product.id, storeId: store.id } },
+    const existing = await tx.marketListing.findFirst({
+      where: { productId: product.id, storeId: store.id, variantId: null },
       select: { id: true },
     });
     if (existing) {

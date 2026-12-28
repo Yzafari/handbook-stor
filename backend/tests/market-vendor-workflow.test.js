@@ -79,9 +79,13 @@ function makeTx() {
       },
     },
     marketListing: {
+      findFirst: async ({ where }) => state.listings.find(
+        (l) => l.productId === where.productId
+          && l.storeId === where.storeId,
+      ) || null,
       findUnique: async ({ where }) => state.listings.find(
-        (l) => l.productId === where.productId_storeId.productId
-          && l.storeId === where.productId_storeId.storeId,
+        (l) => l.productId === where.productId_storeId?.productId
+          && l.storeId === where.productId_storeId?.storeId,
       ) || null,
       create: async ({ data }) => {
         if (state.failOnListingCreate) throw new Error('listing create failed');

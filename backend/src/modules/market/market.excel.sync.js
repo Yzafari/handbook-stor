@@ -96,22 +96,32 @@ export async function syncStoredExcelToShop() {
 
       const priceNum = Number(r.price);
       const stockNum = Number(r.stock);
-      await prisma.marketListing.upsert({
-        where: { productId_storeId: { productId: product.id, storeId: store.id } },
-        update: {
-          price: Number.isFinite(priceNum) ? priceNum : undefined,
-          inventoryQuantity: Number.isFinite(stockNum) ? stockNum : undefined,
-        },
-        create: {
-          productId: product.id,
-          storeId: store.id,
-          price: Number.isFinite(priceNum) ? priceNum : 0,
-          currency: 'IRR',
-          status: 'ACTIVE',
-          inventoryQuantity: Number.isFinite(stockNum) ? stockNum : 0,
-          priceVerified: true,
-        },
+      const existingListing = await prisma.marketListing.findFirst({
+        where: { productId: product.id, storeId: store.id, variantId: null },
+        select: { id: true },
       });
+      if (existingListing) {
+        await prisma.marketListing.update({
+          where: { id: existingListing.id },
+          data: {
+            price: Number.isFinite(priceNum) ? priceNum : undefined,
+            inventoryQuantity: Number.isFinite(stockNum) ? stockNum : undefined,
+          },
+        });
+      } else {
+        await prisma.marketListing.create({
+          data: {
+            productId: product.id,
+            storeId: store.id,
+            variantId: null,
+            price: Number.isFinite(priceNum) ? priceNum : 0,
+            currency: 'IRR',
+            status: 'ACTIVE',
+            inventoryQuantity: Number.isFinite(stockNum) ? stockNum : 0,
+            priceVerified: true,
+          },
+        });
+      }
     }
   }
 

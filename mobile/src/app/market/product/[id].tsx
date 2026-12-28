@@ -423,10 +423,7 @@ export default function MarketProductDetailScreen() {
                   <View style={[styles.sellerHeader, { flexDirection: rowDirection }]}>
                     <View style={styles.sellerStoreInfo}>
                       <Text style={[styles.sellerName, { color: ui.text, textAlign }]}>
-                        {listing.store.name}
-                      </Text>
-                      <Text style={[styles.sellerMeta, { color: ui.muted, textAlign }]}>
-                        {MARKET_TEXTS.storeCode}: {listing.store.code}
+                        فروشنده: هندبوک توزیع
                       </Text>
                     </View>
                     {index === 0 && listing.price.verified && (
@@ -437,17 +434,6 @@ export default function MarketProductDetailScreen() {
                       </View>
                     )}
                   </View>
-
-                  {!!(listing.store.province || listing.store.city) && (
-                    <Text style={[styles.sellerMeta, { color: ui.muted, textAlign }]}>
-                      {[listing.store.province, listing.store.city].filter(Boolean).join('، ')}
-                    </Text>
-                  )}
-                  {!!listing.store.address && (
-                    <Text style={[styles.sellerMeta, { color: ui.muted, textAlign }]}>
-                      {listing.store.address}
-                    </Text>
-                  )}
 
                   <Text
                     style={[

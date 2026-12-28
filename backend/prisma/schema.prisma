@@ -752,6 +752,7 @@ model MarketListing {
   inventoryQuantity Int                  @default(0)
   minOrderQuantity  Int                  @default(1)
   availability      MarketAvailability   @default(ON_REQUEST)
+  leadTimeDays      Int?
   priceVerified     Boolean              @default(false)
   lastPriceUpdate   DateTime?
   status            MarketListingStatus  @default(DRAFT)

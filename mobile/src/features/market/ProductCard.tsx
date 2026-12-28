@@ -13,6 +13,10 @@ type Props = {
 };
 
 function formatCardPrice(item: MarketProductCardType): string {
+  if (item.minPriceToman != null && item.maxPriceToman != null && item.minPriceToman !== item.maxPriceToman) {
+    const toman = Math.round(item.minPriceToman / 10);
+    return `از ${InputNormalizer.formatToman(toman).replace(' تومان', '')}`;
+  }
   const price = item.bestPrice;
   if (!price || !price.verified || price.amount === null) return MARKET_TEXTS.priceInquiry;
   const amount = Number(price.amount);
