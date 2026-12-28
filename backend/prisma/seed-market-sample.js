@@ -32,11 +32,12 @@ async function main() {
       update: { name: s.name, brand: s.brand, description: s.description, images: [s.image], ownerStoreId: store.id, categoryId: category.id, isActive: true },
       create: { code: s.code, name: s.name, brand: s.brand, description: s.description, images: [s.image], ownerStoreId: store.id, categoryId: category.id, isActive: true },
     });
-    await prisma.marketListing.upsert({
-      where: { productId_storeId_variantId: { productId: product.id, storeId: store.id, variantId: null } },
-      update: { price: s.price, inventoryQuantity: s.stock, status: 'ACTIVE', priceVerified: true, availability: 'IN_STOCK' },
-      create: { productId: product.id, storeId: store.id, price: s.price, currency: 'IRR', status: 'ACTIVE', inventoryQuantity: s.stock, priceVerified: true, availability: 'IN_STOCK' },
-    });
+    const existingListing = await prisma.marketListing.findFirst({ where: { productId: product.id, storeId: store.id, variantId: null } });
+    if (existingListing) {
+      await prisma.marketListing.update({ where: { id: existingListing.id }, data: { price: s.price, inventoryQuantity: s.stock, status: 'ACTIVE', priceVerified: true, availability: 'IN_STOCK' } });
+    } else {
+      await prisma.marketListing.create({ data: { productId: product.id, storeId: store.id, price: s.price, currency: 'IRR', status: 'ACTIVE', inventoryQuantity: s.stock, priceVerified: true, availability: 'IN_STOCK' } });
+    }
   }
 
   console.log('Sample store seeded.');

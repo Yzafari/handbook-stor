@@ -1,10 +1,10 @@
 import React from 'react';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
-import { AppScreen, Card } from '../../../features/common/AppScreen';
-import { useDesignTokens } from '../../../core/theme/useDesignTokens';
-import { getUi } from '../../../core/theme/gridhandUi';
-import { getOrderInvoice } from '../../../core/network/market';
+import { AppScreen, Card } from '../../../../features/common/AppScreen';
+import { useDesignTokens } from '../../../../core/theme/useDesignTokens';
+import { getUi } from '../../../../core/theme/gridhandUi';
+import { getOrderInvoice } from '../../../../core/network/market';
 
 export default function InvoiceScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();

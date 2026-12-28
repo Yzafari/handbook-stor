@@ -1,10 +1,10 @@
 import React from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { AppScreen, Card } from '../../../features/common/AppScreen';
-import { useDesignTokens } from '../../../core/theme/useDesignTokens';
-import { getUi, type Ui } from '../../../core/theme/gridhandUi';
-import { getMyOrder, mockPayOrder } from '../../../core/network/market';
+import { AppScreen, Card } from '../../../../features/common/AppScreen';
+import { useDesignTokens } from '../../../../core/theme/useDesignTokens';
+import { getUi, type Ui } from '../../../../core/theme/gridhandUi';
+import { getMyOrder, mockPayOrder } from '../../../../core/network/market';
 
 export default function OrderPayScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();

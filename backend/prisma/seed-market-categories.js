@@ -26,8 +26,9 @@ async function main() {
   let alreadyExisted = 0;
 
   for (const [index, name] of categories.entries()) {
+    const slug = `market-cat-${index + 1}`;
     const existing = await prisma.marketCategory.findFirst({
-      where: { name, parentId: null },
+      where: { slug },
     });
 
     if (existing) {
@@ -36,7 +37,7 @@ async function main() {
     }
 
     await prisma.marketCategory.create({
-      data: { name, sortOrder: index + 1, isActive: true },
+      data: { name, slug, sortOrder: index + 1, isActive: true },
     });
     created += 1;
   }
