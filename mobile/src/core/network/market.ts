@@ -476,6 +476,20 @@ export async function cancelOrder(id: string): Promise<MarketOrder> {
   return response.data.data as MarketOrder;
 }
 
+export async function mockPayOrder(id: string): Promise<{ paymentReference: string; invoiceCode: string }> {
+  const response = await api.post(
+    `/market/orders/${encodeURIComponent(id)}/mock-pay`
+  );
+  return response.data.data as { paymentReference: string; invoiceCode: string };
+}
+
+export async function getOrderInvoice(id: string): Promise<any> {
+  const response = await api.get(
+    `/market/orders/${encodeURIComponent(id)}/invoice`
+  );
+  return response.data.data;
+}
+
 export async function getMarketTerms(): Promise<MarketTerms> {
   const response = await api.get('/market/terms');
   return response.data.data as MarketTerms;
