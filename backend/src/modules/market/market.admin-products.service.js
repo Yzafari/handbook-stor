@@ -75,7 +75,6 @@ export async function listAdminProducts(query = {}) {
         isFeatured: true,
         isPromoted: true,
         createdAt: true,
-        ownerStore: { select: { id: true, name: true, slug: true } },
         listings: { select: { price: true }, take: 1, orderBy: { price: 'asc' } },
       },
     }),

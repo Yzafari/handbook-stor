@@ -7,7 +7,7 @@ import { z } from 'zod';
 import asyncHandler from '../../utils/asyncHandler.util.js';
 import { uploadProductImage } from '../../middlewares/upload.middleware.js';
 import * as svc from './market.admin-catalog.service.js';
-import { ok, created } from '../../utils/response.util.js';
+import { ok, created, AppError } from '../../utils/response.util.js';
 
 const router = Router();
 const idParam = z.object({ id: z.string().trim().min(1).max(128) });
@@ -46,13 +46,13 @@ router.post('/admin/products/:id/image', authenticate, authorizeRoles('SUPER_ADM
     await runUpload(req, res);
   } catch (err) {
     if (err instanceof multer.MulterError) {
-      if (err.code === 'LIMIT_FILE_SIZE') throw new (require('../../utils/response.util.js').AppError)(413, 'PAYLOAD_TOO_LARGE', 'حجم فایل بیش از حد مجاز است');
-      throw new (require('../../utils/response.util.js').AppError)(400, 'UPLOAD_ERROR', 'بارگذاری فایل ناموفق بود');
+      if (err.code === 'LIMIT_FILE_SIZE') throw new AppError(413, 'PAYLOAD_TOO_LARGE', 'حجم فایل بیش از حد مجاز است');
+      throw new AppError(400, 'UPLOAD_ERROR', 'بارگذاری فایل ناموفق بود');
     }
-    if (err && err.message === 'INVALID_FILE_TYPE') throw new (require('../../utils/response.util.js').AppError)(415, 'UNSUPPORTED_MEDIA_TYPE', 'فقط JPG، PNG و WEBP مجاز است');
+    if (err && err.message === 'INVALID_FILE_TYPE') throw new AppError(415, 'UNSUPPORTED_MEDIA_TYPE', 'فقط JPG، PNG و WEBP مجاز است');
     throw err;
   }
-  if (!req.file) throw new (require('../../utils/response.util.js').AppError)(400, 'FILE_REQUIRED', 'فایلی ارسال نشده است');
+  if (!req.file) throw new AppError(400, 'FILE_REQUIRED', 'فایلی ارسال نشده است');
   const imageUrl = `/uploads/products/${req.file.filename}`;
   const updated = await svc.updateAdminProduct(req.params.id, { image: imageUrl }, req.user);
   return ok(res, { imageUrl, image: imageUrl, product: updated }, 'عکس کالا آپلود شد');

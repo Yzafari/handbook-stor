@@ -27,10 +27,17 @@ export async function createAdminProduct(payload = {}, actor = null) {
 
   const brand = payload.brand !== undefined ? String(payload.brand || '').trim() || null : null;
   const description = payload.description !== undefined ? String(payload.description || '').trim() || null : null;
-  const categoryId = payload.categoryId ? String(payload.categoryId) : null;
+  let categoryId = payload.categoryId ? String(payload.categoryId).trim() : null;
   if (categoryId) {
     const category = await prisma.marketCategory.findUnique({ where: { id: categoryId }, select: { id: true, isActive: true } });
     if (!category || category.isActive === false) throw new AppError(400, 'CATEGORY_NOT_FOUND', 'دسته‌بندی انتخاب‌شده معتبر نیست');
+  } else {
+    const fallback = await prisma.marketCategory.upsert({
+      where: { slug: 'default' },
+      update: {},
+      create: { name: 'عمومی', slug: 'default', isActive: true },
+    });
+    categoryId = fallback.id;
   }
 
   const code = payload.code ? String(payload.code).trim() : `ADM-${Date.now()}`;
@@ -107,14 +114,10 @@ export async function updateAdminProduct(id, payload = {}, actor = null) {
   if (payload.name !== undefined) data.name = String(payload.name || '').trim();
   if (payload.brand !== undefined) data.brand = String(payload.brand || '').trim() || null;
   if (payload.description !== undefined) data.description = String(payload.description || '').trim() || null;
-  if (payload.categoryId !== undefined) {
-    if (payload.categoryId) {
-      const category = await prisma.marketCategory.findUnique({ where: { id: String(payload.categoryId) }, select: { id: true, isActive: true } });
-      if (!category || category.isActive === false) throw new AppError(400, 'CATEGORY_NOT_FOUND', 'دسته‌بندی انتخاب‌شده معتبر نیست');
-      data.categoryId = String(payload.categoryId);
-    } else {
-      data.categoryId = null;
-    }
+  if (payload.categoryId !== undefined && payload.categoryId) {
+    const category = await prisma.marketCategory.findUnique({ where: { id: String(payload.categoryId) }, select: { id: true, isActive: true } });
+    if (!category || category.isActive === false) throw new AppError(400, 'CATEGORY_NOT_FOUND', 'دسته‌بندی انتخاب‌شده معتبر نیست');
+    data.categoryId = String(payload.categoryId);
   }
   if (payload.image !== undefined) {
     data.imageUrl = payload.image || null;

@@ -763,7 +763,7 @@ model MarketListing {
   priceHistory      MarketPriceHistory[]
   cartItems         MarketCartItem[]
 
-  @@unique([productId, storeId])
+  @@unique([productId, storeId, variantId])
   @@index([storeId])
   @@index([status])
 }
