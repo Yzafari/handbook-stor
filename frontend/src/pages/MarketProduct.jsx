@@ -136,11 +136,7 @@ export default function MarketProduct() {
                 const unavailable = listing.availability && listing.availability !== 'IN_STOCK';
                 return (
                   <div key={key} className="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
-                    <p className="font-bold text-slate-800 dark:text-slate-100">{listing.store?.name || 'فروشگاه'}</p>
-                    <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                      کد فروشگاه: {listing.store?.code || '—'}
-                      {(listing.store?.province || listing.store?.city) && ` · ${[listing.store?.province, listing.store?.city].filter(Boolean).join('، ')}`}
-                    </p>
+                    <p className="font-bold text-slate-800 dark:text-slate-100">فروشنده: هندبوک توزیع</p>
                     <p className="mt-2 font-black text-violet-700 dark:text-violet-300">{formatMarketPrice(listing.price)}</p>
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                       <span>{AVAILABILITY_LABELS[listing.availability] || 'نامشخص'}</span>

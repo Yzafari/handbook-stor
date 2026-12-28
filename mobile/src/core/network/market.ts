@@ -29,7 +29,9 @@ export type MarketProductCard = {
   isPromoted?: boolean;
   sellersCount: number;
   bestPrice: MarketPrice;
-  cheapestStore: MarketStoreRef | null;
+  cheapestStore?: MarketStoreRef | null;
+  minPriceToman?: number | null;
+  maxPriceToman?: number | null;
   availability: string | null;
   available: boolean;
 };
@@ -49,7 +51,7 @@ export type MarketListing = {
   availability: string;
   inventoryQuantity: number;
   lastPriceUpdate: string | null;
-  store: {
+  store?: {
     id: string;
     code: string;
     name: string;

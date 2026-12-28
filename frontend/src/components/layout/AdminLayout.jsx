@@ -82,6 +82,12 @@ const ADMIN_NAVIGATION = [
     icon: FileSpreadsheet
   },
   {
+    to: '/admin/market/products',
+    label: 'محصولات فروشگاه',
+    icon: Store,
+    superAdminOnly: true
+  },
+  {
     to: '/admin/market/orders',
     label: 'سفارش‌های بازار',
     icon: ShoppingCart

@@ -217,14 +217,12 @@ export function MarketFeaturedCarousel() {
               >
                 {formatMarketPrice(selectedItem.bestPrice)}
               </Text>
-              {!!selectedItem.cheapestStore && (
-                <Text
-                  numberOfLines={1}
-                  style={[styles.store, { color: ui.muted, textAlign }]}
-                >
-                  {selectedItem.cheapestStore.name}
-                </Text>
-              )}
+              <Text
+                numberOfLines={1}
+                style={[styles.store, { color: ui.muted, textAlign }]}
+              >
+                فروشنده: هندبوک توزیع
+              </Text>
               <Text
                 numberOfLines={2}
                 style={[styles.guarantee, { color: ui.muted, textAlign }]}

@@ -168,7 +168,7 @@ test('Each sheet contains required columns and correct rows', async () => {
   const ws = wb.Sheets[wb.SheetNames[0]];
   const rows = XLSX.utils.sheet_to_json(ws, { header: 1 });
   const headerRow = rows[0];
-  for (const col of ['کد کالا', 'نام کالا', 'برند', 'توضیحات تکمیلی', 'قیمت', 'عکس کالا', 'تعداد موجود']) {
+  for (const col of ['نام کالا', 'برند', 'توضیحات تکمیلی', 'قیمت', 'عکس کالا', 'تعداد موجود']) {
     assert.ok(headerRow.includes(col), `Header should include ${col}`);
   }
   // data rows start at index 2

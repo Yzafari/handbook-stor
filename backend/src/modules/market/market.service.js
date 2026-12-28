@@ -20,26 +20,29 @@ const categorySelect = {
   sortOrder: true,
 };
 
-const storeSelect = {
-  id: true,
-  code: true,
-  name: true,
-  province: true,
-  city: true,
-};
+const storeSelect = {
+  id: true,
+  code: true,
+  name: true,
+  province: true,
+  city: true,
+};
+// Internal only. Public responses must never expose store identity.
 
-export function listingSelect(listingExtra = {}) {
-  return {
-    id: true,
-    price: true,
-    currency: true,
-    priceVerified: true,
-    lastPriceUpdate: true,
-    availability: true,
-    inventoryQuantity: true,
-    minOrderQuantity: true,
-    store: { select: storeSelect },
-  };
+
+export function listingSelect(listingExtra = {}) {
+  return {
+    id: true,
+    price: true,
+    currency: true,
+    priceVerified: true,
+    lastPriceUpdate: true,
+    availability: true,
+    inventoryQuantity: true,
+    minOrderQuantity: true,
+    variantId: true,
+    store: { select: storeSelect },
+  };
 }
 
 export function productCardSelect(listingExtra = {}) {
@@ -57,8 +60,9 @@ export function productCardSelect(listingExtra = {}) {
     discountPercent: true,
     isFeatured: true,
     isPromoted: true,
-    category: { select: { id: true, name: true } },
-    manufacturer: { select: { id: true, name: true } },
+        category: { select: { id: true, name: true } },
+    manufacturer: { select: { id: true, name: true } },
+    variants: { select: { id: true, modelCode: true, title: true, specs: true } },
     listings: {
       where: visibleListings,
       orderBy: [{ price: { sort: 'asc', nulls: 'last' } }],
@@ -73,48 +77,92 @@ export function productCardSelect(listingExtra = {}) {
   };
 }
 
-export function toPublicListing(listing) {
-  return {
-    id: listing.id,
-    price: serializePrice(listing),
-    lastPriceUpdate: listing.lastPriceUpdate,
-    availability: listing.availability,
-    inventoryQuantity: listing.inventoryQuantity,
-    minOrderQuantity: listing.minOrderQuantity,
-    store: listing.store,
-  };
+export function toPublicListing(listing) {
+  return {
+    id: listing.id,
+    price: serializePrice(listing),
+    lastPriceUpdate: listing.lastPriceUpdate,
+    availability: listing.availability,
+    inventoryQuantity: listing.inventoryQuantity,
+    minOrderQuantity: listing.minOrderQuantity,
+  };
 }
 
-export function toCard(product) {
-  const listings = product.listings ?? [];
-  const firstListing = listings[0] ?? null;
-  const availableListing = listings.find(listing => listing.availability === 'IN_STOCK') ?? null;
-  const sellersCount = product._count?.listings ?? 0;
-
-  return {
-    id: product.id,
-    code: product.code,
-    name: product.name,
-    description: typeof product.description === 'string'
-      ? product.description.slice(0, 160)
-      : product.description,
+export function toCard(product) {
+  const listings = product.listings ?? [];
+  const firstListing = listings[0] ?? null;
+  const availableListing = listings.find(listing => listing.availability === 'IN_STOCK') ?? null;
+  const sellersCount = product._count?.listings ?? listings.length;
+
+  const variantSource = Array.isArray(product.variants) ? product.variants : [];
+  const variantMap = new Map();
+  for (const v of variantSource) {
+    variantMap.set(v.id, {
+      id: v.id,
+      modelCode: v.modelCode,
+      title: v.title || v.modelCode,
+      specs: v.specs || null,
+      offers: [],
+    });
+  }
+  if (variantMap.size === 0) {
+    variantMap.set(`default-${product.id}`, {
+      id: `default-${product.id}`,
+      modelCode: 'DEFAULT',
+      title: product.name,
+      specs: product.specs || null,
+      offers: [],
+    });
+  }
+  const defaultVariantId = variantMap.keys().next().value;
+  for (const listing of listings) {
+    const vid = listing.variantId && variantMap.has(listing.variantId) ? listing.variantId : defaultVariantId;
+    const variant = variantMap.get(vid);
+    if (variant) variant.offers.push(listing);
+  }
+  const variants = [...variantMap.values()].map((variant) => {
+    const prices = variant.offers.map((offer) => serializePrice(offer)).filter((p) => p.amount !== null).map((p) => Number(p.amount));
+    return {
+      id: variant.id,
+      modelCode: variant.modelCode,
+      title: variant.title,
+      specs: variant.specs,
+      minPriceToman: prices.length ? Math.min(...prices) : null,
+      maxPriceToman: prices.length ? Math.max(...prices) : null,
+      offerCount: variant.offers.length,
+      stockTotal: variant.offers.reduce((sum, offer) => sum + (offer.inventoryQuantity || 0), 0),
+      inStock: variant.offers.some((offer) => offer.availability === 'IN_STOCK'),
+      offers: variant.offers.map((offer) => toPublicListing(offer)),
+    };
+  });
+  const allPrices = variants.flatMap((variant) => [variant.minPriceToman, variant.maxPriceToman].filter((n) => typeof n === 'number'));
+
+  return {
+    id: product.id,
+    code: product.code,
+    name: product.name,
+    description: typeof product.description === 'string'
+      ? product.description.slice(0, 160)
+      : product.description,
         brand: product.brand,
     isFeatured: Boolean(product.isFeatured),
     isPromoted: Boolean(product.isPromoted),
-    image: Array.isArray(product.images) ? product.images[0] ?? null : null,
-    images: Array.isArray(product.images) ? product.images.slice(0, 2) : [],
-    viewCount: product.viewCount,
-    createdAt: product.createdAt,
-    category: product.category,
-    manufacturer: product.manufacturer,
-    sellersCount,
-    available: sellersCount > 0,
-    bestPrice: firstListing ? serializePrice(firstListing) : null,
-    cheapestStore: firstListing?.store ?? null,
-    availability: availableListing
-      ? 'IN_STOCK'
-      : firstListing?.availability ?? null,
-  };
+    image: Array.isArray(product.images) ? product.images[0] ?? null : null,
+    images: Array.isArray(product.images) ? product.images.slice(0, 2) : [],
+    viewCount: product.viewCount,
+    createdAt: product.createdAt,
+    category: product.category,
+    manufacturer: product.manufacturer,
+    sellersCount,
+    available: sellersCount > 0,
+    bestPrice: firstListing ? serializePrice(firstListing) : null,
+    minPriceToman: allPrices.length ? Math.min(...allPrices) : null,
+    maxPriceToman: allPrices.length ? Math.max(...allPrices) : null,
+    variants,
+    availability: availableListing
+      ? 'IN_STOCK'
+      : firstListing?.availability ?? null,
+  };
 }
 
 export async function listCategories() {
@@ -300,9 +348,6 @@ export async function getFeatured(limit = 8, max = 10) {
       finalPrice,
       imageUrl: card.image,
       image: card.image,
-      store: listing?.store
-        ? { name: listing.store.name, slug: listing.store.slug }
-        : (card.cheapestStore ? { name: card.cheapestStore.name, slug: card.cheapestStore.slug } : null),
     };
   });
 }

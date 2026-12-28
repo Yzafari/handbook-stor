@@ -283,7 +283,9 @@ export default function Market() {
                   )}
                   <p className="mt-1 line-clamp-1 text-sm font-bold text-slate-900 dark:text-white">{product.name}</p>
                   <p className="mt-auto pt-2 text-sm font-black text-violet-700 dark:text-violet-300">
-                    {formatMarketPrice(product.bestPrice)}
+                    {product.minPriceToman != null && product.maxPriceToman != null && product.minPriceToman !== product.maxPriceToman
+                      ? `از ${formatMarketPrice({ amount: product.minPriceToman, currency: 'IRR', verified: true })}`
+                      : formatMarketPrice(product.bestPrice)}
                   </p>
                 </div>
               </Link>

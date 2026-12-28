@@ -12,6 +12,7 @@ import sellerProductsRouter from './market.seller-products.routes.js';
 import categoriesRouter from './market.categories.routes.js';
 import adminInventoryRouter from './market.admin-inventory.routes.js';
 import adminProductsRouter from './market.admin-products.routes.js';
+import adminCatalogRouter from './market.admin-catalog.routes.js';
 import sellersRouter from './market.sellers.routes.js';
 import settlementsRouter from './market.settlements.routes.js';
 import opportunitiesRouter from './market.opportunities.routes.js';
@@ -47,6 +48,7 @@ router.use('/', opportunitiesRouter);
 router.use('/', priceRequestRouter);
 router.use('/', reportsRouter);
 // Kept last: its router-level authenticate/authorizeRoles runs for every request entering it and would block routes mounted after it.
+router.use('/', adminCatalogRouter);
 router.use('/', adminProductsRouter);
 router.use('/', settlementsRouter);
 router.use('/', categoriesRouter);

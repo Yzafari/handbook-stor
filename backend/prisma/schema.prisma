@@ -660,11 +660,27 @@ model MarketProduct {
   updatedAt      DateTime            @updatedAt
   category       MarketCategory      @relation(fields: [categoryId], references: [id])
   manufacturer   MarketManufacturer? @relation(fields: [manufacturerId], references: [id])
+  variants       MarketProductVariant[]
   listings       MarketListing[]
 
   @@index([categoryId])
   @@index([name])
   @@index([hasAvailable])
+}
+
+model MarketProductVariant {
+  id        String           @id @default(cuid())
+  productId String
+  product   MarketProduct    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  modelCode String
+  title     String?
+  specs     Json?
+  listings  MarketListing[]
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@unique([productId, modelCode])
+  @@index([productId])
 }
 
 model MarketStore {
@@ -727,6 +743,7 @@ model MarketStoreMember {
 model MarketListing {
   id                String               @id @default(cuid())
   productId         String
+  variantId         String?
   storeId           String
   price             Decimal?             @db.Decimal(18, 0)
   discountPercent   Decimal            @default(0) @db.Decimal(5, 2)
@@ -741,6 +758,7 @@ model MarketListing {
   createdAt         DateTime             @default(now())
   updatedAt         DateTime             @updatedAt
   product           MarketProduct        @relation(fields: [productId], references: [id])
+  variant           MarketProductVariant? @relation(fields: [variantId], references: [id])
   store             MarketStore          @relation(fields: [storeId], references: [id])
   priceHistory      MarketPriceHistory[]
   cartItems         MarketCartItem[]
