@@ -30,6 +30,14 @@ async function shareFile(uri: string, title: string, mimeType: string): Promise<
   let openUri = uri;
   if (Platform.OS === 'android') {
     openUri = await FileSystem.getContentUriAsync(uri).catch(() => uri);
+    if (await Sharing.isAvailableAsync()) {
+      await Sharing.shareAsync(openUri, {
+        mimeType,
+        UTI: mimeType === 'application/pdf' ? 'com.adobe.pdf' : undefined,
+        dialogTitle: title,
+      });
+      return;
+    }
     try {
       await Linking.openURL(openUri);
       return;

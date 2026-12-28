@@ -234,7 +234,8 @@ export default function UsefulLinksScreen() {
         renderItem={renderItem}
         ListHeaderComponent={header}
         ListEmptyComponent={emptyState}
-        contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
+        style={{ flex: 1 }}
+        contentContainerStyle={{ padding: 16, paddingBottom: 48 }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       />

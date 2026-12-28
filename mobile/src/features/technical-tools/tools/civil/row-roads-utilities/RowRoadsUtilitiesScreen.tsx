@@ -3,6 +3,7 @@ import { ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { ToolPdfButton } from '../../../components/ToolPdfButton';
+import { useTheme } from '../../../../../core/theme/ThemeContext';
 import { ToolHeader } from '../../../components/ToolHeader';
 import { useToolPdf } from '../../../hooks/useToolPdf';
 import type { ReportTable } from '../../../utils/reportHtml';
@@ -101,6 +102,7 @@ const kvLabelGround = (range: string) => {
 
 export default function RowRoadsUtilitiesScreen() {
   const router = useRouter();
+  const { isDark } = useTheme();
   const { printing, printPdf } = useToolPdf('civil.row-roads-utilities');
 
   const roads = d.roads;
@@ -285,7 +287,7 @@ export default function RowRoadsUtilitiesScreen() {
         }
       />
 
-      <ScrollView className="flex-1" contentContainerClassName="gap-4 px-4 py-5 pb-32">
+      <ScrollView className="flex-1" contentContainerClassName="gap-4 px-4 py-5 pb-40">
         {d.meta?.disclaimer ? (
           <Text className="text-right text-sm font-semibold leading-6 text-black dark:text-white">{d.meta.disclaimer}</Text>
         ) : null}
@@ -319,7 +321,7 @@ export default function RowRoadsUtilitiesScreen() {
                 value={roadQuery}
                 onChangeText={setRoadQuery}
                 placeholder="جستجو بر اساس نام فارسی/انگلیسی"
-                style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 10, padding: 8, textAlign: 'right', marginBottom: 8 }}
+                style={{ borderWidth: 1, borderColor: isDark ? '#334155' : '#CBD5E1', borderRadius: 10, padding: 8, textAlign: 'right', marginBottom: 8, backgroundColor: isDark ? '#0f172a' : '#FFFFFF', color: isDark ? '#FFFFFF' : '#000000', fontWeight: '700' }}
               />
               <View style={{ gap: 6 }}>
                 {filteredRoads.map((r: any) => (
@@ -406,12 +408,12 @@ export default function RowRoadsUtilitiesScreen() {
             </SectionCard>
 
             <SectionCard title="فونداسیون تا کانال بر اساس دبی" status={waters.source_status}>
-              <Text style={{ textAlign: 'right', marginBottom: 6, fontWeight: '700' }}>دبی کانال (m³/s)</Text>
+              <Text style={{ textAlign: 'right', marginBottom: 6, fontWeight: '700', color: isDark ? '#FFFFFF' : '#000000' }}>دبی کانال (m³/s)</Text>
               <TextInput
                 value={discharge}
                 onChangeText={setDischarge}
                 keyboardType="numeric"
-                style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 10, padding: 8, textAlign: 'center', marginBottom: 8 }}
+                style={{ borderWidth: 1, borderColor: isDark ? '#334155' : '#CBD5E1', borderRadius: 10, padding: 8, textAlign: 'center', marginBottom: 8, backgroundColor: isDark ? '#0f172a' : '#FFFFFF', color: isDark ? '#FFFFFF' : '#000000', fontWeight: '700' }}
               />
               {canalRange ? (
                 <HeroCard tone="green" title="حداقل فاصله فونداسیون تا کانال" value={String(canalRange.distance_m)} note={`بازه دبی: ${fmt(canalRange.min)} تا ${canalRange.max === null ? '∞' : fmt(canalRange.max)}`} />
@@ -422,7 +424,7 @@ export default function RowRoadsUtilitiesScreen() {
             </SectionCard>
 
             <SectionCard title="حریم عمودی خطوط برق بر فراز آب (پیش‌نویس ۱۳۹۰)" status={waters.powerline_vertical_clearance_over_water.source_status}>
-              <Text style={{ textAlign: 'right', marginBottom: 6, fontWeight: '700' }}>نوع آب</Text>
+              <Text style={{ textAlign: 'right', marginBottom: 6, fontWeight: '700', color: isDark ? '#FFFFFF' : '#000000' }}>نوع آب</Text>
               <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
                 {['non', 'navigable'].map((v) => (
                   <Text key={v} onPress={() => setWaterNavigable(v)} style={{ flex: 1, textAlign: 'center', padding: 8, borderRadius: 10, backgroundColor: waterNavigable === v ? '#DBEAFE' : '#F3F4F6', fontWeight: '700' }}>
@@ -432,7 +434,7 @@ export default function RowRoadsUtilitiesScreen() {
               </View>
               {waterNavigable === 'non' && (
                 <>
-                  <Text style={{ textAlign: 'right', marginBottom: 6, fontWeight: '700' }}>نوع هادی</Text>
+                  <Text style={{ textAlign: 'right', marginBottom: 6, fontWeight: '700', color: isDark ? '#FFFFFF' : '#000000' }}>نوع هادی</Text>
                   <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
                     {['bare', 'abc'].map((v) => (
                       <Text key={v} onPress={() => setWaterConductor(v)} style={{ flex: 1, textAlign: 'center', padding: 8, borderRadius: 10, backgroundColor: waterConductor === v ? '#DBEAFE' : '#F3F4F6', fontWeight: '700' }}>
@@ -444,12 +446,12 @@ export default function RowRoadsUtilitiesScreen() {
               )}
               <HeroCard tone="yellow" title="حداقل فاصله عمودی" value={fmt(waterVerticalClearance)} unit="m" note={waterNavigable === 'navigable' ? 'آب قابل کشتیرانی' : waterConductor === 'abc' ? 'غیرقابل کشتیرانی — ABC' : 'غیرقابل کشتیرانی — لخت'} />
 
-              <Text style={{ textAlign: 'right', marginBottom: 6, fontWeight: '700', marginTop: 8 }}>مساحت دریاچه/سد (km²)</Text>
+              <Text style={{ textAlign: 'right', marginBottom: 6, fontWeight: '700', marginTop: 8, color: isDark ? '#FFFFFF' : '#000000' }}>مساحت دریاچه/سد (km²)</Text>
               <TextInput
                 value={lakeArea}
                 onChangeText={setLakeArea}
                 keyboardType="numeric"
-                style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 10, padding: 8, textAlign: 'center', marginBottom: 8 }}
+                style={{ borderWidth: 1, borderColor: isDark ? '#334155' : '#CBD5E1', borderRadius: 10, padding: 8, textAlign: 'center', marginBottom: 8, backgroundColor: isDark ? '#0f172a' : '#FFFFFF', color: isDark ? '#FFFFFF' : '#000000', fontWeight: '700' }}
               />
               {lakeClearance ? (
                 <HeroCard tone="yellow" title="فاصله بر اساس مساحت دریاچه/سد" value={fmt(lakeClearance.clearance_m)} unit="m" note={`بازه مساحت: ${lakeClearance.range} km²`} />
@@ -464,7 +466,7 @@ export default function RowRoadsUtilitiesScreen() {
         {category === 'sidewalks' && (
           <>
             <SectionCard title="عرض پیاده‌رو" status={sidewalks.source_status} note={sidewalks.note}>
-              <Text style={{ textAlign: 'right', marginBottom: 6, fontWeight: '700' }}>نوع پیاده‌رو</Text>
+              <Text style={{ textAlign: 'right', marginBottom: 6, fontWeight: '700', color: isDark ? '#FFFFFF' : '#000000' }}>نوع پیاده‌رو</Text>
               <View style={{ gap: 6, marginBottom: 8 }}>
                 {[
                   { key: 'residential_high', label: 'مسکونی تراکم بالا' },
@@ -480,7 +482,7 @@ export default function RowRoadsUtilitiesScreen() {
             </SectionCard>
 
             <SectionCard title="حریم پل عابر پیاده (پیش‌نویس ۱۳۹۰)" status={sidewalks.pedestrian_bridge_clearance.source_status}>
-              <Text style={{ textAlign: 'right', marginBottom: 6, fontWeight: '700' }}>نوع هادی/پارامتر</Text>
+              <Text style={{ textAlign: 'right', marginBottom: 6, fontWeight: '700', color: isDark ? '#FFFFFF' : '#000000' }}>نوع هادی/پارامتر</Text>
               <View style={{ gap: 6, marginBottom: 8 }}>
                 {[
                   { key: 'hm_bare', label: 'افقی MV — لخت' },
@@ -518,12 +520,12 @@ export default function RowRoadsUtilitiesScreen() {
         {category === 'pipelines' && (
           <>
             <SectionCard title="فاصله فونداسیون از لوله آب بر اساس قطر" status={pipelines.source_status}>
-              <Text style={{ textAlign: 'right', marginBottom: 6, fontWeight: '700' }}>قطر لوله (mm)</Text>
+              <Text style={{ textAlign: 'right', marginBottom: 6, fontWeight: '700', color: isDark ? '#FFFFFF' : '#000000' }}>قطر لوله (mm)</Text>
               <TextInput
                 value={pipeDiameter}
                 onChangeText={setPipeDiameter}
                 keyboardType="numeric"
-                style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 10, padding: 8, textAlign: 'center', marginBottom: 8 }}
+                style={{ borderWidth: 1, borderColor: isDark ? '#334155' : '#CBD5E1', borderRadius: 10, padding: 8, textAlign: 'center', marginBottom: 8, backgroundColor: isDark ? '#0f172a' : '#FFFFFF', color: isDark ? '#FFFFFF' : '#000000', fontWeight: '700' }}
               />
               {pipeRange ? (
                 <HeroCard tone="green" title="حداقل فاصله فونداسیون از لوله آب" value={fmt(pipeRange.distance_m)} unit="m" note={`قطر بیشینه بازه: ${pipeRange.max_mm === null ? '≤∞' : fmt(pipeRange.max_mm)} mm`} />
@@ -549,7 +551,7 @@ export default function RowRoadsUtilitiesScreen() {
                 value={groundQuery}
                 onChangeText={setGroundQuery}
                 placeholder="جستجو بر اساس ولتاژ/نام"
-                style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 10, padding: 8, textAlign: 'right', marginBottom: 8 }}
+                style={{ borderWidth: 1, borderColor: isDark ? '#334155' : '#CBD5E1', borderRadius: 10, padding: 8, textAlign: 'right', marginBottom: 8, backgroundColor: isDark ? '#0f172a' : '#FFFFFF', color: isDark ? '#FFFFFF' : '#000000', fontWeight: '700' }}
               />
               <View style={{ gap: 6, marginBottom: 8 }}>
                 {filteredGround.map((r: any) => (
@@ -565,7 +567,7 @@ export default function RowRoadsUtilitiesScreen() {
             </SectionCard>
 
             <SectionCard title="حریم افقی خطوط انتقال مجاور" status={power.source_status}>
-              <Text style={{ textAlign: 'right', marginBottom: 6, fontWeight: '700' }}>ولتاژ (kV)</Text>
+              <Text style={{ textAlign: 'right', marginBottom: 6, fontWeight: '700', color: isDark ? '#FFFFFF' : '#000000' }}>ولتاژ (kV)</Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
                 {power.adjacent_transmission_horizontal_m.map((r: any) => (
                   <Text key={r.kv} onPress={() => setAdjKv(r.kv)} style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: adjKv === r.kv ? '#2563EB' : '#E5E7EB', color: adjKv === r.kv ? '#FFFFFF' : '#000000', fontWeight: '700', fontSize: 12 }}>
@@ -573,7 +575,7 @@ export default function RowRoadsUtilitiesScreen() {
                   </Text>
                 ))}
               </View>
-              <Text style={{ textAlign: 'right', marginBottom: 6, fontWeight: '700' }}>نوع هادی</Text>
+              <Text style={{ textAlign: 'right', marginBottom: 6, fontWeight: '700', color: isDark ? '#FFFFFF' : '#000000' }}>نوع هادی</Text>
               <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
                 {['bare', 'spaced'].map((v) => (
                   <Text key={v} onPress={() => setAdjConductor(v)} style={{ flex: 1, textAlign: 'center', padding: 8, borderRadius: 10, backgroundColor: adjConductor === v ? '#DBEAFE' : '#F3F4F6', fontWeight: '700' }}>
@@ -602,7 +604,7 @@ export default function RowRoadsUtilitiesScreen() {
             </SectionCard>
 
             <SectionCard title="حریم درجه ۱ و ۲ (HV هوایی)" status={power.source_status}>
-              <Text style={{ textAlign: 'right', marginBottom: 6, fontWeight: '700' }}>ولتاژ (kV)</Text>
+              <Text style={{ textAlign: 'right', marginBottom: 6, fontWeight: '700', color: isDark ? '#FFFFFF' : '#000000' }}>ولتاژ (kV)</Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
                 {power.hv_overhead_grade1_grade2_m.map((r: any) => (
                   <Text key={r.kv} onPress={() => setHvKv(r.kv)} style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: hvKv === r.kv ? '#2563EB' : '#E5E7EB', color: hvKv === r.kv ? '#FFFFFF' : '#000000', fontWeight: '700', fontSize: 12 }}>
@@ -610,7 +612,7 @@ export default function RowRoadsUtilitiesScreen() {
                   </Text>
                 ))}
               </View>
-              <Text style={{ textAlign: 'right', marginBottom: 6, fontWeight: '700' }}>درجه حریم</Text>
+              <Text style={{ textAlign: 'right', marginBottom: 6, fontWeight: '700', color: isDark ? '#FFFFFF' : '#000000' }}>درجه حریم</Text>
               <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
                 {['grade1', 'grade2'].map((v) => (
                   <Text key={v} onPress={() => setHvGrade(v)} style={{ flex: 1, textAlign: 'center', padding: 8, borderRadius: 10, backgroundColor: hvGrade === v ? '#DBEAFE' : '#F3F4F6', fontWeight: '700' }}>

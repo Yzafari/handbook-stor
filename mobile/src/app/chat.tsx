@@ -579,7 +579,7 @@ export default function ChatScreen() {
           )}
 
           {info.canWrite ? (
-            <View style={[styles.composer, { flexDirection: rowDirection, borderTopColor: ui.border, backgroundColor: ui.bg }]}>
+            <View style={[styles.composer, { flexDirection: rowDirection, borderTopColor: ui.border, backgroundColor: ui.bg, paddingBottom: 12 }]}>
               <Pressable onPress={() => void pickFiles()} style={[styles.iconButton, { backgroundColor: ui.surface, borderColor: ui.border }]}>
                 <Paperclip size={17} color={ui.muted} />
               </Pressable>

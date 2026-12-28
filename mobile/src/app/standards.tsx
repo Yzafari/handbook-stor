@@ -10,8 +10,8 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Check, Download, FileText, RefreshCw, Search, Trash2 } from 'lucide-react-native';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { FileText, Search } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
 import { AppScreen } from '../features/common/AppScreen';
 import { useAuth } from '../core/auth/AuthContext';
 import { useAppSettings } from '../core/settings/AppSettingsContext';
@@ -22,9 +22,6 @@ import type { SearchDocument } from '../core/search/search';
 import { getStandards, type StandardFile } from '../core/network/standards';
 import { openStandardPdf } from '../features/knowledge/services/standardsPdf.service';
 import {
-  OFFLINE_NOTICE,
-  clearPdfCache,
-  getPdfCacheSize,
   listCachedPdfIds,
   removeCachedPdf,
 } from '../core/offline/pdfCache';
@@ -55,20 +52,6 @@ const norm = (value: string) =>
     .trim()
     .toLowerCase();
 
-function formatSize(bytes: number): string {
-  if (!bytes) return '—';
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function formatCacheSize(bytes: number): string {
-  if (!bytes) return '0 B';
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
 function displayFileName(name: string): string {
   return String(name || '').replace(/\.pdf$/i, '');
 }
@@ -88,12 +71,6 @@ export default function StandardsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [filesError, setFilesError] = useState('');
   const [offlineFiles, setOfflineFiles] = useState(false);
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [progress, setProgress] = useState(0);
-  const [downloadError, setDownloadError] = useState('');
-  const [notice, setNotice] = useState('');
-  const [cachedIds, setCachedIds] = useState<Set<string>>(new Set());
-  const [cacheSize, setCacheSize] = useState(0);
 
   const [remote, setRemote] = useState<SearchDocument[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -107,15 +84,6 @@ export default function StandardsScreen() {
   const sequence = useRef(0);
   const requestRef = useRef<AbortController | null>(null);
   const searching = query.trim().length >= 2;
-
-  const refreshCacheState = useCallback(async () => {
-    const [ids, size] = await Promise.all([
-      listCachedPdfIds(userId).catch(() => new Set<string>()),
-      getPdfCacheSize(userId).catch(() => 0),
-    ]);
-    setCachedIds(ids);
-    setCacheSize(size);
-  }, [userId]);
 
   const loadFiles = useCallback(async (mode: 'initial' | 'refresh' = 'initial') => {
     if (mode === 'refresh') setRefreshing(true);
@@ -135,7 +103,6 @@ export default function StandardsScreen() {
           await removeCachedPdf(userId, cachedId).catch(() => {});
         }
       }
-      await refreshCacheState();
     } catch {
       const stored = await readSetting<StoredStandardsList | null>(STANDARDS_LIST_KEY, null).catch(() => null);
       if (stored && Array.isArray(stored.items) && stored.items.length > 0) {
@@ -150,64 +117,25 @@ export default function StandardsScreen() {
       setLoadingFiles(false);
       setRefreshing(false);
     }
-  }, [userId, refreshCacheState]);
+  }, [userId]);
 
   useEffect(() => {
     void loadFiles();
   }, [loadFiles]);
 
-  useEffect(() => {
-    void refreshCacheState();
-  }, [refreshCacheState]);
-
-  useFocusEffect(
-    useCallback(() => {
-      void refreshCacheState();
-    }, [refreshCacheState]),
-  );
-
   const handleOpen = async (item: StandardFile) => {
-    if (busyId) return;
     if (!item.available) return;
-    setBusyId(item.id);
-    setProgress(0);
-    setDownloadError('');
-    setNotice('');
     const started = Date.now();
     try {
-      const result = await openStandardPdf(item, userId, { onProgress: setProgress });
-      if (result.offlineUsed) setNotice(OFFLINE_NOTICE);
-      else if (result.staleError) setDownloadError(result.staleError);
-      if (!result.offlineUsed) setOfflineFiles(false);
+      await openStandardPdf(item, userId);
+      setOfflineFiles(false);
       if (Platform.OS === 'web') {
         const remaining = 250 - (Date.now() - started);
         if (remaining > 0) await new Promise(resolve => setTimeout(resolve, remaining));
       }
-    } catch (e: any) {
-      setDownloadError(e?.message || 'دانلود فایل ناموفق بود.');
-    } finally {
-      setBusyId(null);
-      setProgress(0);
-      await refreshCacheState();
+    } catch {
+      // Opening failures are handled by the PDF service; keep the UI silent.
     }
-  };
-
-  const handleRemoveFromCache = (item: StandardFile) => {
-    Alert.alert(
-      'حذف از کش',
-      `فایل «${displayFileName(item.fileName)}» از حافظه‌ی گوشی حذف شود؟`,
-      [
-        { text: 'انصراف', style: 'cancel' },
-        {
-          text: 'حذف',
-          style: 'destructive',
-          onPress: async () => {
-            await removeCachedPdf(userId, item.id).catch(() => {});
-            await refreshCacheState();
-          },
-        },
-      ],
-    );
   };
 
   const handleCorruptDatabase = () => {
@@ -222,27 +150,6 @@ export default function StandardsScreen() {
           onPress: async () => {
             await debugCorruptDatabase().catch(() => {});
             await loadFiles('refresh').catch(() => {});
-            await refreshCacheState().catch(() => {});
-          },
-        },
-      ],
-    );
-  };
-
-  const handleClearCache = () => {
-    if (cachedIds.size === 0 && cacheSize === 0) return;
-    Alert.alert(
-      'پاک‌کردن کل کش',
-      `همه‌ی فایل‌های ذخیره‌شده (${cachedIds.size} فایل، ${formatCacheSize(cacheSize)}) از حافظه‌ی گوشی حذف می‌شوند. ادامه می‌دهید؟`,
-      [
-        { text: 'انصراف', style: 'cancel' },
-        {
-          text: 'پاک کردن',
-          style: 'destructive',
-          onPress: async () => {
-            await clearPdfCache().catch(() => {});
-            setNotice('');
-            await refreshCacheState();
           },
         },
       ],
@@ -347,33 +254,7 @@ export default function StandardsScreen() {
 
       <View style={[styles.sectionRow, { flexDirection: rowDirection, marginTop: 12 }]}>
         <Text style={[styles.section, { color: ui.text, textAlign }]}>فایل‌های استاندارد</Text>
-        <View style={[styles.actions, { flexDirection: rowDirection }]}>
-          {__DEV__ && (
-            <Pressable onPress={handleCorruptDatabase} hitSlop={8}
-              style={[styles.actionButton, { flexDirection: rowDirection }]}
-              accessibilityRole="button" accessibilityLabel="خراب کردن دیتابیس برای آزمایش">
-              <Text style={{ color: '#B3261E', fontSize: 11, fontWeight: '700' }}>خراب کردن DB (دیباگ)</Text>
-            </Pressable>
-          )}
-          <Pressable onPress={handleClearCache} hitSlop={8}
-            style={[styles.actionButton, { flexDirection: rowDirection }]}
-            disabled={loadingFiles || (cachedIds.size === 0 && cacheSize === 0)}
-            accessibilityRole="button" accessibilityLabel="پاک‌کردن کل کش">
-            <Trash2 size={13} color={cachedIds.size === 0 ? ui.muted : '#B3261E'} />
-            <Text style={{ color: cachedIds.size === 0 ? ui.muted : '#B3261E', fontSize: 11, fontWeight: '700' }}>پاک‌کردن کل کش</Text>
-          </Pressable>
-          <Pressable onPress={() => void loadFiles('refresh')} hitSlop={8}
-            style={[styles.actionButton, { flexDirection: rowDirection }]} disabled={loadingFiles || refreshing}
-            accessibilityRole="button" accessibilityLabel="بروزرسانی فهرست">
-            <RefreshCw size={13} color={ui.blue} />
-            <Text style={{ color: ui.blue, fontSize: 11, fontWeight: '700' }}>بروزرسانی</Text>
-          </Pressable>
-        </View>
       </View>
-
-      <Text style={[styles.cacheInfo, { color: ui.muted, textAlign }]}>
-        حجم کش: {formatCacheSize(cacheSize)}{cachedIds.size > 0 ? ` · ${cachedIds.size} فایل ذخیره‌شده` : ''}
-      </Text>
 
       {loadingFiles && <ActivityIndicator style={{ marginVertical: 16 }} color={ui.accent} />}
       {!!filesError && <Text style={[styles.error, { textAlign }]}>{filesError}</Text>}
@@ -383,8 +264,6 @@ export default function StandardsScreen() {
           لینک فضای ذخیره‌سازی هنوز روی سرور تنظیم نشده است.
         </Text>
       )}
-      {!!notice && <Text style={[styles.notice, { textAlign }]}>{notice}</Text>}
-      {!!downloadError && <Text style={[styles.error, { textAlign }]}>{downloadError}</Text>}
     </View>
   );
 
@@ -410,14 +289,12 @@ export default function StandardsScreen() {
         <Text style={{ color: ui.muted, textAlign, marginVertical: 8 }}>{t('noResults')}</Text>
       )}
       {remote.map(doc => {
-        const saved = cachedIds.has(doc.id);
         return (
           <Pressable key={doc.id}
             onPress={() => router.push({ pathname: '/document/[id]', params: { id: doc.id, page: doc.pageNumber ? String(doc.pageNumber) : undefined } })}
             style={[styles.card, { backgroundColor: ui.surface, borderColor: ui.border }]}>
             <View style={[styles.docTitleRow, { flexDirection: rowDirection }]}>
               <Text style={[styles.title, { color: ui.text, textAlign, flex: 1 }]} numberOfLines={2}>{doc.title}</Text>
-              {saved && <Text style={styles.savedBadge}>ذخیره‌شده</Text>}
             </View>
             {!!doc.pageNumber && <Text style={[styles.code, { color: ui.blue, textAlign }]}>صفحه {doc.pageNumber}</Text>}
             {!!doc.snippets?.[0] && (
@@ -435,76 +312,22 @@ export default function StandardsScreen() {
   ) : null;
 
   const renderItem = ({ item }: { item: StandardFile }) => {
-    const busy = busyId === item.id;
-    const cached = cachedIds.has(item.id);
-    const disabled = busy || !item.available;
-    const offlineLocked = offlineFiles && !cached;
     return (
       <Pressable
         onPress={() => void handleOpen(item)}
-        disabled={disabled}
         accessibilityRole="button"
-        accessibilityLabel={`${cached ? 'باز کردن' : 'دانلود'} ${item.fileName}`}
-        accessibilityState={{ disabled, busy }}
+        accessibilityLabel={item.fileName}
         style={[styles.card, {
           backgroundColor: ui.surface,
           borderColor: ui.border,
-          opacity: !item.available ? 0.65 : 1,
         }]}
       >
         <View style={[styles.cardHead, { flexDirection: rowDirection }]}>
-          <View style={[styles.icon, { backgroundColor: ui.surfaceAlt }]}>
-            <FileText size={17} color={ui.blue} />
-          </View>
           <View style={{ flex: 1 }}>
             <Text style={[styles.title, { color: ui.text, textAlign }]} numberOfLines={2}>{displayFileName(item.fileName)}</Text>
-            <View style={[styles.metaRow, { flexDirection: rowDirection }]}>
-              <Text style={[styles.code, { color: ui.muted }]}>{formatSize(item.size)}</Text>
-              <Text style={styles.pdfBadge}>PDF</Text>
-              {cached && <Text style={styles.savedBadge}>ذخیره‌شده</Text>}
-              {cached && offlineFiles && <Text style={styles.offlineBadge}>آفلاین</Text>}
-              {offlineLocked && <Text style={styles.lockedBadge}>نیاز به اتصال</Text>}
-            </View>
           </View>
-          {busy ? (
-            <ActivityIndicator size="small" color={ui.accent} />
-          ) : cached ? (
-            <Check size={18} color="#008957" />
-          ) : (
-            <Download size={17} color={item.available ? ui.blue : ui.muted} />
-          )}
+          <Text style={styles.pdfBadge}>PDF</Text>
         </View>
-        {busy && (
-          <View style={styles.progressWrap}>
-            <View style={[styles.progressTrack, { backgroundColor: ui.surfaceAlt }]}>
-              <View style={[styles.progressFill, { width: `${Math.max(0, Math.min(100, progress))}%` }]} />
-            </View>
-            <Text style={[styles.downloading, { textAlign }]}>
-              در حال دانلود... {progress > 0 ? `${progress}٪` : ''}
-            </Text>
-          </View>
-        )}
-        {!item.available && (
-          <Text style={[styles.downloading, { color: ui.muted, textAlign }]}>لینک دانلود تنظیم نشده</Text>
-        )}
-        {offlineLocked && !busy && (
-          <Text style={[styles.downloading, { color: '#A15B00', textAlign }]}>برای مشاهده این فایل نیاز به اینترنت است</Text>
-        )}
-        {cached && !busy && (
-          <Pressable
-            onPress={(event) => {
-              event.stopPropagation?.();
-              handleRemoveFromCache(item);
-            }}
-            style={[styles.removeRow, { flexDirection: rowDirection }]}
-            hitSlop={6}
-            accessibilityRole="button"
-            accessibilityLabel={`حذف ${item.fileName} از کش`}
-          >
-            <Trash2 size={12} color="#B3261E" />
-            <Text style={{ color: '#B3261E', fontSize: 11, fontWeight: '700' }}>حذف از کش</Text>
-          </Pressable>
-        )}
       </Pressable>
     );
   };
@@ -536,30 +359,15 @@ const styles = StyleSheet.create({
   searchInput: { flex: 1, fontSize: 13, paddingVertical: 4 },
   sectionRow: { alignItems: 'center', justifyContent: 'space-between', marginBottom: 6, gap: 8, flexWrap: 'wrap' },
   section: { fontSize: 13, fontWeight: '800' },
-  actions: { alignItems: 'center', gap: 12 },
-  actionButton: { alignItems: 'center', gap: 5 },
-  cacheInfo: { fontSize: 11, fontWeight: '700', marginBottom: 8 },
-  refresh: { alignItems: 'center', gap: 5 },
   note: { color: '#A15B00', fontSize: 12, marginBottom: 8, lineHeight: 19 },
-  notice: { color: '#0B5C4A', backgroundColor: '#E6F5EF', borderRadius: 10, padding: 9, fontSize: 12, marginBottom: 8 },
   error: { color: '#B3261E', marginBottom: 8, fontSize: 12 },
   more: { alignItems: 'center', padding: 12 },
   card: { borderWidth: 1, borderRadius: 14, padding: 13, marginBottom: 9 },
   cardHead: { alignItems: 'center', gap: 10 },
-  icon: { width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 13, fontWeight: '800', lineHeight: 20 },
   docTitleRow: { alignItems: 'center', gap: 8 },
-  metaRow: { alignItems: 'center', flexWrap: 'wrap', gap: 7, marginTop: 7 },
   code: { fontSize: 10, fontWeight: '700' },
   pdfBadge: { fontSize: 9, fontWeight: '800', color: '#FFFFFF', backgroundColor: '#D92D20', borderRadius: 5, overflow: 'hidden', paddingHorizontal: 5, paddingVertical: 1 },
-  savedBadge: { fontSize: 9, fontWeight: '800', color: '#007A4D', backgroundColor: '#D8F2E5', borderRadius: 5, overflow: 'hidden', paddingHorizontal: 5, paddingVertical: 1 },
-  offlineBadge: { fontSize: 9, fontWeight: '800', color: '#A15B00', backgroundColor: '#FFF4D6', borderRadius: 5, overflow: 'hidden', paddingHorizontal: 5, paddingVertical: 1 },
-  lockedBadge: { fontSize: 9, fontWeight: '800', color: '#6B7972', backgroundColor: '#E9EFEB', borderRadius: 5, overflow: 'hidden', paddingHorizontal: 5, paddingVertical: 1 },
   summary: { fontSize: 12, lineHeight: 21, marginTop: 9 },
-  downloading: { fontSize: 11, fontWeight: '700', color: '#0B5C4A', marginTop: 6 },
-  progressWrap: { marginTop: 8 },
-  progressTrack: { height: 6, borderRadius: 3, overflow: 'hidden' },
-  progressFill: { height: 6, borderRadius: 3, backgroundColor: '#00A86B' },
-  removeRow: { alignItems: 'center', gap: 4, marginTop: 9, alignSelf: 'flex-start' },
   emptyBox: { alignItems: 'center', paddingVertical: 28 },
 });
