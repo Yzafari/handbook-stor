@@ -21,6 +21,8 @@ router.get(
   authorizeRoles('ADMIN', 'SUPER_ADMIN'),
   asyncHandler(async (req, res) => {
     const settings = await getMarketSettings();
+    // Only SUPER_ADMIN can see the sheet protection password.
+    if (req.user.role !== 'SUPER_ADMIN') delete settings['excel.sheet.password'];
     return ok(res, settings);
   })
 );
@@ -33,7 +35,7 @@ router.put(
   asyncHandler(async (req, res) => {
     const { key, value } = req.body;
     if (key === 'excel.sheet.password' && req.user.role !== 'SUPER_ADMIN') {
-      throw new AppError(403, 'FORBIDDEN', 'Only super admin can change sheet password');
+      throw new AppError(403, 'FORBIDDEN', 'فقط مدیر ارشد می‌تواند پسورد محافظت شیت‌ها را تغییر دهد.');
     }
     const updated = await updateMarketSetting(key, value, req.user.id);
     return ok(res, updated);

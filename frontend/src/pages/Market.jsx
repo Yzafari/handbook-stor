@@ -5,8 +5,10 @@ import { PackageSearch, Phone, Printer, ShoppingCart, SlidersHorizontal } from '
 import Button from '../components/ui/Button.jsx';
 import { EmptyState, ErrorState, LoadingState } from '../components/common/PageState.jsx';
 import { getDefaultCart, listMarketProducts } from '../services/market-buyer.service.js';
-import { getErrorMessage } from '../utils/api.js';
+import api, { getErrorMessage } from '../utils/api.js';
 import { toPersianDigits } from '../utils/format.js';
+import { useAuth } from '../hooks/useAuth.js';
+import { PLACEHOLDER_PRODUCT_IMAGE, resolveProductImageUrl } from '../utils/productImage.js';
 
 export function formatMarketPrice(price) {
   if (!price || price.verified === false || price.amount === null || price.amount === undefined) {
@@ -14,9 +16,10 @@ export function formatMarketPrice(price) {
   }
   const value = Number(price.amount);
   if (!Number.isFinite(value)) return 'استعلام قیمت';
-  const formatted = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 0 }).format(value);
-  const currency = price.currency === 'IRT' ? 'تومان' : price.currency === 'IRR' ? 'ریال' : price.currency || 'ریال';
-  return `${formatted} ${currency}`;
+  // Every price is shown in Toman. IRR amounts are converted (1 Toman = 10 Rial).
+  const toman = price.currency === 'IRT' ? value : Math.round(value / 10);
+  const formatted = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 0 }).format(toman);
+  return `${formatted} تومان`;
 }
 
 const SORT_OPTIONS = [
@@ -84,6 +87,25 @@ export default function Market() {
   const [brandInput, setBrandInput] = useState('');
   const [filterOpen, setFilterOpen] = useState(false);
   const [printError, setPrintError] = useState('');
+  const { user } = useAuth();
+  const canDownloadExcel = ['ADMIN', 'SUPER_ADMIN'].includes(String(user?.role || '').toUpperCase());
+
+  const handleDownloadExcel = async () => {
+    setPrintError('');
+    try {
+      const response = await api.get('/v1/market/admin/stores/export', { responseType: 'blob' });
+      const url = URL.createObjectURL(response.data);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'market-sellers.xlsx';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+    } catch (err) {
+      setPrintError(getErrorMessage(err, 'دریافت فایل اکسل ناموفق بود.'));
+    }
+  };
 
   const load = useCallback(async (page = 1) => {
     setLoading(true);
@@ -247,11 +269,13 @@ export default function Market() {
                 className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:-translate-y-0.5 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
               >
                 <div className="flex h-36 items-center justify-center bg-slate-50 dark:bg-slate-800/60">
-                  {product.image ? (
-                    <img src={product.image} alt={product.name} className="h-full w-full object-contain p-3" loading="lazy" />
-                  ) : (
-                    <PackageSearch className="size-10 text-slate-300 dark:text-slate-600" />
-                  )}
+                  <img
+                    src={resolveProductImageUrl(product.image)}
+                    alt={product.name}
+                    loading="lazy"
+                    onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = PLACEHOLDER_PRODUCT_IMAGE; }}
+                    className="h-full w-full object-contain p-3"
+                  />
                 </div>
                 <div className="flex flex-1 flex-col p-3">
                   {product.brand && (
@@ -294,6 +318,15 @@ export default function Market() {
         >
           <Phone className="size-4" /> پشتیبانی فروش
         </a>
+        {canDownloadExcel && (
+          <button
+            type="button"
+            onClick={handleDownloadExcel}
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-emerald-700 dark:border-slate-700 dark:text-emerald-300"
+          >
+            دانلود اکسل فروشندگان
+          </button>
+        )}
       </div>
     </div>
   );

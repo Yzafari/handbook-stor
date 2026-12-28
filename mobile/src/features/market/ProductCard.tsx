@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Package } from 'lucide-react-native';
-import type { MarketProductCard as MarketProductCardType } from '../../core/network/market';
+import { resolveMarketImageUrl, type MarketProductCard as MarketProductCardType } from '../../core/network/market';
 import { InputNormalizer } from '../../core/utils/inputNormalizer';
 import { TOROB } from './marketTheme';
 import { MARKET_TEXTS } from './texts';
@@ -22,7 +22,9 @@ function formatCardPrice(item: MarketProductCardType): string {
 }
 
 export function ProductCard({ item, onPress, imageHeight = 160 }: Props) {
+  const [imageFailed, setImageFailed] = useState(false);
   const price = formatCardPrice(item);
+  const imageUri = item.image ? resolveMarketImageUrl(item.image) : null;
   const accessibilityLabel = item.available
     ? `${item.name}, ${price}`
     : `${item.name}, ${MARKET_TEXTS.unavailable}`;
@@ -35,8 +37,13 @@ export function ProductCard({ item, onPress, imageHeight = 160 }: Props) {
       style={styles.card}
     >
       <View style={[styles.imageWrap, { height: imageHeight }]}>
-        {item.image ? (
-          <Image source={{ uri: item.image }} resizeMode="contain" style={styles.image} />
+        {imageUri && !imageFailed ? (
+          <Image
+            source={{ uri: imageUri }}
+            resizeMode="contain"
+            onError={() => setImageFailed(true)}
+            style={styles.image}
+          />
         ) : (
           <View style={styles.imagePlaceholder}>
             <Package size={40} color={TOROB.textSecondary} />

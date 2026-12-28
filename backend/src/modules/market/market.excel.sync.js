@@ -1,5 +1,26 @@
 import ExcelJS from 'exceljs';
+import { createHash } from 'node:crypto';
 import prisma from '../../config/database.js';
+
+function normalizeText(value) {
+  return String(value ?? '').trim().replace(/\s+/g, ' ');
+}
+
+/** Supported sheet layouts: 6-column sellers workbook and legacy 7-column workbook (with product code). */
+function detectLayout(worksheet) {
+  const firstRow = worksheet.getRow(1).values || [];
+  const headers = firstRow.map((value) => normalizeText(value));
+  const hasCode = headers.some((header) => header.includes('کد'));
+  if (hasCode) {
+    return { code: 1, name: 2, brand: 3, description: 4, price: 5, image: 6, stock: 7 };
+  }
+  return { name: 1, brand: 2, description: 3, price: 4, image: 5, stock: 6 };
+}
+
+function stableCode(storeCode, name) {
+  const hash = createHash('sha1').update(normalizeText(name)).digest('hex').slice(0, 8);
+  return `XL-${storeCode}-${hash}`;
+}
 
 export async function syncStoredExcelToShop() {
   const stored = await prisma.marketExcelFile.findFirst({ orderBy: { createdAt: 'desc' } });
@@ -13,42 +34,56 @@ export async function syncStoredExcelToShop() {
   let updated = 0;
 
   for (const worksheet of workbook.worksheets) {
-    const store = await prisma.marketStore.findFirst({ where: { code: worksheet.name } });
+    // Sheet name is the store code; also accept a store name as a fallback.
+    const store = await prisma.marketStore.findFirst({
+      where: { OR: [{ code: worksheet.name }, { name: worksheet.name }] },
+    });
     if (!store) continue;
     stores += 1;
 
+    const layout = detectLayout(worksheet);
     const rows = [];
     worksheet.eachRow((row, idx) => {
       if (idx === 1) return; // header
       const vals = row.values || [];
       rows.push({
-        code: vals[1],
-        name: vals[2],
-        brand: vals[3],
-        description: vals[4],
-        price: vals[5],
-        image: vals[6],
-        stock: vals[7],
+        code: layout.code ? vals[layout.code] : null,
+        name: vals[layout.name],
+        brand: vals[layout.brand],
+        description: vals[layout.description],
+        price: vals[layout.price],
+        image: vals[layout.image],
+        stock: vals[layout.stock],
       });
     });
 
     for (const r of rows) {
-      if (!r.name) continue;
+      const name = normalizeText(r.name);
+      if (!name) continue;
       products += 1;
-      const code = r.code ? String(r.code) : `EXCEL-${store.code}-${String(r.name).slice(0, 20)}`;
+
+      let code = r.code ? String(r.code).trim() : '';
+      if (!code) {
+        const existingByName = await prisma.marketProduct.findFirst({
+          where: { ownerStoreId: store.id, name, deletedAt: null },
+          select: { code: true },
+        });
+        code = existingByName?.code || stableCode(store.code, name);
+      }
+
       const cat = await prisma.marketCategory.findFirst();
       const categoryId = cat ? cat.id : (await prisma.marketCategory.create({ data: { name: 'Auto', slug: `auto-${Date.now()}` } })).id;
       const product = await prisma.marketProduct.upsert({
         where: { code },
         update: {
-          name: String(r.name),
+          name,
           brand: r.brand ? String(r.brand) : undefined,
           description: r.description ? String(r.description) : undefined,
           images: r.image ? [String(r.image)] : undefined,
         },
         create: {
           code,
-          name: String(r.name),
+          name,
           brand: r.brand ? String(r.brand) : null,
           description: r.description ? String(r.description) : null,
           images: r.image ? [String(r.image)] : [],

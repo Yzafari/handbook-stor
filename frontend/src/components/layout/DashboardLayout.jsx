@@ -6,10 +6,8 @@ import {
   Briefcase,
   Building2,
   MessageCircle,
-  Package,
   ChevronDown,
   CreditCard,
-  FileSpreadsheet,
   FileText,
   Folder,
   LayoutDashboard,
@@ -20,7 +18,6 @@ import {
   ReceiptText,
   Search,
   ShieldCheck,
-  ShoppingCart,
   Store,
   User,
   Wrench,
@@ -41,7 +38,7 @@ import { formatJalaliDate, toPersianDigits } from '../../utils/format.js';
 import { subscribeRealtime, subscribeRoom, unsubscribeRoom } from '../../utils/realtime.js';
 
 const ADMIN_ROLES = ['ADMIN', 'SUPER_ADMIN'];
-const OPEN_WHEN_EXPIRED = ['/market', '/subscription', '/profile', '/settings', '/checkout', '/payment', '/pricing', '/notifications', '/seller', '/store', '/user'];
+const OPEN_WHEN_EXPIRED = ['/market', '/subscription', '/profile', '/settings', '/checkout', '/payment', '/pricing', '/notifications', '/user'];
 
 function isOpenWhenExpired(pathname = '') {
   return OPEN_WHEN_EXPIRED.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
@@ -81,17 +78,7 @@ const NAV_GROUPS = [
     title: 'فروشگاه',
     items: [
       { to: '/market', label: 'فروشگاه', icon: Store },
-      { to: '/market/cart', label: 'سبد خرید', icon: ShoppingCart },
       { to: '/market/orders', label: 'سفارش‌های من', icon: Receipt },
-    ],
-  },
-  {
-    title: 'فروشنده',
-    items: [
-      { to: '/seller/apply', label: 'درخواست فروشنده', icon: Store },
-      { to: '/seller/products', label: 'محصولات فروشگاه', icon: Package },
-      { to: '/store', label: 'محصولات فروشگاه (اکسل)', icon: FileSpreadsheet },
-      { to: '/seller/orders', label: 'سفارش‌های فروشنده', icon: Receipt },
     ],
   },
   {

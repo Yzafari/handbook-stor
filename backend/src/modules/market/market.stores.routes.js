@@ -328,6 +328,44 @@ router.put(
 );
 
 router.get(
+  '/admin/excel/preview',
+  authenticate,
+  authorizeRoles('SUPER_ADMIN'),
+  asyncHandler(async (_req, res) => {
+    const stores = await prisma.marketStore.findMany({
+      where: { status: 'APPROVED' },
+      orderBy: { code: 'asc' },
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        listings: {
+          include: {
+            product: { select: { code: true, name: true, brand: true, description: true, images: true, imageUrl: true } },
+          },
+          orderBy: { product: { code: 'asc' } },
+        },
+      },
+    });
+    const sellers = stores.map((store) => ({
+      id: store.id,
+      code: store.code,
+      name: store.name,
+      products: store.listings.map((listing) => ({
+        code: listing.product.code,
+        name: listing.product.name,
+        brand: listing.product.brand || '',
+        description: listing.product.description || '',
+        price: listing.price != null ? Number(listing.price) : null,
+        image: (Array.isArray(listing.product.images) && listing.product.images[0]) || listing.product.imageUrl || '',
+        stock: listing.inventoryQuantity ?? 0,
+      })),
+    }));
+    return ok(res, { sellers });
+  }),
+);
+
+router.get(
   '/admin/stores/export',
   authenticate,
   authorizeRoles('ADMIN', 'SUPER_ADMIN'),
@@ -357,7 +395,7 @@ router.post(
   authorizeRoles('SUPER_ADMIN'),
   asyncHandler(async (_req, res) => {
     const buffer = await buildProtectedSellerExcel();
-    return ok(res, { size: buffer.length }, 'Excel regenerated');
+    return ok(res, { size: buffer.length }, 'فایل اکسل بازسازی شد.');
   }),
 );
 
@@ -377,7 +415,7 @@ router.put(
       await prisma.marketExcelFile.create({ data: { fileName: req.file.originalname || 'market-sellers.xlsx', content: buffer } });
     }
     await syncStoredExcelToShop();
-    return ok(res, { size: buffer.length }, 'Excel updated');
+    return ok(res, { size: buffer.length }, 'فایل اکسل بارگذاری شد.');
   }),
 );
 
@@ -387,7 +425,7 @@ router.post(
   authorizeRoles('SUPER_ADMIN'),
   asyncHandler(async (_req, res) => {
     const result = await syncStoredExcelToShop();
-    return ok(res, result, 'Excel synced to shop');
+    return ok(res, result, 'داده‌های اکسل با فروشگاه همگام شد.');
   }),
 );
 

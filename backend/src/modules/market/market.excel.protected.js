@@ -13,8 +13,8 @@ async function getSheetPassword() {
   }
   return process.env.MARKET_EXCEL_SHEET_PASSWORD || '09189244382yZ@';
 }
+// Exactly six columns, as required for the sellers workbook.
 const COLUMNS = [
-  { header: 'کد کالا', key: 'code', width: 16 },
   { header: 'نام کالا', key: 'name', width: 30 },
   { header: 'برند', key: 'brand', width: 20 },
   { header: 'توضیحات تکمیلی', key: 'description', width: 40 },
@@ -70,7 +70,6 @@ export async function buildProtectedSellerExcel() {
     for (const product of products) {
       const listing = (product.listings || []).find((item) => item.storeId === store.id) || (product.listings || [])[0];
       worksheet.addRow({
-        code: product.code,
         name: product.name,
         brand: product.brand || '',
         description: product.description || '',
@@ -80,10 +79,13 @@ export async function buildProtectedSellerExcel() {
       });
     }
 
-    // Protect sheet with password
+    // Protect sheet with password (only SUPER_ADMIN can change it).
     await worksheet.protect(SHEET_PASSWORD, {
-      selectLockedCells: true,
-      selectUnlockedCells: true,
+      selectLockedCells: false,
+      selectUnlockedCells: false,
+      formatCells: false,
+      insertRows: false,
+      deleteRows: false,
     });
   }
 
@@ -91,8 +93,8 @@ export async function buildProtectedSellerExcel() {
   if (workbook.worksheets.length === 0) {
     const ws = workbook.addWorksheet('نمونه');
     ws.columns = COLUMNS.map((c) => ({ header: c.header, key: c.key, width: c.width }));
-    ws.addRow({ code: 'SAMPLE', name: 'نمونه کالا', brand: 'برند', description: 'توضیحات', price: 100000, image: '', stock: 10 });
-    await ws.protect(SHEET_PASSWORD, { selectLockedCells: true, selectUnlockedCells: true });
+    ws.addRow({ name: 'نمونه کالا', brand: 'برند', description: 'توضیحات', price: 100000, image: '', stock: 10 });
+    await ws.protect(SHEET_PASSWORD, { selectLockedCells: false, selectUnlockedCells: false, insertRows: false, deleteRows: false });
   }
 
   const buffer = Buffer.from(await workbook.xlsx.writeBuffer());

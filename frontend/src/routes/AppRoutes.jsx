@@ -12,12 +12,8 @@ import ForgotPassword from '../pages/ForgotPassword.jsx';
 import ResetPassword from '../pages/ResetPassword.jsx';
 import Dashboard from '../pages/Dashboard.jsx';
 import Profile from '../pages/Profile.jsx';
-import StoreFiles from '../pages/StoreFiles.jsx';
-import SellerOrders from '../pages/SellerOrders.jsx';
-import SellerProducts from '../pages/SellerProducts.jsx';
 import Opportunities from '../pages/Opportunities.jsx';
 import Departments from '../pages/Departments.jsx';
-import SellerApply from '../pages/SellerApply.jsx';
 import Pricing from '../pages/Pricing.jsx';
 import Checkout from '../pages/Checkout.jsx';
 import PaymentResult from '../pages/PaymentResult.jsx';
@@ -61,7 +57,6 @@ import AdminSellers from '../pages/admin/AdminSellers.jsx';
 import AdminOrders from '../pages/admin/AdminOrders.jsx';
 import AdminProducts from '../pages/admin/AdminProducts.jsx';
 import AdminSettlements from '../pages/admin/AdminSettlements.jsx';
-import SellerSettlements from '../pages/seller/SellerSettlements.jsx';
 import MarketOrders from '../pages/admin/MarketOrders.jsx';
 import MarketSettings from '../pages/admin/MarketSettings.jsx';
 import Services from '../pages/admin/Services.jsx';
@@ -92,10 +87,10 @@ export function AppRoutes() {
         <Route element={<DashboardLayout />}>
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/profile" element={<Profile />} />
-          <Route path="/store" element={<StoreFiles />} />
-          <Route path="/seller/products" element={<SellerProducts />} />
-          <Route path="/seller/orders" element={<SellerOrders />} />
-          <Route path="/seller/apply" element={<SellerApply />} />
+          <Route path="/store" element={<Navigate to="/market" replace />} />
+          <Route path="/seller/products" element={<Navigate to="/market" replace />} />
+          <Route path="/seller/orders" element={<Navigate to="/market" replace />} />
+          <Route path="/seller/apply" element={<Navigate to="/market" replace />} />
           <Route path="/checkout" element={<Navigate to="/pricing" replace />} />
           <Route path="/checkout/:planId" element={<Checkout />} />
 
@@ -147,7 +142,7 @@ export function AppRoutes() {
           <Route path="/admin/orders" element={<AdminOrders />} />
           <Route path="/admin/products" element={<AdminProducts />} />
           <Route path="/admin/settlements" element={<AdminSettlements />} />
-          <Route path="/seller/settlements" element={<SellerSettlements />} />
+          <Route path="/seller/settlements" element={<Navigate to="/market" replace />} />
           <Route path="/admin/settings" element={<MarketSettings />} />
           <Route path="/admin/safety-messages" element={<SafetyMessages />} />
           <Route path="/admin/job-ads" element={<JobAds />} />

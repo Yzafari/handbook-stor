@@ -195,7 +195,11 @@ export function startCronJobs() {
         const path = await import('path');
         const dir = path.resolve(process.cwd(), 'uploads');
         await fs.mkdir(dir, { recursive: true });
-        await fs.writeFile(path.join(dir, 'market-sellers.xlsx'), buffer);
+        // Atomic swap: write a temp file first so a failed write never damages the last good file.
+        const target = path.join(dir, 'market-sellers.xlsx');
+        const tmp = `${target}.tmp`;
+        await fs.writeFile(tmp, buffer);
+        await fs.rename(tmp, target);
         logger.info('Market seller excel refreshed');
       });
     } catch (error) {

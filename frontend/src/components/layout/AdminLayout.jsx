@@ -9,6 +9,7 @@ import {
   CreditCard,
   FileSearch,
   Database,
+  FileSpreadsheet,
   FolderTree,
   LayoutDashboard,
   LogOut,
@@ -74,6 +75,11 @@ const ADMIN_NAVIGATION = [
     to: '/admin/sellers',
     label: 'فروشندگان',
     icon: Store
+  },
+  {
+    to: '/admin/market/excel',
+    label: 'اکسل فروشندگان',
+    icon: FileSpreadsheet
   },
   {
     to: '/admin/market/orders',

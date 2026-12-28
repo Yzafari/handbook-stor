@@ -263,3 +263,6 @@ mobile/ios/
 *.jks
 *.p12
 *.mobileprovision
+
+# Local verification screenshots (never commit)
+screenshots/

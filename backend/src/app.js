@@ -47,6 +47,8 @@ app.use('/uploads', (req, res, next) => {
 app.use('/uploads', express.static(UPLOADS_DIR, { dotfiles: 'deny' }));
 // Serve product images stored under storage/uploads (Task 3.2).
 app.use('/uploads', express.static(path.join(process.cwd(), 'storage', 'uploads'), { dotfiles: 'deny' }));
+// Serve the public product photos (web and mobile use the same files).
+app.use('/photos', express.static(path.join(process.cwd(), 'public', 'photos'), { dotfiles: 'deny' }));
 
 // Global rate limit for the API surface.
 app.use(globalLimiter);

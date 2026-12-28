@@ -22,6 +22,7 @@ import {
   getMyCarts,
   formatMarketDate,
   formatMarketPrice,
+  resolveMarketImageUrl,
   type MarketListing,
   type MarketProductDetail,
 } from '../../../core/network/market';
@@ -169,7 +170,7 @@ export default function MarketProductDetailScreen() {
             {product?.images.length ? (
               <>
                 <FlatList
-                  data={product.images}
+                  data={product.images.map((image) => resolveMarketImageUrl(image))}
                   horizontal
                   pagingEnabled
                   showsHorizontalScrollIndicator={false}

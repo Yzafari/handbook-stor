@@ -14,6 +14,7 @@ import {
 import { getErrorMessage } from '../utils/api.js';
 import { formatJalaliDate, toPersianDigits } from '../utils/format.js';
 import { formatMarketPrice } from './Market.jsx';
+import { PLACEHOLDER_PRODUCT_IMAGE, resolveProductImageUrl } from '../utils/productImage.js';
 
 const AVAILABILITY_LABELS = {
   IN_STOCK: 'موجود',
@@ -96,11 +97,12 @@ export default function MarketProduct() {
       <div className="grid gap-5 lg:grid-cols-3">
         <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 lg:col-span-2">
           <div className="flex h-56 items-center justify-center overflow-hidden rounded-xl bg-slate-50 dark:bg-slate-800/60">
-            {product.image ? (
-              <img src={product.image} alt={product.name} className="h-full w-full object-contain p-4" />
-            ) : (
-              <PackageSearch className="size-12 text-slate-300 dark:text-slate-600" />
-            )}
+            <img
+              src={resolveProductImageUrl(product.image)}
+              alt={product.name}
+              onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = PLACEHOLDER_PRODUCT_IMAGE; }}
+              className="h-full w-full object-contain p-4"
+            />
           </div>
           <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
             <div>

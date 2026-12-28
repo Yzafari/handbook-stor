@@ -1,4 +1,4 @@
-import { api } from './api';
+import { api, getApiBaseUrl } from './api';
 
 export type MarketPrice = {
   amount: string | null;
@@ -102,17 +102,37 @@ export type MarketListParams = {
   limit?: number;
 };
 
+export const PLACEHOLDER_PRODUCT_IMAGE = '/photos/placeholder.png';
+
+/** Resolves a stored product image path (e.g. "photos/mcb.png") to an absolute URL. */
+export function resolveMarketImageUrl(image?: string | null): string {
+  if (!image) {
+    try {
+      return `${getApiBaseUrl().replace(/\/api\/v\d+\/?$/i, '')}${PLACEHOLDER_PRODUCT_IMAGE}`;
+    } catch {
+      return PLACEHOLDER_PRODUCT_IMAGE;
+    }
+  }
+  if (/^https?:\/\//i.test(image)) return image;
+  const clean = image.replace(/^\/+/, '');
+  const origin = getApiBaseUrl().replace(/\/api\/v\d+\/?$/i, '');
+  return `${origin}/${clean.startsWith('photos/') ? clean : `photos/${clean}`}`;
+}
+
 export function formatMarketPrice(price: MarketPrice): string {
   if (!price.verified || price.amount === null) {
     return 'استعلام قیمت';
   }
 
-  const formattedAmount = price.amount
+  const amount = Number(price.amount);
+  if (!Number.isFinite(amount)) return 'استعلام قیمت';
+  // Every price is shown in Toman. IRR amounts are converted (1 Toman = 10 Rial).
+  const toman = price.currency === 'IRT' ? amount : Math.round(amount / 10);
+  const formattedAmount = String(toman)
     .replace(/\B(?=(\d{3})+(?!\d))/g, ',')
     .replace(/[0-9]/g, (digit) => String.fromCharCode(digit.charCodeAt(0) + 1728));
-  const currencyLabel = price.currency === 'IRT' ? ' تومان' : ' ریال';
 
-  return `${formattedAmount}${currencyLabel}`;
+  return `${formattedAmount} تومان`;
 }
 
 export function formatMarketDate(iso: string | null): string {
