@@ -118,7 +118,11 @@ export function resolveMarketImageUrl(image?: string | null): string {
   if (/^https?:\/\//i.test(image)) return image;
   const clean = image.replace(/^\/+/, '');
   const origin = getApiBaseUrl().replace(/\/api\/v\d+\/?$/i, '');
-  return `${origin}/${clean.startsWith('photos/') ? clean : `photos/${clean}`}`;
+  const relative =
+    clean.startsWith('uploads/') || clean.startsWith('photos/')
+      ? clean
+      : `photos/${clean}`;
+  return `${origin}/${relative}`;
 }
 
 export function formatMarketPrice(price: MarketPrice): string {

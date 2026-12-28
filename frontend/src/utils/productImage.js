@@ -5,6 +5,6 @@ export function resolveProductImageUrl(image) {
   if (!image) return PLACEHOLDER_PRODUCT_IMAGE;
   if (/^https?:\/\//i.test(image)) return image;
   const clean = String(image).replace(/^\/+/, '');
-  if (clean.startsWith('photos/')) return `/${clean}`;
+  if (clean.startsWith('uploads/') || clean.startsWith('photos/')) return `/${clean}`;
   return `/photos/${clean}`;
 }

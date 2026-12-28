@@ -1,0 +1,77 @@
+:root {
+  --mkt-bg: #0A0F1C;
+  --mkt-surface: #111927;
+  --mkt-surface-2: #162032;
+  --mkt-border: #1E2A3E;
+  --mkt-accent: #F5B700;
+  --mkt-accent-soft: rgba(245, 183, 0, 0.12);
+  --mkt-text: #E8EDF5;
+  --mkt-muted: #8A9BB0;
+  --mkt-success: #22C55E;
+  --mkt-danger: #EF4444;
+}
+
+.market-shell {
+  background: var(--mkt-bg);
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 40px 40px;
+  color: var(--mkt-text);
+  min-height: 100vh;
+}
+
+.market-card {
+  background: linear-gradient(180deg, rgba(17, 25, 39, 0.95), rgba(17, 25, 39, 0.88));
+  border: 1px solid var(--mkt-border);
+  border-radius: 16px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  position: relative;
+  overflow: hidden;
+}
+
+.market-card::before {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 16px;
+  bottom: 16px;
+  width: 3px;
+  border-radius: 3px 0 0 3px;
+  background: var(--mkt-accent);
+  opacity: 0.8;
+}
+
+.market-price {
+  color: var(--mkt-accent);
+  font-weight: 800;
+  font-size: 18px;
+}
+
+.market-brand {
+  color: var(--mkt-muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+}
+
+.market-btn-primary {
+  background: var(--mkt-accent);
+  color: #0A0F1C;
+  font-weight: 700;
+  border-radius: 12px;
+  padding: 10px 16px;
+  border: none;
+  cursor: pointer;
+}
+
+.market-btn-ghost {
+  background: transparent;
+  color: var(--mkt-text);
+  border: 1px solid var(--mkt-border);
+  border-radius: 12px;
+  padding: 10px 16px;
+  cursor: pointer;
+}

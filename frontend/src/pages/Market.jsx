@@ -9,6 +9,7 @@ import api, { getErrorMessage } from '../utils/api.js';
 import { toPersianDigits } from '../utils/format.js';
 import { useAuth } from '../hooks/useAuth.js';
 import { PLACEHOLDER_PRODUCT_IMAGE, resolveProductImageUrl } from '../utils/productImage.js';
+import '../styles/market-theme.css';
 
 export function formatMarketPrice(price) {
   if (!price || price.verified === false || price.amount === null || price.amount === undefined) {
@@ -43,8 +44,8 @@ function toToman(amount, currency) {
   return Math.round(currency === 'IRT' ? value : value / 10);
 }
 
-/** Builds the cart invoice HTML with the diagonal watermark. */
-export function buildCartInvoiceHtml(items, total, jalaliDate, time) {
+/** Builds the proforma invoice HTML with diagonal watermarks. */
+export function buildProformaInvoiceHtml(items, total, jalaliDate, time) {
   const rows = items.map((item) => `
     <tr>
       <td>${escapeHtml(item.name)}</td>
@@ -56,23 +57,35 @@ export function buildCartInvoiceHtml(items, total, jalaliDate, time) {
   <html dir="rtl"><head><meta charset="utf-8">
     <style>
       body { font-family: Tahoma, sans-serif; background:#f7f4ec; padding:24px; }
-      .frame { border:1px solid #ddd; border-radius:12px; padding:16px; position:relative; }
-      .wm { position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
-            font-size:64px; color:rgba(0,0,0,0.06); transform:rotate(-30deg); pointer-events:none; }
+      .frame { border:1.5px dashed #b8a97a; border-radius:14px; padding:20px; position:relative; overflow:hidden; }
+      .wm-brand { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; font-size:64px; color:rgba(0,0,0,0.04); transform:rotate(-28deg); pointer-events:none; }
+      .wm-proforma { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; font-size:120px; font-weight:900; color:rgba(180,30,30,0.10); transform:rotate(-28deg); pointer-events:none; }
       table { width:100%; border-collapse:collapse; margin-top:16px; }
-      th, td { border:1px solid #ccc; padding:8px; text-align:center; }
-      .total { font-weight:bold; font-size:18px; margin-top:16px; text-align:left; }
+      th, td { border:1px solid #c8bd9b; padding:8px; text-align:center; }
+      th { background:#efe6cb; font-weight:700; }
+      .total { font-weight:800; font-size:18px; margin-top:16px; }
+      .notice { background:#fff3cd; border:1px solid #e0c36d; border-radius:10px; padding:10px; font-size:13px; margin:12px 0; color:#5a4500; }
     </style></head>
     <body>
-      <div class="wm">هندبوک توزیع</div>
+      <div class="wm-brand">هندبوک توزیع</div>
+      <div class="wm-proforma">پیش‌فاکتور</div>
       <div class="frame">
-        <h2 style="text-align:center">صورت‌حساب سبد خرید</h2>
-        <div style="text-align:left">تاریخ: ${escapeHtml(jalaliDate)} — ساعت: ${escapeHtml(time)}</div>
+        <h2 style="text-align:center; color:#7a1010">پیش‌فاکتور فروش (غیررسمی)</h2>
+        <div class="notice">
+          این سند پیش‌فاکتور است و فاکتور رسمی فروش محسوب نمی‌شود. مبالغ درج‌شده صرفاً در تاریخ
+          <b>${escapeHtml(jalaliDate)} — ساعت ${escapeHtml(time)}</b> معتبر است و پس از پایان همین روز نیاز به صدور پیش‌فاکتور جدید دارد.
+        </div>
+        <div style="text-align:left">تاریخ صدور: ${escapeHtml(jalaliDate)} — ساعت: ${escapeHtml(time)}</div>
         <table>
           <thead><tr><th>نام کالا</th><th>تعداد</th><th>قیمت واحد (تومان)</th><th>جمع ردیف</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
-        <div class="total">جمع کل خرید: ${total.toLocaleString('fa-IR')} تومان</div>
+        <div class="total">جمع کل پیش‌فاکتور: ${total.toLocaleString('fa-IR')} تومان</div>
+        <div style="margin-top:12px; font-size:13px; line-height:1.9; border-top:1px dashed #c8bd9b; padding-top:12px;">
+          ۱) این پیش‌فاکتور تضمین موجودی کالا نیست.<br/>
+          ۲) برای تبدیل به فاکتور رسمی، سفارش را ثبت و پرداخت را تکمیل کنید.<br/>
+          ۳) شرایط بازگشت کالا طبق ضوابط فروش هندبوک توزیع است.
+        </div>
       </div>
     </body></html>`;
 }
@@ -161,7 +174,7 @@ export default function Market() {
       const now = new Date();
       const jalaliDate = now.toLocaleDateString('fa-IR');
       const time = now.toLocaleTimeString('fa-IR');
-      const html = buildCartInvoiceHtml(items, total, jalaliDate, time);
+      const html = buildProformaInvoiceHtml(items, total, jalaliDate, time);
       const printWindow = window.open('', '_blank', 'width=800,height=900');
       if (!printWindow) {
         setPrintError('باز کردن پنجره پرینت ممکن نشد. لطفاً دوباره تلاش کنید.');
@@ -178,76 +191,69 @@ export default function Market() {
 
   const totalPages = Math.max(1, Math.ceil((meta.total || 0) / 12));
 
+  const brands = [...new Set(products.map((p) => p.brand).filter(Boolean))];
+
   return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-3">
+    <div className="market-shell px-4 py-4 pb-24">
+      <div className="flex items-center gap-3 mb-4">
         <Link
           to="/"
-          className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
+          className="market-btn-ghost inline-flex items-center gap-2 text-sm"
         >
           بازگشت
         </Link>
-        <h1 className="text-xl font-black text-slate-900 dark:text-white">بازار تخصصی تجهیزات شبکه برق</h1>
+        <div>
+          <h1 className="text-[22px] font-black text-[#E8EDF5]">بازار تخصصی تجهیزات شبکه برق</h1>
+          <p className="text-xs text-[#8A9BB0]">هندبوک توزیع | نسخه صنعتی</p>
+        </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" onClick={() => handlePrintCart()}>
-          <Printer className="size-4" /> پرینت
-        </Button>
-        <Button type="button" variant="outline" onClick={() => { setBrandInput(brand); setFilterOpen((open) => !open); }}>
-          <SlidersHorizontal className="size-4" /> فیلتر
-        </Button>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        {SORT_OPTIONS.map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            onClick={() => setSort(value)}
-            className={`rounded-full border px-4 py-2 text-xs font-bold transition ${
-              sort === value
-                ? 'border-violet-500 bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-200'
-                : 'border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
+      <div className="relative mb-4 flex items-center gap-2">
         <button
           type="button"
-          onClick={() => { setBrandInput(brand); setFilterOpen((open) => !open); }}
-          className={`rounded-full border px-4 py-2 text-xs font-bold transition ${
-            brand
-              ? 'border-violet-500 bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-200'
-              : 'border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
-          }`}
+          className="market-btn-ghost flex items-center gap-2"
+          onClick={() => setFilterOpen((v) => !v)}
         >
-          {brand ? `برند: ${brand}` : 'برند'}
+          <SlidersHorizontal className="size-4" /> فیلتر
         </button>
+        {filterOpen && (
+          <div className="absolute z-30 mt-2 w-64 rounded-2xl border border-[#1E2A3E] bg-[#111927] p-3 shadow-2xl" style={{ top: '100%' }}>
+            <div className="text-xs text-[#8A9BB0] mb-2">مرتب‌سازی</div>
+            {[{ key: 'cheapest', label: 'ارزان‌ترین' }, { key: 'expensive', label: 'گران‌ترین' }].map((opt) => (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => { setSort(opt.key); setFilterOpen(false); }}
+                className={`w-full text-right px-3 py-2 rounded-xl mb-1 ${sort === opt.key ? 'bg-[#F5B700] text-[#0A0F1C] font-bold' : 'hover:bg-[#162032] text-[#E8EDF5]'}`}
+              >
+                {opt.label}
+              </button>
+            ))}
+            <div className="text-xs text-[#8A9BB0] mt-3 mb-2">برند</div>
+            {brands.length === 0 && <p className="text-xs text-[#8A9BB0]">برندی یافت نشد.</p>}
+            {brands.map((b) => (
+              <button
+                key={b}
+                type="button"
+                onClick={() => { setBrand(b); setBrandInput(b); setFilterOpen(false); }}
+                className={`w-full text-right px-3 py-2 rounded-xl mb-1 ${brand === b ? 'bg-[#F5B700] text-[#0A0F1C] font-bold' : 'hover:bg-[#162032] text-[#E8EDF5]'}`}
+              >
+                {b}
+              </button>
+            ))}
+            {brand && (
+              <button type="button" onClick={clearBrand} className="w-full text-right px-3 py-2 rounded-xl mb-1 text-rose-400 hover:bg-[#162032]">پاک کردن برند</button>
+            )}
+          </div>
+        )}
       </div>
 
       {filterOpen && (
-        <form
-          onSubmit={applyBrand}
-          className="flex flex-wrap items-end gap-2 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
-        >
-          <label className="min-w-48 flex-1">
-            <span className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">برند</span>
-            <input
-              value={brandInput}
-              onChange={(event) => setBrandInput(event.target.value)}
-              placeholder="نام برند"
-              className={inputClass}
-            />
-          </label>
-          <Button type="submit">اعمال فیلتر</Button>
-          <Button type="button" variant="outline" onClick={clearBrand}>پاک کردن</Button>
-        </form>
+        <form onSubmit={applyBrand} className="hidden" />
       )}
 
       {printError && (
-        <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm font-bold text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+        <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm font-bold text-amber-800">
           {printError}
         </p>
       )}
@@ -260,43 +266,39 @@ export default function Market() {
         <EmptyState icon={PackageSearch} title="محصولی یافت نشد" description="فیلترها را تغییر دهید." />
       ) : (
         <>
-          <p className="text-xs text-slate-500 dark:text-slate-400">{toPersianDigits(meta.total)} محصول یافت شد.</p>
+          <p className="text-xs text-[#8A9BB0] mb-3">{toPersianDigits(meta.total)} محصول یافت شد.</p>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             {products.map((product) => (
               <Link
                 key={product.id}
                 to={`/market/products/${encodeURIComponent(product.id)}`}
-                className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:-translate-y-0.5 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+                className="market-card block cursor-pointer p-3"
               >
-                <div className="flex h-36 items-center justify-center bg-slate-50 dark:bg-slate-800/60">
+                <div className="aspect-square rounded-xl bg-[#0E1626] overflow-hidden mb-3">
                   <img
                     src={resolveProductImageUrl(product.image)}
                     alt={product.name}
                     loading="lazy"
                     onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = PLACEHOLDER_PRODUCT_IMAGE; }}
-                    className="h-full w-full object-contain p-3"
+                    className="w-full h-full object-contain"
                   />
                 </div>
-                <div className="flex flex-1 flex-col p-3">
-                  {product.brand && (
-                    <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">{product.brand}</p>
-                  )}
-                  <p className="mt-1 line-clamp-1 text-sm font-bold text-slate-900 dark:text-white">{product.name}</p>
-                  <p className="mt-auto pt-2 text-sm font-black text-violet-700 dark:text-violet-300">
-                    {product.minPriceToman != null && product.maxPriceToman != null && product.minPriceToman !== product.maxPriceToman
-                      ? `از ${formatMarketPrice({ amount: product.minPriceToman, currency: 'IRR', verified: true })}`
-                      : formatMarketPrice(product.bestPrice)}
-                  </p>
+                <div className="market-brand">{product.brand}</div>
+                <div className="text-[14px] font-semibold text-[#E8EDF5] line-clamp-2 min-h-[36px]">{product.name}</div>
+                <div className="market-price mt-1.5">
+                  {product.minPriceToman != null && product.maxPriceToman != null && product.minPriceToman !== product.maxPriceToman
+                    ? `از ${formatMarketPrice({ amount: product.minPriceToman, currency: 'IRR', verified: true })}`
+                    : formatMarketPrice(product.bestPrice)}
                 </div>
               </Link>
             ))}
           </div>
           {totalPages > 1 && (
-            <div className="flex items-center justify-center gap-3">
+            <div className="flex items-center justify-center gap-3 mt-4">
               <Button type="button" variant="outline" disabled={meta.page <= 1 || loading} onClick={() => load(meta.page - 1)}>
                 صفحه قبل
               </Button>
-              <span className="text-xs text-slate-500 dark:text-slate-400">
+              <span className="text-xs text-[#8A9BB0]">
                 صفحه {toPersianDigits(meta.page)} از {toPersianDigits(totalPages)}
               </span>
               <Button type="button" variant="outline" disabled={!meta.hasMore || loading} onClick={() => load(meta.page + 1)}>
@@ -307,28 +309,13 @@ export default function Market() {
         </>
       )}
 
-      <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
-        <Link
-          to="/market/cart"
-          className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2 text-sm font-bold text-white hover:bg-violet-700"
-        >
+      <div className="fixed bottom-0 inset-x-0 border-t border-[#1E2A3E] bg-[#0A0F1C]/95 backdrop-blur px-4 py-3 flex items-center justify-between z-40">
+        <button className="market-btn-ghost flex items-center gap-2" onClick={() => void handlePrintCart()}>
+          <Printer className="size-4" /> پیش‌فاکتور
+        </button>
+        <Link to="/market/cart" className="market-btn-primary flex items-center gap-2">
           <ShoppingCart className="size-4" /> سبد خرید
         </Link>
-        <a
-          href="tel:08346524465"
-          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-violet-600 dark:border-slate-700"
-        >
-          <Phone className="size-4" /> پشتیبانی فروش
-        </a>
-        {canDownloadExcel && (
-          <button
-            type="button"
-            onClick={handleDownloadExcel}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-emerald-700 dark:border-slate-700 dark:text-emerald-300"
-          >
-            دانلود اکسل فروشندگان
-          </button>
-        )}
       </div>
     </div>
   );

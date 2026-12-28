@@ -35,6 +35,8 @@ app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 // Serve uploaded avatars. Registered before the rate limiter so that loading
 // images does not consume the API request budget.
 app.use('/uploads', (req, res, next) => {
+  // Allow cross-origin embedding so Expo web and other frontends can load them.
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
   let decodedPath;
   try {
     decodedPath = decodeURIComponent(req.path).replace(/\\/g, '/');

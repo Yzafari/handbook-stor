@@ -15,6 +15,7 @@ import { getErrorMessage } from '../utils/api.js';
 import { formatJalaliDate, toPersianDigits } from '../utils/format.js';
 import { formatMarketPrice } from './Market.jsx';
 import { PLACEHOLDER_PRODUCT_IMAGE, resolveProductImageUrl } from '../utils/productImage.js';
+import '../styles/market-theme.css';
 
 const AVAILABILITY_LABELS = {
   IN_STOCK: 'موجود',

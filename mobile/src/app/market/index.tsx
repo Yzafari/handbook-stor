@@ -16,6 +16,7 @@ import { useRouter, type Href } from 'expo-router';
 import {
   ChevronLeft,
   ChevronRight,
+  FileText,
   FileSpreadsheet,
   PackageSearch,
   Phone,
@@ -62,7 +63,7 @@ function toToman(amount: number, currency?: string) {
   return Math.round(currency === 'IRT' ? value : value / 10);
 }
 
-function buildCartInvoiceHtml(
+function buildProformaInvoiceHtml(
   items: Array<{ name: string; quantity: number; unitPrice: number; lineTotal: number }>,
   total: number,
   jalaliDate: string,
@@ -79,23 +80,27 @@ function buildCartInvoiceHtml(
   <html dir="rtl"><head><meta charset="utf-8">
     <style>
       body { font-family: Tahoma, sans-serif; background:#f7f4ec; padding:24px; }
-      .frame { border:1px solid #ddd; border-radius:12px; padding:16px; position:relative; }
-      .wm { position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
-            font-size:64px; color:rgba(0,0,0,0.06); transform:rotate(-30deg); pointer-events:none; }
+      .frame { border:1.5px dashed #b8a97a; border-radius:14px; padding:20px; position:relative; overflow:hidden; }
+      .wm-brand { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; font-size:64px; color:rgba(0,0,0,0.04); transform:rotate(-28deg); pointer-events:none; }
+      .wm-proforma { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; font-size:120px; font-weight:900; color:rgba(180,30,30,0.10); transform:rotate(-28deg); pointer-events:none; }
       table { width:100%; border-collapse:collapse; margin-top:16px; }
-      th, td { border:1px solid #ccc; padding:8px; text-align:center; }
-      .total { font-weight:bold; font-size:18px; margin-top:16px; text-align:left; }
+      th, td { border:1px solid #c8bd9b; padding:8px; text-align:center; }
+      th { background:#efe6cb; font-weight:700; }
+      .total { font-weight:800; font-size:18px; margin-top:16px; }
+      .notice { background:#fff3cd; border:1px solid #e0c36d; border-radius:10px; padding:10px; font-size:13px; margin:12px 0; color:#5a4500; }
     </style></head>
     <body>
-      <div class="wm">هندبوک توزیع</div>
+      <div class="wm-brand">هندبوک توزیع</div>
+      <div class="wm-proforma">پیش‌فاکتور</div>
       <div class="frame">
-        <h2 style="text-align:center">صورت‌حساب سبد خرید</h2>
-        <div style="text-align:left">تاریخ: ${jalaliDate} — ساعت: ${time}</div>
+        <h2 style="text-align:center; color:#7a1010">پیش‌فاکتور فروش (غیررسمی)</h2>
+        <div class="notice">این سند پیش‌فاکتور است و فاکتور رسمی فروش محسوب نمی‌شود. مبالغ درج‌شده صرفاً در تاریخ <b>${jalaliDate} — ساعت ${time}</b> معتبر است.</div>
+        <div style="text-align:left">تاریخ صدور: ${jalaliDate} — ساعت: ${time}</div>
         <table>
           <thead><tr><th>نام کالا</th><th>تعداد</th><th>قیمت واحد (تومان)</th><th>جمع ردیف</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
-        <div class="total">جمع کل خرید: ${total.toLocaleString('fa-IR')} تومان</div>
+        <div class="total">جمع کل پیش‌فاکتور: ${total.toLocaleString('fa-IR')} تومان</div>
       </div>
     </body></html>`;
 }
@@ -225,7 +230,7 @@ export default function MarketScreen() {
       const now = new Date();
       const jalaliDate = now.toLocaleDateString('fa-IR');
       const time = now.toLocaleTimeString('fa-IR');
-      const html = buildCartInvoiceHtml(itemsForPrint, grand, jalaliDate, time);
+      const html = buildProformaInvoiceHtml(itemsForPrint, grand, jalaliDate, time);
       const { uri } = await Print.printToFileAsync({ html });
       if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri);
     } catch {
@@ -252,12 +257,12 @@ export default function MarketScreen() {
       <View style={styles.toolbarRow}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="پرینت"
+          accessibilityLabel="پیش‌فاکتور"
           onPress={() => void printCart()}
           style={styles.toolButton}
         >
-          <Printer size={18} color={TOROB.accent} />
-          <Text style={styles.toolButtonText}>پرینت</Text>
+          <FileText size={18} color={TOROB.accent} />
+          <Text style={styles.toolButtonText}>پیش‌فاکتور</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -267,29 +272,6 @@ export default function MarketScreen() {
         >
           <SlidersHorizontal size={18} color={TOROB.accent} />
           <Text style={styles.toolButtonText}>فیلتر</Text>
-        </Pressable>
-      </View>
-
-      <View style={styles.chipRow}>
-        {SORT_OPTIONS.map((option) => {
-          const selected = sort === option.key;
-          return (
-            <Pressable
-              key={option.key}
-              onPress={() => setSort(option.key)}
-              style={[styles.chip, selected && styles.chipActive]}
-            >
-              <Text style={[styles.chipText, selected && styles.chipTextActive]}>{option.label}</Text>
-            </Pressable>
-          );
-        })}
-        <Pressable
-          onPress={() => setIsFilterOpen(true)}
-          style={[styles.chip, hasActiveFilters && styles.chipActive]}
-        >
-          <Text style={[styles.chipText, hasActiveFilters && styles.chipTextActive]}>
-            {brand.trim() ? `برند: ${brand.trim()}` : 'برند'}
-          </Text>
         </Pressable>
       </View>
     </View>
@@ -372,6 +354,15 @@ export default function MarketScreen() {
       <View style={[styles.bottomNav, { bottom: navBottom }]}>
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel="پیش‌فاکتور"
+          onPress={() => void printCart()}
+          style={styles.navItem}
+        >
+          <FileText size={20} color={TOROB.accent} />
+          <Text style={styles.navLabel}>پیش‌فاکتور</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
           accessibilityLabel={MARKET_TEXTS.cartTitle}
           onPress={() => router.push('/market/cart' as Href)}
           style={styles.navItem}
@@ -414,7 +405,9 @@ export default function MarketScreen() {
         visible={isFilterOpen}
         onClose={() => setIsFilterOpen(false)}
         brand={brand}
+        sort={sort}
         onApply={setBrand}
+        onSortChange={setSort}
       />
     </SafeAreaView>
   );
