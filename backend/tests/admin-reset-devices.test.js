@@ -290,7 +290,7 @@ describe('admin device/session view', () => {
     assert.match(firstRow.userAgent, /iPhone/);
     assert.ok(firstRow.lastActivityAt instanceof Date);
 
-    // Login 2: Windows. This also revokes the iPhone session.
+    // Login 2: Windows. The phone and web sessions stay active together.
     const second = await request(base, '/api/auth/phone', {
       body: { phoneNumber: phone, password, mode: 'login', deviceId: 'device-win-1' },
       headers: { 'User-Agent': WINDOWS_UA },
@@ -326,8 +326,8 @@ describe('admin device/session view', () => {
     assert.equal(mobile.deviceModel, 'iPhone');
     assert.equal(mobile.os, 'iOS 17.2');
     assert.match(mobile.browser, /^Safari /);
-    assert.ok(mobile.revokedAt, 'revoked history is visible');
-    assert.equal(mobile.active, false);
+    assert.equal(mobile.revokedAt, null, 'phone session stays active after web login');
+    assert.equal(mobile.active, true);
     assert.match(mobile.readableDevice, /iPhone - iOS 17.2 - Safari/);
 
     // Super admin has access too.
@@ -352,16 +352,16 @@ describe('admin device/session view', () => {
       headers: bearer(admin.token),
     });
     assert.equal(activeOnly.status, 200);
-    assert.equal(activeOnly.json.meta.total, 1);
-    assert.equal(activeOnly.json.data[0].deviceId, 'device-win-1');
+    assert.equal(activeOnly.json.meta.total, 2);
+    assert.ok(activeOnly.json.data.some((d) => d.deviceId === 'device-win-1'));
+    assert.ok(activeOnly.json.data.some((d) => d.deviceId === 'device-iphone-1'));
 
     const revokedOnly = await request(base, `/api/admin/users/${userId}/devices?status=revoked`, {
       method: 'GET',
       headers: bearer(admin.token),
     });
     assert.equal(revokedOnly.status, 200);
-    assert.equal(revokedOnly.json.meta.total, 1);
-    assert.equal(revokedOnly.json.data[0].deviceId, 'device-iphone-1');
+    assert.equal(revokedOnly.json.meta.total, 0);
 
     const all = await request(base, `/api/admin/users/${userId}/devices?status=all`, {
       method: 'GET',

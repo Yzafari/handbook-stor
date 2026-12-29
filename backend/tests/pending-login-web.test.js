@@ -99,7 +99,27 @@ const prismaStub = {
     findMany: async () => DEVICES.filter((d) => d.isTrusted && d.isActive),
   },
   user: { findUnique: async ({ where }) => (where.id === 'user-1' ? { id: 'user-1', role: 'USER' } : null) },
-  refreshToken: { create: async ({ data }) => { const record = { id: `rt-${REFRESH_TOKENS.length + 1}`, ...data }; REFRESH_TOKENS.push(record); return record; } },
+  refreshToken: {
+    create: async ({ data }) => { const record = { id: `rt-${REFRESH_TOKENS.length + 1}`, revokedAt: null, ...data }; REFRESH_TOKENS.push(record); return record; },
+    findMany: async ({ where = {} } = {}) => REFRESH_TOKENS.filter((t) =>
+      (!where.userId || t.userId === where.userId) &&
+      (!where.platform || t.platform === where.platform) &&
+      (where.revokedAt === null ? t.revokedAt === null : true) &&
+      (where.expiresAt?.gt ? t.expiresAt > where.expiresAt.gt : true),
+    ),
+    updateMany: async ({ where = {}, data = {} } = {}) => {
+      let count = 0;
+      for (const t of REFRESH_TOKENS) {
+        const match =
+          (!where.userId || t.userId === where.userId) &&
+          (!where.platform || t.platform === where.platform) &&
+          (!where.id || t.id === where.id) &&
+          (where.revokedAt === null ? t.revokedAt === null : true);
+        if (match && data.revokedAt) { t.revokedAt = data.revokedAt; count += 1; }
+      }
+      return { count };
+    },
+  },
   adminNotification: { create: async ({ data }) => ({ id: 'an-1', ...data }) },
   adminLog: { create: async () => ({}) },
   securityEvent: { create: async () => ({}) },

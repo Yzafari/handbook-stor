@@ -17,12 +17,18 @@ export function GuestGuard({ children }: React.PropsWithChildren) {
   const { locked, loading } = useGuestAccess();
   const pathname = usePathname();
   const router = useRouter();
+  const allowed = isGuestAllowedPath(pathname);
 
   useEffect(() => {
     if (loading || !locked) return;
-    if (isGuestAllowedPath(pathname)) return;
+    if (allowed) return;
     router.replace('/guest-locked');
-  }, [loading, locked, pathname, router]);
+  }, [loading, locked, allowed, router]);
+
+  // Do not mount a protected screen while the guest window is still loading,
+  // or after it is known to be locked. This stops protected API calls (which
+  // return 401 for guests) from firing before the redirect to /guest-locked.
+  if (!allowed && (loading || locked)) return null;
 
   return <>{children}</>;
 }

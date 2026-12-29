@@ -40,6 +40,8 @@ describe('notebook PDF html', () => {
     expect(captionIndex).toBeGreaterThan(imageIndex);
     expect(secondFigure).toBeGreaterThan(captionIndex);
     expect(html).toContain('break-inside: avoid');
+    expect(html).toContain('break-inside: auto');
+    expect(html).not.toContain('page-break-before: always');
   });
 
   it('renders multiple entries with independent headers', () => {

@@ -183,10 +183,9 @@ export function buildNotebookHtml({ entries = [], generatedAt = new Date(), titl
       margin-bottom: 12px;
       background: #FFFFFF;
       box-shadow: 0 2px 8px rgba(11, 47, 99, 0.04);
-      break-inside: avoid;
-      page-break-inside: avoid;
+      break-inside: auto;
+      page-break-inside: auto;
     }
-    .note + .note { break-before: page; page-break-before: always; }
     .note-head { border-bottom: 2px solid #E4EEF7; padding-bottom: 8px; margin-bottom: 10px; }
     .note-index { font-size: 9.5px; color: #5b7a94; }
     .note-category {

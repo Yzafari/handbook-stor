@@ -58,13 +58,21 @@ export async function restoreAuthenticatedUser(): Promise<AuthUser | null> {
 export async function logout(): Promise<void> {
   try {
     const refreshToken = await readRefreshToken();
-    if (refreshToken) await axios.post(`${getApiBaseUrl()}/auth/logout`, { refreshToken }, { timeout: 20000 });
+    if (refreshToken) {
+      // Best effort: a 401 or network error from the server must not block
+      // clearing the local session below.
+      try {
+        await axios.post(`${getApiBaseUrl()}/auth/logout`, { refreshToken }, { timeout: 20000 });
+      } catch { /* ignore server logout failures */ }
+    }
     const deviceId = await (await import('../security/deviceKeys')).getDeviceId();
     if (deviceId) {
       try { await api.post('/devices/push-token', { deviceId, token: null }); } catch {}
       try { await api.delete(`/devices/${deviceId}`); } catch {}
       try { await (await import('../security/deviceKeys')).clearDeviceKeys(); } catch {}
     }
+  } catch {
+    // Server and device cleanup are best effort; local cleanup always runs.
   } finally {
     setAccessToken(null);
     await clearRefreshToken();

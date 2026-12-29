@@ -41,6 +41,7 @@ const prismaStub = {
   refreshToken: {
     create: async ({ data }) => ({ id: 'rt-1', ...data }),
     findUnique: async () => null,
+    findMany: async () => [],
     updateMany: async () => ({ count: 0 }),
   },
   adminLog: { create: async () => ({}) },

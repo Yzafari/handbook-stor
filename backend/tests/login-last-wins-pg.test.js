@@ -97,16 +97,16 @@ after(async () => {
   await prisma.$disconnect();
 });
 
-describe('last login wins on real PostgreSQL', () => {
-  it('two concurrent logins both succeed, one session is active, the older tokens fail', withServer(async (base) => {
+describe('multi-device session policy on real PostgreSQL', () => {
+  it('two concurrent web logins both succeed when created from the phone app', withServer(async (base) => {
     if (!dbReady) return;
     const phone = uniquePhone();
     const password = 'Passw0rd';
     const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0 Safari/537.36';
 
-    const created = await request(base, '/api/auth/phone', {
+    // Create the account from the phone app so no web session exists yet.
+    const created = await request(base, '/api/v1/auth/phone', {
       body: { phoneNumber: phone, password, mode: 'auto' },
-      headers: { 'User-Agent': ua },
     });
     assert.equal(created.status, 201, created.json?.message);
     const userId = created.json.data.user.id;
@@ -126,43 +126,70 @@ describe('last login wins on real PostgreSQL', () => {
     assert.equal(b.status, 200, b.json?.message);
     assert.ok(a.json.data.refreshToken && b.json.data.refreshToken);
 
-    // Both sessions plus the session from account creation exist, but exactly
-    // one refresh token is active.
-    const rows = await prisma.refreshToken.findMany({ where: { userId } });
-    const active = rows.filter((r) => r.revokedAt === null);
-    assert.equal(rows.length, 3, 'all session rows are kept');
-    assert.equal(active.length, 1, 'exactly one active session remains');
+    const activeWeb = await prisma.refreshToken.count({ where: { userId, platform: 'WEB', revokedAt: null } });
+    assert.equal(activeWeb, 2, 'two web sessions stay active');
+    const activeMobile = await prisma.refreshToken.count({ where: { userId, platform: 'MOBILE', revokedAt: null } });
+    assert.equal(activeMobile, 1, 'phone session stays active');
 
-    const user = await prisma.user.findUnique({ where: { id: userId } });
-    const activeRow = active[0];
-    // The active row is the later commit: it matches the user's current version.
-    assert.equal(activeRow.tokenVersion, user.tokenVersion);
+    // A third web login is rejected with the device limit error.
+    const third = await request(base, '/api/auth/phone', {
+      body: { phoneNumber: phone, password, mode: 'login' },
+      headers: { 'User-Agent': ua },
+    });
+    assert.equal(third.status, 403, third.json?.message);
+    assert.equal(third.json.code, 'DEVICE_LIMIT_REACHED');
 
-    const latest = hashToken(b.json.data.refreshToken) === activeRow.tokenHash ? b : a;
-    const older = latest === a ? b : a;
-    const olderRow = rows.find((r) => r.tokenHash === hashToken(older.json.data.refreshToken));
-    assert.ok(olderRow.revokedAt instanceof Date, 'older refresh token is revoked');
-    assert.ok(olderRow.tokenVersion < user.tokenVersion, 'older session has an older version');
+    // Both web access tokens still work.
+    for (const session of [a, b]) {
+      const me = await request(base, '/api/auth/me', {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${session.json.data.accessToken}` },
+      });
+      assert.equal(me.status, 200, me.json?.message);
+    }
+  }));
 
-    // Older refresh token is rejected with 401.
+  it('a second phone login replaces only the old phone session', withServer(async (base) => {
+    if (!dbReady) return;
+    const phone = uniquePhone();
+    const password = 'Passw0rd';
+
+    const created = await request(base, '/api/v1/auth/phone', {
+      body: { phoneNumber: phone, password, mode: 'auto' },
+    });
+    assert.equal(created.status, 201, created.json?.message);
+    const userId = created.json.data.user.id;
+    createdUserIds.push(userId);
+
+    const web = await request(base, '/api/auth/phone', {
+      body: { phoneNumber: phone, password, mode: 'login' },
+    });
+    assert.equal(web.status, 200, web.json?.message);
+
+    const mobile2 = await request(base, '/api/v1/auth/phone', {
+      body: { phoneNumber: phone, password, mode: 'login' },
+    });
+    assert.equal(mobile2.status, 200, mobile2.json?.message);
+
+    assert.equal(await prisma.refreshToken.count({ where: { userId, platform: 'MOBILE', revokedAt: null } }), 1);
+    assert.equal(await prisma.refreshToken.count({ where: { userId, platform: 'WEB', revokedAt: null } }), 1);
+
     const oldRefresh = await request(base, '/api/v1/auth/refresh', {
-      body: { refreshToken: older.json.data.refreshToken },
+      body: { refreshToken: created.json.data.refreshToken },
     });
     assert.equal(oldRefresh.status, 401, oldRefresh.json?.message);
 
-    // Older access token is rejected by the auth middleware with 401.
     const oldMe = await request(base, '/api/auth/me', {
       method: 'GET',
-      headers: { Authorization: `Bearer ${older.json.data.accessToken}` },
+      headers: { Authorization: `Bearer ${created.json.data.accessToken}` },
     });
     assert.equal(oldMe.status, 401, oldMe.json?.message);
 
-    // Newer access token still works.
-    const newMe = await request(base, '/api/auth/me', {
+    const webMe = await request(base, '/api/auth/me', {
       method: 'GET',
-      headers: { Authorization: `Bearer ${latest.json.data.accessToken}` },
+      headers: { Authorization: `Bearer ${web.json.data.accessToken}` },
     });
-    assert.equal(newMe.status, 200, newMe.json?.message);
+    assert.equal(webMe.status, 200, webMe.json?.message);
   }));
 
   it('a wrong password after a successful login creates no session and keeps the old one', withServer(async (base) => {
@@ -200,7 +227,7 @@ describe('last login wins on real PostgreSQL', () => {
     assert.equal(refresh.status, 200, refresh.json?.message);
   }));
 
-  it('email login goes through the shared createSession path', withServer(async (base) => {
+  it('email mobile login goes through the shared createSession path and replaces the old mobile session', withServer(async (base) => {
     if (!dbReady) return;
     const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const email = `pg-email-${suffix}@example.com`;
@@ -211,6 +238,7 @@ describe('last login wins on real PostgreSQL', () => {
     });
     assert.equal(registered.status, 201, registered.json?.message);
 
+    // /api/v1/auth/login is the mobile endpoint, so its sessions are MOBILE.
     const first = await request(base, '/api/v1/auth/login', { body: { email, password } });
     assert.equal(first.status, 200, first.json?.message);
     const userId = first.json.data.user.id;
@@ -219,13 +247,8 @@ describe('last login wins on real PostgreSQL', () => {
     const second = await request(base, '/api/v1/auth/login', { body: { email, password } });
     assert.equal(second.status, 200, second.json?.message);
 
-    const active = await prisma.refreshToken.count({ where: { userId, revokedAt: null } });
-    assert.equal(active, 1, 'only the newest email session is active');
-
-    const oldRefresh = await request(base, '/api/v1/auth/refresh', {
-      body: { refreshToken: first.json.data.refreshToken },
-    });
-    assert.equal(oldRefresh.status, 401, oldRefresh.json?.message);
+    const active = await prisma.refreshToken.count({ where: { userId, platform: 'MOBILE', revokedAt: null } });
+    assert.equal(active, 1, 'only the newest mobile email session is active');
 
     const oldMe = await request(base, '/api/auth/me', {
       method: 'GET',

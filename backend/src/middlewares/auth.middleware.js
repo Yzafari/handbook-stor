@@ -38,6 +38,22 @@ async function attachUser(req, token) {
   const current = await getCurrentUserState(decoded.sub);
   if (!current || current.isActive === false) throw new AppError(401, 'ACCOUNT_DISABLED', 'حساب کاربری غیرفعال است');
   if (Number(decoded.tokenVersion ?? 0) !== Number(current.tokenVersion ?? 0)) throw new AppError(401, 'TOKEN_REVOKED', 'نشست نیازمند ورود مجدد است');
+  // Session-bound access token: when a phone login replaces the old phone
+  // session (or a session is removed), its access token stops working at once.
+  if (decoded.sid) {
+    const session = await prisma.refreshToken.findUnique({
+      where: { id: String(decoded.sid) },
+      select: { userId: true, revokedAt: true, expiresAt: true },
+    });
+    if (
+      !session ||
+      session.userId !== current.id ||
+      session.revokedAt ||
+      (session.expiresAt && new Date(session.expiresAt) < new Date())
+    ) {
+      throw new AppError(401, 'TOKEN_REVOKED', 'نشست منقضی یا باطل شده است. دوباره وارد شوید.');
+    }
+  }
   req.user = { id: current.id, role: current.role, jobRole: current.jobRole };
 }
 

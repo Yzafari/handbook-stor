@@ -92,7 +92,7 @@ const createStyles = (ui: Ui, align: 'left' | 'right', row: 'row' | 'row-reverse
   headerText: { flex: 1 },
   title: { color: ui.text, fontSize: 18, fontWeight: '800', textAlign: align },
   subtitle: { color: ui.text, fontSize: 14, fontWeight: '600', lineHeight: 22, marginTop: 3, textAlign: align },
-  body: { padding: 16, paddingBottom: 140 },
+  body: { padding: 16, paddingBottom: 24 },
 });
 
 function isDarkColor(ui: Ui) {

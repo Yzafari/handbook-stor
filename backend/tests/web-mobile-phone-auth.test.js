@@ -60,9 +60,19 @@ const prismaStub = {
   },
   refreshToken: {
     findUnique: async ({ where }) =>
-      [...TOKENS.values()].find((t) => t.tokenHash === where.tokenHash) ?? null,
+      [...TOKENS.values()].find((t) =>
+        (where.tokenHash ? t.tokenHash === where.tokenHash : true) &&
+        (where.id ? t.id === where.id : true),
+      ) ?? null,
+    findMany: async ({ where }) =>
+      [...TOKENS.values()].filter((t) =>
+        (!where.userId || t.userId === where.userId) &&
+        (!where.platform || t.platform === where.platform) &&
+        (where.revokedAt === null ? t.revokedAt === null : true) &&
+        (where.expiresAt?.gt ? t.expiresAt > where.expiresAt.gt : true),
+      ),
     create: async ({ data }) => {
-      const record = { ...data, revokedAt: null, userId: data.userId };
+      const record = { ...data, id: data.id ?? `tok-${TOKENS.size + 1}`, revokedAt: null, userId: data.userId };
       TOKENS.set(record.tokenHash, record);
       return record;
     },
@@ -71,6 +81,8 @@ const prismaStub = {
       for (const token of TOKENS.values()) {
         const match =
           (!where.userId || token.userId === where.userId) &&
+          (!where.platform || token.platform === where.platform) &&
+          (!where.id || token.id === where.id) &&
           (where.revokedAt === null ? token.revokedAt === null : true) &&
           (where.expiresAt ? token.expiresAt > where.expiresAt.gt : true);
         if (match && data.revokedAt) {

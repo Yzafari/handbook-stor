@@ -19,7 +19,14 @@ export function startAutoSync(userId: string) {
   const sync = async () => {
     if (!active || !online || running) return;
     running = true;
-    try { await runSync(userId); } finally { running = false; }
+    try {
+      await runSync(userId);
+    } catch {
+      // Background sync errors (including 401 after session expiry) must stay
+      // inside this loop and never become an uncaught promise rejection.
+    } finally {
+      running = false;
+    }
   };
   const refreshNetwork = async () => {
     const state = await Network.getNetworkStateAsync().catch(() => null);

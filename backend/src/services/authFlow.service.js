@@ -6,6 +6,7 @@ import { logEvent } from './audit.service.js';
 import logger from '../utils/logger.util.js';
 import redis from '../config/redis.js';
 import { newTrialFields } from './subscription-status.service.js';
+import { applySessionPolicy } from './session-policy.service.js';
 
 const PENDING_TTL_MS = 5 * 60 * 1000;
 const STATUS_PROOF_TTL_MS = 5 * 60 * 1000;
@@ -378,7 +379,8 @@ export async function activate(body = {}, req = null) {
 
   // issue tokens
   const { token: refreshToken, tokenHash, expiresAt } = generateRefreshToken();
-  await prisma.refreshToken.create({
+  await applySessionPolicy(prisma, { userId: user.id, platform: platValue });
+  const session = await prisma.refreshToken.create({
     data: {
       userId: user.id,
       deviceId: device.id,
@@ -395,6 +397,7 @@ export async function activate(body = {}, req = null) {
     user_id: user.id,
     device_id: device.id,
     session_id: null,
+    sid: session?.id,
     sub: user.id,
     role: user.role,
   });
@@ -837,12 +840,14 @@ export async function verifyChallenge(body = {}, req = null) {
   }
 
   const { token: refreshToken, tokenHash, expiresAt } = generateRefreshToken();
-  await prisma.refreshToken.create({
+  const sessionPlatform = device.platform === 'WEB' ? 'WEB' : 'MOBILE';
+  await applySessionPolicy(prisma, { userId: user.id, platform: sessionPlatform });
+  const session = await prisma.refreshToken.create({
     data: {
       userId: user.id,
       deviceId: device.id,
       tokenHash,
-      platform: device.platform === 'WEB' ? 'WEB' : 'MOBILE',
+      platform: sessionPlatform,
       status: 'ACTIVE',
       expiresAt,
       ip: req?.ip ?? null,
@@ -853,6 +858,7 @@ export async function verifyChallenge(body = {}, req = null) {
     user_id: user.id,
     device_id: device.id,
     session_id: null,
+    sid: session?.id,
     sub: user.id,
     role: user.role,
   });
@@ -920,7 +926,8 @@ export async function redeemRecoveryCode(body = {}, req = null) {
   }
 
   const { token: refreshToken, tokenHash, expiresAt } = generateRefreshToken();
-  await prisma.refreshToken.create({
+  await applySessionPolicy(prisma, { userId: user.id, platform: platValue });
+  const session = await prisma.refreshToken.create({
     data: {
       userId: user.id,
       deviceId: device.id,
@@ -936,6 +943,7 @@ export async function redeemRecoveryCode(body = {}, req = null) {
     user_id: user.id,
     device_id: device.id,
     session_id: null,
+    sid: session?.id,
     sub: user.id,
     role: user.role,
   });

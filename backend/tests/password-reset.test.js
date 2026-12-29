@@ -51,12 +51,21 @@ const prismaStub = {
   },
   refreshToken: {
     findUnique: async ({ where }) => {
-      const token = [...TOKENS.values()].find((t) => t.tokenHash === where.tokenHash) ?? null;
+      const token = [...TOKENS.values()].find((t) =>
+        (where.tokenHash ? t.tokenHash === where.tokenHash : true) &&
+        (where.id ? t.id === where.id : true),
+      ) ?? null;
       if (!token) return null;
       return { ...token, user: USERS.get(token.userId) ?? null };
     },
+    findMany: async ({ where = {} } = {}) => [...TOKENS.values()].filter((t) =>
+      (!where.userId || t.userId === where.userId) &&
+      (!where.platform || t.platform === where.platform) &&
+      (where.revokedAt === null ? t.revokedAt === null : true) &&
+      (where.expiresAt?.gt ? t.expiresAt > where.expiresAt.gt : true),
+    ),
     create: async ({ data }) => {
-      const record = { id: `rt-${TOKENS.size + 1}`, ...data, revokedAt: null };
+      const record = { id: data.id ?? `rt-${TOKENS.size + 1}`, ...data, revokedAt: null };
       TOKENS.set(record.tokenHash, record);
       return record;
     },
@@ -64,6 +73,7 @@ const prismaStub = {
       let count = 0;
       for (const token of TOKENS.values()) {
         if (where.id && token.id !== where.id) continue;
+        if (where.platform && token.platform !== where.platform) continue;
         if (where.expiresAt?.gt && !(token.expiresAt > where.expiresAt.gt)) continue;
         if ((!where.userId || token.userId === where.userId) && token.revokedAt === null && data.revokedAt) {
           token.revokedAt = data.revokedAt;
@@ -306,7 +316,7 @@ test('change-password updates the hash and revokes existing sessions', async () 
   await assert.rejects(() => refresh('anything', null), (error) => error.status === 401);
 });
 
-test('a reset link stops working after the user signs in again (phone login)', async () => {
+test('a reset link stays valid after the user signs in again (phone login)', async () => {
   reset();
   process.env.SMTP_HOST = 'smtp.example.org';
   const user = await seedUser({ id: 'login-user', email: 'real@example.com', phoneNumber: '09121234567' });
@@ -319,29 +329,23 @@ test('a reset link stops working after the user signs in again (phone login)', a
 
   const session = await loginWithPhone({ phoneNumber: '09121234567', password: PASSWORD });
   assert.ok(session.accessToken);
-  assert.equal(user.tokenVersion, 1, 'login moves tokenVersion');
+  assert.equal(user.tokenVersion, 0, 'login keeps the global tokenVersion for other sessions');
 
-  await assert.rejects(
-    () => resetPassword({ token, newPassword: NEW_PASSWORD }),
-    (error) => error.status === 400 && error.code === 'INVALID_RESET_TOKEN',
-  );
-  assert.equal(await comparePassword(PASSWORD, user.password), true, 'password not changed');
+  await resetPassword({ token, newPassword: NEW_PASSWORD });
+  assert.equal(await comparePassword(NEW_PASSWORD, user.password), true, 'password changed');
 });
 
-test('a reset link stops working after the user signs in again (email login)', async () => {
+test('a reset link stays valid after the user signs in again (email login)', async () => {
   reset();
   const user = await seedUser({ id: 'email-login-user', email: 'real@example.com', phoneNumber: '09121234567' });
   const token = issueTokenFor(user);
 
   const session = await login({ email: 'real@example.com', password: PASSWORD });
   assert.ok(session.accessToken);
-  assert.equal(user.tokenVersion, 1);
+  assert.equal(user.tokenVersion, 0);
 
-  await assert.rejects(
-    () => resetPassword({ token, newPassword: NEW_PASSWORD }),
-    (error) => error.status === 400 && error.code === 'INVALID_RESET_TOKEN',
-  );
-  assert.equal(await comparePassword(PASSWORD, user.password), true, 'password not changed');
+  await resetPassword({ token, newPassword: NEW_PASSWORD });
+  assert.equal(await comparePassword(NEW_PASSWORD, user.password), true, 'password changed');
 });
 
 test('a reset link stops working after the user changes the password', async () => {
@@ -376,47 +380,33 @@ test('a reset token with a wrong password fingerprint is rejected', async () => 
   assert.equal(await comparePassword(PASSWORD, user.password), true, 'password not changed');
 });
 
-test('a second login on another device revokes the first device refresh token', async () => {
+test('a second web login on another device keeps both web sessions active', async () => {
   reset();
   const user = await seedUser();
-  const resetLink = issueTokenFor(user);
 
-  // Device A signs in, then device B signs in.
+  // Device A signs in, then device B signs in (two web sessions are allowed).
   const deviceA = await loginWithPhone({ phoneNumber: '09121234567', password: PASSWORD });
   const deviceB = await loginWithPhone({ phoneNumber: '09121234567', password: PASSWORD });
-  assert.equal(user.tokenVersion, 2);
+  assert.equal(user.tokenVersion, 0, 'login does not bump the global tokenVersion');
 
-  // Device A's access token is rejected by the middleware (tokenVersion check).
-  const oldAccess = await callAuthenticate(deviceA.accessToken);
-  assert.ok(oldAccess.error, 'old access token is rejected');
-  assert.equal(oldAccess.error.code, 'TOKEN_REVOKED');
+  // Both access tokens are accepted.
+  const accessA = await callAuthenticate(deviceA.accessToken);
+  assert.equal(accessA.error, undefined);
+  const accessB = await callAuthenticate(deviceB.accessToken);
+  assert.equal(accessB.error, undefined);
+  assert.equal(accessB.user.id, user.id);
 
-  // Device B's access token is accepted.
-  const newAccess = await callAuthenticate(deviceB.accessToken);
-  assert.equal(newAccess.error, undefined);
-  assert.equal(newAccess.user.id, user.id);
-
-  // The second login revoked device A's refresh token; only the new session
-  // stays active.
   const activeTokens = [...TOKENS.values()].filter((t) => t.revokedAt === null);
-  assert.equal(activeTokens.length, 1, 'only the new session refresh token stays active');
-  assert.ok([...TOKENS.values()].some((t) => t.revokedAt !== null), 'first device refresh token revoked');
+  assert.equal(activeTokens.length, 2, 'both web session refresh tokens stay active');
 
-  // Device A's revoked refresh token can no longer renew a session.
-  await assert.rejects(() => refresh(deviceA.refreshToken, null), (error) => error.status === 401);
-
-  // Device B's refresh token still renews.
-  const renewed = await refresh(deviceB.refreshToken, null);
-  assert.ok(renewed.accessToken);
-  assert.equal(verifyAccessToken(renewed.accessToken).tokenVersion, 2);
-  const afterRefresh = await callAuthenticate(renewed.accessToken);
+  // Both refresh tokens renew.
+  const renewedA = await refresh(deviceA.refreshToken, null);
+  assert.ok(renewedA.accessToken);
+  const renewedB = await refresh(deviceB.refreshToken, null);
+  assert.ok(renewedB.accessToken);
+  assert.equal(verifyAccessToken(renewedB.accessToken).tokenVersion, 0);
+  const afterRefresh = await callAuthenticate(renewedB.accessToken);
   assert.equal(afterRefresh.error, undefined);
-
-  // The reset link from before any login is still rejected.
-  await assert.rejects(
-    () => resetPassword({ token: resetLink, newPassword: NEW_PASSWORD }),
-    (error) => error.status === 400 && error.code === 'INVALID_RESET_TOKEN',
-  );
 });
 
 test('the reset token payload has no raw password hash and uses a separate key', async () => {

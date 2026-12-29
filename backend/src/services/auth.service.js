@@ -15,14 +15,14 @@ import { deleteCachedJson } from './cache/redis-cache.js';
 import { AUDIT_ACTIONS, AUTH } from '../config/constants.js';
 import { parseUserAgent } from '../utils/user-agent.util.js';
 import { newTrialFields } from './subscription-status.service.js';
+import { applySessionPolicy, sessionPlatformOf } from './session-policy.service.js';
 
-// SESSION POLICY: last login wins.
-// Every successful password login revokes all active refresh tokens of the
-// user, raises tokenVersion and creates one new session in a single database
-// transaction. Old access tokens fail in the auth middleware because their
-// tokenVersion claim no longer matches. A wrong password never revokes a
-// session. Logout revokes only the presented refresh token. If multi-device
-// sessions are needed later, change createSession and see docs/SESSION_POLICY.md.
+// SESSION POLICY: one phone + up to two web sessions per account.
+// A new phone login revokes only the old phone refresh tokens. A web login
+// keeps the phone session and the other web session; it is rejected with
+// DEVICE_LIMIT_REACHED when two web sessions are already active. Global
+// tokenVersion bumps are kept for security actions (password change, admin
+// reset) and revoke every session. Logout revokes only the presented token.
 
 // Reuse of a token rotated within this window is treated as a benign race
 // (e.g. two tabs refreshing at once) and does not revoke every session.
@@ -199,32 +199,32 @@ export async function login({ email, password, platform }, req = null) {
  * increased, so every older access token fails in the auth middleware.
  */
 async function createSession({ user, platform, req }) {
-  const sessionPlatform = normalizePlatform(platform);
+  const sessionPlatform = sessionPlatformOf(platform);
   const { token: refreshToken, tokenHash, expiresAt } = generateRefreshToken();
   const now = new Date();
   const device = sessionDeviceData(req);
 
-  // Lock the user row first with the update. Two concurrent sign-ins for the
-  // same account run one after the other, so the second one sees and revokes
-  // the session the first one created. Only one active session remains.
-  const updatedUser = await prisma.$transaction(async (tx) => {
+  // Lock the user row first so concurrent sign-ins for the same account run
+  // one after the other and both see the same active-session count.
+  const created = await prisma.$transaction(async (tx) => {
     const locked = await tx.user.update({
       where: { id: user.id },
       data: {
         failedLoginCount: 0,
         lockedUntil: null,
         lastLoginAt: now,
-        tokenVersion: { increment: 1 },
       },
       select: { tokenVersion: true },
     });
 
-    await tx.refreshToken.updateMany({
-      where: { userId: user.id, revokedAt: null },
-      data: { revokedAt: now },
+    await applySessionPolicy(tx, {
+      userId: user.id,
+      platform: sessionPlatform,
+      deviceId: device.deviceId,
+      now,
     });
 
-    await tx.refreshToken.create({
+    const session = await tx.refreshToken.create({
       data: {
         userId: user.id,
         tokenHash,
@@ -234,20 +234,22 @@ async function createSession({ user, platform, req }) {
         lastActivityAt: now,
         ...device,
       },
+      select: { id: true },
     });
 
-    return locked;
+    return { tokenVersion: locked.tokenVersion, sessionId: session.id };
   });
 
-  const nextTokenVersion = Number(updatedUser?.tokenVersion ?? Number(user.tokenVersion ?? 0) + 1);
+  const nextTokenVersion = Number(created?.tokenVersion ?? user.tokenVersion ?? 0);
   user.tokenVersion = nextTokenVersion;
-  // Clear the 10-second auth cache, so the middleware rejects old access tokens now.
+  // Clear the auth cache so role/status changes show up immediately.
   await deleteCachedJson(`auth:user:${user.id}`);
   const accessToken = signAccessToken({
     sub: user.id,
     role: user.role,
     jobRole: user.jobRole ?? null,
     tokenVersion: nextTokenVersion,
+    sid: created.sessionId,
   });
 
   await logEvent({
@@ -304,14 +306,11 @@ export async function refresh(oldRefreshToken, req) {
     if (storedToken && storedToken.revokedAt) {
       const sinceRevokedMs = Date.now() - new Date(storedToken.revokedAt).getTime();
 
-      // Within the window, return the same 401 without revoking any session.
+      // A revoked token is always rejected. Do not revoke other sessions here:
+      // an old phone token that was replaced by a newer phone login must never
+      // sign out the new phone session or any web session. Suspicious reuse is
+      // still recorded for the audit log.
       if (sinceRevokedMs > REUSE_WINDOW_MS) {
-        await prisma.$transaction([
-          prisma.refreshToken.updateMany({ where: { userId: storedToken.userId, revokedAt: null }, data: { revokedAt: new Date() } }),
-          prisma.user.update({ where: { id: storedToken.userId }, data: { tokenVersion: { increment: 1 } } }),
-        ]);
-        await deleteCachedJson(`auth:user:${storedToken.userId}`);
-
         await logEvent({
           userId: storedToken.userId,
           action: AUDIT_ACTIONS.TOKEN_REUSE_DETECTED,
@@ -334,7 +333,7 @@ export async function refresh(oldRefreshToken, req) {
   } = generateRefreshToken();
 
   const device = sessionDeviceData(req, storedToken);
-  const rotated = await prisma.$transaction(async (tx) => {
+  const rotatedSessionId = await prisma.$transaction(async (tx) => {
     const now = new Date();
     const claimed = await tx.refreshToken.updateMany({
       where: { id: storedToken.id, revokedAt: null, expiresAt: { gt: now } },
@@ -344,9 +343,9 @@ export async function refresh(oldRefreshToken, req) {
       // Another request rotated (or revoked) this token first. This is a benign
       // concurrent refresh, not token theft: leave the winner's tokens intact and
       // let this caller fail with a plain 401.
-      return false;
+      return null;
     }
-    await tx.refreshToken.create({
+    const next = await tx.refreshToken.create({
       data: {
         userId: storedToken.userId,
         tokenHash: newHash,
@@ -357,15 +356,16 @@ export async function refresh(oldRefreshToken, req) {
         ...device,
       },
     });
-    return true;
+    return next?.id ?? storedToken.id;
   });
-  if (!rotated) throw new AppError(401, 'UNAUTHORIZED', 'توکن قبلاً استفاده یا باطل شده است');
+  if (!rotatedSessionId) throw new AppError(401, 'UNAUTHORIZED', 'توکن قبلاً استفاده یا باطل شده است');
 
   const accessToken = signAccessToken({
     sub: storedToken.user.id,
     role: storedToken.user.role,
     jobRole: storedToken.user.jobRole ?? null,
     tokenVersion: storedToken.user.tokenVersion ?? 0,
+    sid: rotatedSessionId,
   });
 
   await logEvent({

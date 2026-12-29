@@ -70,7 +70,6 @@ export default function StandardsScreen() {
   const [loadingFiles, setLoadingFiles] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [filesError, setFilesError] = useState('');
-  const [offlineFiles, setOfflineFiles] = useState(false);
 
   const [remote, setRemote] = useState<SearchDocument[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -93,7 +92,6 @@ export default function StandardsScreen() {
       const list = await getStandards();
       setItems(list.items);
       setStorageConfigured(list.storageConfigured);
-      setOfflineFiles(false);
       await writeSetting<StoredStandardsList>(STANDARDS_LIST_KEY, { items: list.items, storageConfigured: list.storageConfigured }).catch(() => {});
       // Drop cached copies of files that were removed from the server list.
       const serverIds = new Set(list.items.map(entry => entry.id));
@@ -108,7 +106,6 @@ export default function StandardsScreen() {
       if (stored && Array.isArray(stored.items) && stored.items.length > 0) {
         setItems(stored.items);
         setStorageConfigured(stored.storageConfigured !== false);
-        setOfflineFiles(true);
         setFilesError('');
       } else {
         setFilesError('دریافت فهرست استانداردها از سرور ناموفق بود. اتصال اینترنت را بررسی کنید.');
@@ -128,7 +125,6 @@ export default function StandardsScreen() {
     const started = Date.now();
     try {
       await openStandardPdf(item, userId);
-      setOfflineFiles(false);
       if (Platform.OS === 'web') {
         const remaining = 250 - (Date.now() - started);
         if (remaining > 0) await new Promise(resolve => setTimeout(resolve, remaining));
@@ -258,7 +254,6 @@ export default function StandardsScreen() {
 
       {loadingFiles && <ActivityIndicator style={{ marginVertical: 16 }} color={ui.accent} />}
       {!!filesError && <Text style={[styles.error, { textAlign }]}>{filesError}</Text>}
-      {offlineFiles && <Text style={[styles.note, { textAlign }]}>حالت آفلاین: فقط فایل‌های ذخیره‌شده قابل باز شدن هستند.</Text>}
       {!loadingFiles && !filesError && !storageConfigured && (
         <Text style={[styles.note, { textAlign }]}>
           لینک فضای ذخیره‌سازی هنوز روی سرور تنظیم نشده است.
@@ -323,17 +318,14 @@ export default function StandardsScreen() {
         }]}
       >
         <View style={[styles.cardHead, { flexDirection: rowDirection }]}>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.title, { color: ui.text, textAlign }]} numberOfLines={2}>{displayFileName(item.fileName)}</Text>
-          </View>
-          <Text style={styles.pdfBadge}>PDF</Text>
+          <Text style={[styles.title, { color: ui.text, textAlign, flex: 1 }]} numberOfLines={2}>{displayFileName(item.fileName)}</Text>
         </View>
       </Pressable>
     );
   };
 
   return (
-    <AppScreen title="استانداردها و دستورالعمل‌ها" subtitle="دانلود فایل‌های PDF و جستجو در دیتاسنتر" scroll={false}>
+    <AppScreen title="استانداردها و دستورالعمل‌ها" subtitle="فایل‌های PDF و جستجو در دیتاسنتر" scroll={false}>
       <FlatList
         data={visibleItems}
         keyExtractor={item => item.id}
@@ -367,7 +359,6 @@ const styles = StyleSheet.create({
   title: { fontSize: 13, fontWeight: '800', lineHeight: 20 },
   docTitleRow: { alignItems: 'center', gap: 8 },
   code: { fontSize: 10, fontWeight: '700' },
-  pdfBadge: { fontSize: 9, fontWeight: '800', color: '#FFFFFF', backgroundColor: '#D92D20', borderRadius: 5, overflow: 'hidden', paddingHorizontal: 5, paddingVertical: 1 },
   summary: { fontSize: 12, lineHeight: 21, marginTop: 9 },
   emptyBox: { alignItems: 'center', paddingVertical: 28 },
 });

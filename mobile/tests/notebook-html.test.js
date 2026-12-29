@@ -37,6 +37,8 @@ test('notebook PDF html is RTL, A4, escapes text and keeps each caption under it
   assert.ok(captionIndex > imageIndex);
   assert.ok(secondFigure > captionIndex);
   assert.ok(html.includes('break-inside: avoid'));
+  assert.ok(html.includes('break-inside: auto'));
+  assert.ok(!html.includes('page-break-before: always'));
 });
 
 test('notebook PDF html keeps order for multiple entries and marks missing images', () => {

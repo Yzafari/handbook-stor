@@ -114,6 +114,16 @@ api.interceptors.response.use((response: any) => response, async (error: AxiosEr
   const authEndpoint = /\/auth\/(login|register|refresh|logout)(\?|$)/.test(request?.url ?? '');
   if (!request || error.response?.status !== 401 || request._retry || authEndpoint) throw error;
   request._retry = true;
+  // A 401 without a stored refresh token means the session is gone. Clear
+  // local auth state instead of attempting a refresh that cannot succeed.
+  const storedRefreshToken = await readRefreshToken().catch(() => null);
+  if (!storedRefreshToken) {
+    setAccessToken(null);
+    await clearRefreshToken().catch(() => {});
+    await clearCachedUser().catch(() => {});
+    authExpiredHandler?.();
+    throw error;
+  }
   try {
     const session = await refreshSession();
     request.headers.Authorization = `Bearer ${session.accessToken}`;

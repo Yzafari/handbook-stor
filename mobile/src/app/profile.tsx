@@ -441,7 +441,10 @@ export default function ProfileScreen() {
       {user && (
         <Pressable
           style={s.logout}
-          onPress={async () => { await logout(); router.replace('/'); }}
+          onPress={async () => {
+            try { await logout(); } catch { /* the local session is already cleared */ }
+            router.replace('/');
+          }}
         >
           <Text style={s.logoutText}>{t('logout')}</Text>
         </Pressable>
