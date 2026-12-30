@@ -60,7 +60,9 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
       finalStatus = status;
     }
     if (finalStatus !== 'granted') return null;
-    const token = (await Notifications.getExpoPushTokenAsync()).data;
+    const token = (await Notifications.getExpoPushTokenAsync({
+      projectId: '123c5a49-fc1e-4736-84b6-fd299d3ad1a7',
+    })).data;
     return token || null;
   } catch {
     return null;

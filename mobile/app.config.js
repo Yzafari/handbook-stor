@@ -27,6 +27,7 @@ module.exports = () => {
             {
               ...(plugin[1] ?? {}),
               android: { ...(plugin[1]?.android ?? {}), usesCleartextTraffic },
+              ios: { ...(plugin[1]?.ios ?? {}), deploymentTarget: '16.4' },
             },
           ];
         }
