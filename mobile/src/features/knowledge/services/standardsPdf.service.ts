@@ -27,35 +27,37 @@ function standardVersion(item: StandardFile): string {
 }
 
 async function shareFile(uri: string, title: string, mimeType: string): Promise<void> {
-  let openUri = uri;
-  if (Platform.OS === 'android') {
-    openUri = await FileSystem.getContentUriAsync(uri).catch(() => uri);
-    if (await Sharing.isAvailableAsync()) {
-      await Sharing.shareAsync(openUri, {
-        mimeType,
-        UTI: mimeType === 'application/pdf' ? 'com.adobe.pdf' : undefined,
-        dialogTitle: title,
-      });
-      return;
-    }
-    try {
-      await Linking.openURL(openUri);
-      return;
-    } catch {
-      // Fall back to the share sheet below.
-    }
+  // expo-sharing only accepts local file:// URLs. On Android it converts the
+  // file to its own FileProvider content:// URI and grants read permission to
+  // the target app. Passing a content:// URI here throws "Only local file URLs
+  // are supported", so the PDF never opened. Always pass the file:// URI.
+  const info = await FileSystem.getInfoAsync(uri).catch(() => null);
+  if (!info || !(info as any).exists) {
+    throw new Error('فایل روی گوشی ذخیره نشده است؛ دوباره تلاش کنید.');
   }
+  const options = {
+    mimeType,
+    UTI: mimeType === 'application/pdf' ? 'com.adobe.pdf' : undefined,
+    dialogTitle: title,
+  };
   if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(openUri, {
-      mimeType,
-      UTI: mimeType === 'application/pdf' ? 'com.adobe.pdf' : undefined,
-      dialogTitle: title,
-    });
+    await Sharing.shareAsync(uri, options);
     return;
   }
-  const canOpen = await Linking.canOpenURL(openUri).catch(() => false);
-  if (canOpen) await Linking.openURL(openUri);
-  else throw new Error('باز کردن فایل در این دستگاه ممکن نیست؛ فایل روی گوشی ذخیره شد');
+  // Last resort when the share sheet is unavailable: open the app-private
+  // content URI with the system viewer.
+  try {
+    const openUri = Platform.OS === 'android'
+      ? await FileSystem.getContentUriAsync(uri)
+      : uri;
+    if (await Linking.canOpenURL(openUri).catch(() => false)) {
+      await Linking.openURL(openUri);
+      return;
+    }
+  } catch {
+    // Fall through to the readable error below.
+  }
+  throw new Error('باز کردن فایل در این دستگاه ممکن نیست؛ فایل روی گوشی ذخیره شد');
 }
 
 /** Opens a signed link in a new tab on web (no offline cache there). */

@@ -26,7 +26,6 @@ import {
   removeCachedPdf,
 } from '../core/offline/pdfCache';
 import { readSetting, writeSetting } from '../core/database/settings';
-import { debugCorruptDatabase } from '../core/database';
 
 const ONLINE_SEARCH_OFF = 'جستجوی آنلاین در حال حاضر فعال نیست';
 const STANDARDS_LIST_KEY = 'standards.list.v1';
@@ -70,6 +69,7 @@ export default function StandardsScreen() {
   const [loadingFiles, setLoadingFiles] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [filesError, setFilesError] = useState('');
+  const [openingId, setOpeningId] = useState<string | null>(null);
 
   const [remote, setRemote] = useState<SearchDocument[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -121,7 +121,8 @@ export default function StandardsScreen() {
   }, [loadFiles]);
 
   const handleOpen = async (item: StandardFile) => {
-    if (!item.available) return;
+    if (!item.available || openingId) return;
+    setOpeningId(item.id);
     const started = Date.now();
     try {
       await openStandardPdf(item, userId);
@@ -129,27 +130,14 @@ export default function StandardsScreen() {
         const remaining = 250 - (Date.now() - started);
         if (remaining > 0) await new Promise(resolve => setTimeout(resolve, remaining));
       }
-    } catch {
-      // Opening failures are handled by the PDF service; keep the UI silent.
+    } catch (error: any) {
+      Alert.alert(
+        'باز کردن فایل ناموفق بود',
+        error?.message || 'امکان باز کردن این فایل وجود ندارد. دوباره تلاش کنید.',
+      );
+    } finally {
+      setOpeningId(null);
     }
-  };
-
-  const handleCorruptDatabase = () => {
-    Alert.alert(
-      'خراب کردن دیتابیس',
-      'دیتابیس محلی خراب می‌شود تا مسیر خودترمیم آزمایش شود. ادامه می‌دهید؟',
-      [
-        { text: 'انصراف', style: 'cancel' },
-        {
-          text: 'خراب کردن',
-          style: 'destructive',
-          onPress: async () => {
-            await debugCorruptDatabase().catch(() => {});
-            await loadFiles('refresh').catch(() => {});
-          },
-        },
-      ],
-    );
   };
 
   const disableOnlineSearch = () => {
@@ -307,19 +295,30 @@ export default function StandardsScreen() {
   ) : null;
 
   const renderItem = ({ item }: { item: StandardFile }) => {
+    const busy = openingId === item.id;
     return (
       <Pressable
         onPress={() => void handleOpen(item)}
+        disabled={busy}
         accessibilityRole="button"
-        accessibilityLabel={item.fileName}
-        style={[styles.card, {
+        accessibilityLabel={`${displayFileName(item.fileName)} PDF`}
+        style={[styles.card, styles.cardHead, {
+          flexDirection: rowDirection,
           backgroundColor: ui.surface,
           borderColor: ui.border,
+          opacity: busy ? 0.65 : 1,
         }]}
       >
-        <View style={[styles.cardHead, { flexDirection: rowDirection }]}>
-          <Text style={[styles.title, { color: ui.text, textAlign, flex: 1 }]} numberOfLines={2}>{displayFileName(item.fileName)}</Text>
-        </View>
+        <Text style={[styles.title, { color: ui.text, textAlign, flex: 1 }]} numberOfLines={2}>
+          {displayFileName(item.fileName)}
+        </Text>
+        {busy ? (
+          <ActivityIndicator size="small" color={ui.accent} />
+        ) : (
+          <View style={styles.pdfBadge}>
+            <Text style={styles.pdfBadgeText}>PDF</Text>
+          </View>
+        )}
       </Pressable>
     );
   };
@@ -355,7 +354,9 @@ const styles = StyleSheet.create({
   error: { color: '#B3261E', marginBottom: 8, fontSize: 12 },
   more: { alignItems: 'center', padding: 12 },
   card: { borderWidth: 1, borderRadius: 14, padding: 13, marginBottom: 9 },
-  cardHead: { alignItems: 'center', gap: 10 },
+  cardHead: { alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  pdfBadge: { backgroundColor: '#DC2626', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 },
+  pdfBadgeText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
   title: { fontSize: 13, fontWeight: '800', lineHeight: 20 },
   docTitleRow: { alignItems: 'center', gap: 8 },
   code: { fontSize: 10, fontWeight: '700' },

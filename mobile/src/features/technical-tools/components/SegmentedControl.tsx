@@ -39,7 +39,7 @@ export function SegmentedControl<T extends string = string>({
               className={
                 isSelected
                   ? 'text-base font-bold text-white'
-                  : 'text-base font-semibold text-gray-700 dark:text-gray-300'
+                  : 'text-base font-bold text-gray-700 dark:text-white'
               }
             >
               {option.label}

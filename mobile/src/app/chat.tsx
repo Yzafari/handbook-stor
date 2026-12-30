@@ -15,6 +15,7 @@ import {
   View,
 } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Paperclip, Send, ShieldCheck, Trash2, Users } from 'lucide-react-native';
 
 import { AppScreen } from '../features/common/AppScreen';
@@ -64,6 +65,7 @@ export default function ChatScreen() {
   const { user } = useAuth();
   const { isDark, textAlign, rowDirection } = useDesignTokens();
   const ui = getUi(isDark);
+  const insets = useSafeAreaInsets();
 
   const isAdmin = ['ADMIN', 'SUPER_ADMIN'].includes(String(user?.role || '').toUpperCase());
 
@@ -350,7 +352,7 @@ export default function ChatScreen() {
   const renderedMessages = useMemo(() => messages, [messages]);
 
   return (
-    <AppScreen title="گفت‌وگوی همکاران" subtitle={GROUP_RULES} scroll={false} largeText>
+    <AppScreen title="گفت‌وگوی همکاران" subtitle={GROUP_RULES} scroll={false} largeText edges={['top', 'left', 'right']}>
       {isAdmin && (
         <View style={[styles.tabs, { flexDirection: rowDirection }]}>
           {[
@@ -480,7 +482,9 @@ export default function ChatScreen() {
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ScrollView
             ref={scrollRef}
+            style={{ flex: 1 }}
             contentContainerStyle={styles.messages}
+            keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
             {messagesError ? (
@@ -579,7 +583,7 @@ export default function ChatScreen() {
           )}
 
           {info.canWrite ? (
-            <View style={[styles.composer, { flexDirection: rowDirection, borderTopColor: ui.border, backgroundColor: ui.bg, paddingBottom: 12 }]}>
+            <View style={[styles.composer, { flexDirection: rowDirection, borderTopColor: ui.border, backgroundColor: ui.bg, paddingBottom: insets.bottom + 12 }]}>
               <Pressable onPress={() => void pickFiles()} style={[styles.iconButton, { backgroundColor: ui.surface, borderColor: ui.border }]}>
                 <Paperclip size={17} color={ui.muted} />
               </Pressable>
@@ -623,7 +627,7 @@ const styles = StyleSheet.create({
   memberAction: { borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, minWidth: 96, alignItems: 'center' },
   joinBox: { borderWidth: 1, borderRadius: 16, padding: 18, marginTop: 16, alignItems: 'center' },
   actionWide: { borderRadius: 12, padding: 12, alignItems: 'center' },
-  messages: { paddingBottom: 12, flexGrow: 1 },
+  messages: { paddingBottom: 16, flexGrow: 1 },
   bubbleRow: { flexDirection: 'row', marginBottom: 8 },
   bubble: { maxWidth: '88%', borderWidth: 1, borderRadius: 14, padding: 10 },
   bubbleHeader: { alignItems: 'center', justifyContent: 'space-between', gap: 8 },

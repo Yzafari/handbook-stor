@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { BookOpen, ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { useAppSettings } from '../../core/settings/AppSettingsContext';
@@ -15,6 +15,8 @@ type Props = {
   contentStyle?: ViewStyle;
   /** Two steps larger text for the tools section pages. */
   largeText?: boolean;
+  /** Which screen edges get safe-area padding. Default: all edges. */
+  edges?: Edge[];
 };
 
 /**
@@ -22,7 +24,7 @@ type Props = {
  * header/back-arrow logic in one place is what makes the layout consistent
  * across the app on RTL devices.
  */
-export function AppScreen({ title, subtitle, children, scroll = true, contentStyle, largeText = false }: Props) {
+export function AppScreen({ title, subtitle, children, scroll = true, contentStyle, largeText = false, edges }: Props) {
   const router = useRouter();
   const { t } = useAppSettings();
   const { isDark, isRTL, textAlign, rowDirection } = useDesignTokens();
@@ -31,7 +33,7 @@ export function AppScreen({ title, subtitle, children, scroll = true, contentSty
   const BackIcon = isRTL ? ChevronRight : ChevronLeft;
 
   return (
-    <SafeAreaView style={s.safe}>
+    <SafeAreaView style={s.safe} edges={edges}>
       <View style={s.brandBar}>
         <View style={s.brandIcon}>
           <BookOpen size={20} color="#FFFFFF" />

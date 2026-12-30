@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { ExternalLink, Link as LinkIcon, Search } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppScreen } from '../features/common/AppScreen';
 import { useAuth } from '../core/auth/AuthContext';
@@ -40,6 +41,7 @@ export default function UsefulLinksScreen() {
   const { user } = useAuth();
   const { isDark, isRTL, textAlign, rowDirection, writingDirection } = useDesignTokens();
   const ui = getUi(isDark);
+  const insets = useSafeAreaInsets();
   const owner = user?.id ?? 'guest';
 
   const titleColor = isDark ? '#F8FAFC' : '#020617';
@@ -227,7 +229,7 @@ export default function UsefulLinksScreen() {
   };
 
   return (
-    <AppScreen title="لینک‌های مفید" subtitle="دسترسی سریع به سامانه‌های دولتی، مهندسی، مالی، حقوقی، پستی، تحصیلی، خودرو و خدمات استعلام." scroll={false}>
+    <AppScreen title="لینک‌های مفید" subtitle="دسترسی سریع به سامانه‌های دولتی، مهندسی، مالی، حقوقی، پستی، تحصیلی، خودرو و خدمات استعلام." scroll={false} edges={['top', 'left', 'right']}>
       <FlatList
         data={visible}
         keyExtractor={(it) => it.id}
@@ -235,7 +237,7 @@ export default function UsefulLinksScreen() {
         ListHeaderComponent={header}
         ListEmptyComponent={emptyState}
         style={{ flex: 1 }}
-        contentContainerStyle={{ padding: 16, paddingBottom: 48 }}
+        contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24 }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       />

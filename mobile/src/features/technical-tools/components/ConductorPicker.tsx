@@ -227,21 +227,21 @@ export function ConductorPicker({
               keyboardShouldPersistTaps="handled"
             >
               <View className="gap-2">
-                <Text className="text-right text-sm font-bold text-black dark:text-white">
+                <Text className="text-right text-sm font-bold text-black dark:text-white" style={{ fontWeight: '700' }}>
                   نام هادی / کابل (اختیاری)
                 </Text>
                 <TextInput
                   value={manual.name}
                   onChangeText={(text) => setManual((prev) => ({ ...prev, name: text }))}
                   placeholder="مثلاً هادی خاص پروژه"
-                  placeholderTextColor={isDark ? '#9CA3AF' : '#6B7280'}
-                  className="rounded-xl border border-gray-300 bg-white px-4 py-3 text-right text-base text-black dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+                  placeholderTextColor={isDark ? '#94A3B8' : '#64748B'}
+                  className="rounded-xl border border-gray-300 bg-white px-4 py-3 text-right text-base font-bold text-black dark:border-[#334155] dark:bg-[#0f172a] dark:text-white"
                 />
               </View>
 
               {MANUAL_FIELDS.map((field) => (
                 <View key={field.key} className="gap-2">
-                  <Text className="text-right text-sm font-bold text-black dark:text-white">
+                  <Text className="text-right text-sm font-bold text-black dark:text-white" style={{ fontWeight: '700' }}>
                     {field.label}
                   </Text>
                   <TextInput
@@ -285,8 +285,8 @@ export function ConductorPicker({
                   value={query}
                   onChangeText={setQuery}
                   placeholder="جستجو بر نام فارسی/انگلیسی یا کد هادی..."
-                  placeholderTextColor={isDark ? '#9CA3AF' : '#6B7280'}
-                  className="flex-1 py-3 text-right text-base text-black dark:text-white"
+                  placeholderTextColor={isDark ? '#94A3B8' : '#64748B'}
+                  className="flex-1 py-3 text-right text-base font-bold text-black dark:bg-[#0f172a] dark:text-white"
                 />
               </View>
 

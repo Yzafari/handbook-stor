@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Download, ExternalLink, FileText, RefreshCw, Search } from 'lucide-react';
+import { ExternalLink, FileText, Search } from 'lucide-react';
 
 import Button from '../components/ui/Button.jsx';
 import { useToast } from '../hooks/useToast.js';
@@ -14,16 +14,6 @@ import {
 import { getErrorMessage } from '../utils/api.js';
 import { formatJalaliDate, toPersianDigits } from '../utils/format.js';
 import { SEARCH_UNAVAILABLE_MESSAGE, isSearchDegraded } from '../utils/search-status.js';
-
-// The bucket only returns file names. Categories are inferred from keywords in
-// the real file name; no title or metadata is invented for unknown files.
-function categoryOf(fileName) {
-  const name = String(fileName || '').toLowerCase();
-  if (/(safety|arc|ppe|ground|earth)/.test(name)) return 'ایمنی';
-  if (/(transformer|cable|iec|equipment|motor|breaker|fuse)/.test(name)) return 'تجهیزات';
-  if (/(tavanir|design|regulation|clearance|protection|standard)/.test(name)) return 'طراحی و استاندارد';
-  return 'سایر';
-}
 
 function formatSize(bytes) {
   const value = Number(bytes) || 0;
@@ -55,7 +45,6 @@ export default function Standards() {
   const [filesLoading, setFilesLoading] = useState(true);
   const [filesError, setFilesError] = useState('');
   const [fileQuery, setFileQuery] = useState('');
-  const [fileCategory, setFileCategory] = useState('all');
 
   // Document search
   const [query, setQuery] = useState(initialQuery);
@@ -181,21 +170,6 @@ export default function Standards() {
     window.open(item.downloadUrl, '_blank', 'noopener,noreferrer');
   };
 
-  const downloadFile = (item) => {
-    if (!item?.downloadUrl) {
-      toast.error('لینک دانلود این فایل در دسترس نیست.');
-      return;
-    }
-    const link = document.createElement('a');
-    link.href = item.downloadUrl;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    link.download = item.fileName || 'standard.pdf';
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-  };
-
   const openDocument = async (doc) => {
     if (openingId) return;
     setOpeningId(doc.id);
@@ -210,20 +184,10 @@ export default function Standards() {
     }
   };
 
-  const categories = useMemo(() => {
-    const set = new Set(files.map((file) => categoryOf(file.fileName)));
-    return ['all', ...Array.from(set)];
-  }, [files]);
-
   const visibleFiles = useMemo(() => {
     const q = normalize(fileQuery);
-    return files.filter((file) => {
-      const category = categoryOf(file.fileName);
-      if (fileCategory !== 'all' && category !== fileCategory) return false;
-      if (!q) return true;
-      return normalize(file.fileName).includes(q);
-    });
-  }, [files, fileQuery, fileCategory]);
+    return files.filter((file) => !q || normalize(file.fileName).includes(q));
+  }, [files, fileQuery]);
 
   return (
     <div className="space-y-6">
@@ -268,18 +232,6 @@ export default function Standards() {
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pe-3 ps-10 text-sm outline-none focus:border-violet-500 dark:border-slate-700 dark:bg-slate-950"
                 />
               </div>
-              <select
-                value={fileCategory}
-                onChange={(event) => setFileCategory(event.target.value)}
-                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-950"
-              >
-                {categories.map((category) => (
-                  <option key={category} value={category}>{category === 'all' ? 'همه دسته‌ها' : category}</option>
-                ))}
-              </select>
-              <Button type="button" variant="outline" onClick={loadFiles} loading={filesLoading}>
-                <RefreshCw className="size-4" /> بروزرسانی
-              </Button>
             </div>
           </div>
 
@@ -299,35 +251,19 @@ export default function Standards() {
             />
           ) : (
             <div className="grid gap-3 md:grid-cols-2">
-              {visibleFiles.map((file) => {
-                const category = categoryOf(file.fileName);
-                return (
-                  <article key={file.id} className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-                    <div className="flex items-start gap-3">
-                      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600 dark:bg-red-950/50 dark:text-red-300">
-                        <FileText className="size-5" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="break-all font-bold text-slate-900 dark:text-white" dir="ltr">{file.fileName.replace(/\.pdf$/i, '')}</p>
-                        {file.lastModified && <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">آخرین تغییر: {formatJalaliDate(file.lastModified)}</p>}
-                        <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                          <span className="rounded-full bg-slate-100 px-2 py-0.5 dark:bg-slate-800">{category}</span>
-                          <span>{formatSize(file.size)}</span>
-                          <span className="rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-bold text-white">PDF</span>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="mt-4 flex flex-wrap gap-2">
-                      <Button type="button" onClick={() => openFile(file)}>
-                        <ExternalLink className="size-4" /> مشاهده فایل
-                      </Button>
-                      <Button type="button" variant="outline" onClick={() => downloadFile(file)}>
-                        <Download className="size-4" /> دانلود
-                      </Button>
-                    </div>
-                  </article>
-                );
-              })}
+              {visibleFiles.map((file) => (
+                <button
+                  key={file.id}
+                  type="button"
+                  onClick={() => openFile(file)}
+                  className="flex w-full items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-right transition hover:border-violet-400 dark:border-slate-800 dark:bg-slate-900"
+                >
+                  <span className="min-w-0 flex-1 break-all font-bold text-slate-900 dark:text-white" dir="ltr">
+                    {file.fileName.replace(/\.pdf$/i, '')}
+                  </span>
+                  <span className="shrink-0 rounded-lg bg-red-600 px-2.5 py-1 text-xs font-extrabold text-white">PDF</span>
+                </button>
+              ))}
             </div>
           )}
         </section>
