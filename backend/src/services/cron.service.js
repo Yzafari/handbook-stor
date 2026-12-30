@@ -6,7 +6,6 @@ import { expireDueSubscriptions, sendExpiryReminders } from './subscription.serv
 import { expirePendingPayments, reconcilePayments } from './payment.service.js';
 import { env } from '../config/env.js';
 import logger from '../utils/logger.util.js';
-import { ingestStoreFilesDirectory } from '../modules/market/market.excel.ingest.js';
 import { buildProtectedSellerExcel } from '../modules/market/market.excel.protected.js';
 import { retryPendingPurchaseGifts } from '../modules/market/market.payment.service.js';
 import { cleanupSafetyUploads } from './safetyUploadCleanup.service.js';
@@ -14,7 +13,6 @@ import { cleanupSafetyUploads } from './safetyUploadCleanup.service.js';
 let isSubscriptionJobRunning = false;
 let isPaymentJobRunning = false;
 let isReconcileJobRunning = false;
-let isMarketIngestRunning = false;
 let isMarketExcelRunning = false;
 let isGiftJobRunning = false;
 let isSafetyCleanupRunning = false;
@@ -206,19 +204,6 @@ export function startCronJobs() {
       logger.error('Market seller excel refresh failed', { error: error.message });
     } finally {
       isMarketExcelRunning = false;
-    }
-  });
-
-  // market store files every 5 minutes
-  cron.schedule('*/5 * * * *', async () => {
-    if (isMarketIngestRunning) return;
-    isMarketIngestRunning = true;
-    try {
-      await runWithCronLock('market-store-ingest', 4 * 60 * 1000, () => ingestStoreFilesDirectory());
-    } catch (error) {
-      logger.error('Market store files ingest failed', { error: error.message });
-    } finally {
-      isMarketIngestRunning = false;
     }
   });
 
