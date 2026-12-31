@@ -52,6 +52,12 @@ const ADMIN_NAVIGATION = [
     superAdminOnly: true
   },
   {
+    to: '/admin/plans',
+    label: 'قیمت پلن‌ها',
+    icon: CreditCard,
+    superAdminOnly: true
+  },
+  {
     to: '/admin/payments',
     label: 'پرداخت‌ها',
     icon: CreditCard

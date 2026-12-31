@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { ActivityIndicator, ImageBackground, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, BackHandler, ImageBackground, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -18,6 +18,16 @@ export default function LoginScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const align = direction === 'rtl' ? 'right' : 'left';
+
+  // The login screen is the app root when signed out: hardware Back exits the app.
+  useEffect(() => {
+    if (Platform.OS !== 'android') return undefined;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      BackHandler.exitApp();
+      return true;
+    });
+    return () => subscription.remove();
+  }, []);
 
   const submit = async () => {
     const normalizedPhone = phone.replace(/[\s-]/g, '');
@@ -65,7 +75,6 @@ export default function LoginScreen() {
             <Pressable style={styles.secondary} onPress={() => router.replace('/signup')}>
               <Text style={styles.secondaryText}>حساب ندارید؟ ثبت‌نام کنید</Text>
             </Pressable>
-            <Pressable style={styles.secondary} onPress={() => router.replace('/')}><Text style={styles.guestText}>{t('continueGuest')}</Text></Pressable>
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>

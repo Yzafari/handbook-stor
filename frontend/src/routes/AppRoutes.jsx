@@ -48,6 +48,7 @@ import AdminDashboard from '../pages/admin/AdminDashboard.jsx';
 import Users from '../pages/admin/Users.jsx';
 import Payments from '../pages/admin/Payments.jsx';
 import Subscriptions from '../pages/admin/Subscriptions.jsx';
+import Plans from '../pages/admin/Plans.jsx';
 import AuditLogs from '../pages/admin/AuditLogs.jsx';
 import Documents from '../pages/admin/Documents.jsx';
 import MarketTaxRules from '../pages/admin/MarketTaxRules.jsx';
@@ -135,6 +136,7 @@ export function AppRoutes() {
           <Route path="/admin" element={<AdminDashboard />} />
           <Route path="/admin/users" element={<Users />} />
           <Route path="/admin/subscriptions" element={<Subscriptions />} />
+          <Route path="/admin/plans" element={<Plans />} />
           <Route path="/admin/payments" element={<Payments />} />
           <Route path="/admin/audit-logs" element={<AuditLogs />} />
           <Route path="/admin/documents" element={<Documents />} />

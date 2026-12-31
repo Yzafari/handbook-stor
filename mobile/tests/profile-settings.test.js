@@ -40,7 +40,7 @@ test('profile and settings are one screen with admin-only connection test', asyn
   const settings = await readFile(new URL('../src/app/settings.tsx', import.meta.url), 'utf8');
   const connectionTest = await readFile(new URL('../src/app/connection-test.tsx', import.meta.url), 'utf8');
   const login = await readFile(new URL('../src/app/login.tsx', import.meta.url), 'utf8');
-  const guard = await readFile(new URL('../src/core/guest/GuestGuard.tsx', import.meta.url), 'utf8');
+  const guard = await readFile(new URL('../src/core/auth/AccessGuard.tsx', import.meta.url), 'utf8');
 
   assert.match(settings, /<Redirect href="\/profile" \/>/);
   assert.doesNotMatch(login, /connection-test/);

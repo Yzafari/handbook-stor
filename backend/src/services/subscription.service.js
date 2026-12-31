@@ -42,9 +42,9 @@ function activeSubscriptionWhere(userId, now = new Date()) {
   };
 }
 
-export async function getActiveSubscription(userId) {
+export async function getActiveSubscription(userId, now = new Date()) {
   return prisma.subscription.findFirst({
-    where: activeSubscriptionWhere(userId),
+    where: activeSubscriptionWhere(userId, now),
     include: { plan: true },
     orderBy: { endDate: 'desc' },
   });

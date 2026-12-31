@@ -16,10 +16,12 @@ import {
 } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 import { Paperclip, Send, ShieldCheck, Trash2, Users } from 'lucide-react-native';
 
 import { AppScreen } from '../features/common/AppScreen';
 import { useAuth } from '../core/auth/AuthContext';
+import { useSubscriptionStatus } from '../features/subscription/SubscriptionStatusContext';
 import { useDesignTokens } from '../core/theme/useDesignTokens';
 import { getUi } from '../core/theme/gridhandUi';
 import { subscribeRealtime, subscribeRoom, unsubscribeRoom } from '../core/realtime';
@@ -61,7 +63,7 @@ function absoluteUrl(url: string): string {
   }
 }
 
-export default function ChatScreen() {
+function ChatScreenInner() {
   const { user } = useAuth();
   const { isDark, textAlign, rowDirection } = useDesignTokens();
   const ui = getUi(isDark);
@@ -616,6 +618,38 @@ export default function ChatScreen() {
       )}
     </AppScreen>
   );
+}
+
+/** Expired users see the subscription prompt instead of the chat. */
+export default function ChatScreen() {
+  const { isExpired } = useSubscriptionStatus();
+  const router = useRouter();
+  const { isDark, textAlign } = useDesignTokens();
+  const ui = getUi(isDark);
+
+  if (isExpired) {
+    return (
+      <AppScreen title="گفت‌وگوی همکاران">
+        <View style={{ backgroundColor: ui.surface, borderRadius: 18, borderWidth: 1, borderColor: ui.border, padding: 20, gap: 14 }}>
+          <Text style={{ color: ui.text, fontSize: 15, fontWeight: '800', lineHeight: 26, textAlign }}>
+            برای استفاده از گفتگوی همکاران، اشتراک تهیه کنید
+          </Text>
+          <Text style={{ color: ui.muted, fontSize: 13, lineHeight: 22, textAlign }}>
+            دوره آزمایشی یا پلن شما به پایان رسیده است. برای دسترسی کامل به هندبوک توزیع، اشتراک تهیه کنید.
+          </Text>
+          <Pressable
+            onPress={() => router.replace('/subscription')}
+            style={{ backgroundColor: ui.accent, borderRadius: 14, paddingVertical: 14, alignItems: 'center' }}
+            accessibilityRole="button"
+          >
+            <Text style={{ color: '#04140E', fontWeight: '800', fontSize: 14 }}>خرید / تمدید اشتراک</Text>
+          </Pressable>
+        </View>
+      </AppScreen>
+    );
+  }
+
+  return <ChatScreenInner />;
 }
 
 const styles = StyleSheet.create({

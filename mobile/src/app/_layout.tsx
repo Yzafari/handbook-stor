@@ -11,9 +11,8 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ErrorBoundary } from '../core/components/ErrorBoundary';
 import { AuthProvider } from '../core/auth/AuthContext';
-import { GuestAccessProvider } from '../core/guest/GuestAccessContext';
 import { SubscriptionStatusProvider } from '../features/subscription/SubscriptionStatusContext';
-import { GuestGuard } from '../core/guest/GuestGuard';
+import { AccessGuard } from '../core/auth/AccessGuard';
 import { AppSettingsProvider, useAppSettings } from '../core/settings/AppSettingsContext';
 import { ThemeProvider } from '../core/theme/ThemeContext';
 import { getApiBaseUrl } from '../core/network/api';
@@ -98,14 +97,12 @@ export default function RootLayout() {
       <ThemeProvider>
         <AuthProvider>
           <SubscriptionStatusProvider>
-            <GuestAccessProvider>
-              <ErrorBoundary>
-                <GuestGuard>
-                  <PushBootstrap />
-                  <AppNavigator />
-                </GuestGuard>
-              </ErrorBoundary>
-            </GuestAccessProvider>
+            <ErrorBoundary>
+              <AccessGuard>
+                <PushBootstrap />
+                <AppNavigator />
+              </AccessGuard>
+            </ErrorBoundary>
           </SubscriptionStatusProvider>
         </AuthProvider>
       </ThemeProvider>

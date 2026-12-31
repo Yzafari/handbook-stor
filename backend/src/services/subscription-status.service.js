@@ -55,14 +55,54 @@ export function computeSubscriptionStatus({ user, activeSubscription = null, now
   const current = toDate(now) ?? new Date();
   const serverTime = current.toISOString();
   const role = String(user?.role ?? '').toUpperCase();
+  const trial = resolveTrialWindow(user);
+  // Trial fields are stored on the account, so a reinstall with the same phone
+  // never resets them. hasUsedTrial stays true after the window ends.
+  const trialInfo = {
+    hasUsedTrial: Boolean(trial),
+    trialStartDate: trial?.startedAt ? trial.startedAt.toISOString() : null,
+    trialEndDate: trial?.endsAt ? trial.endsAt.toISOString() : null,
+  };
 
   if (ADMIN_ROLES.has(role)) {
-    return { status: 'active', planType: 'paid', expiresAt: null, daysRemaining: 0, serverTime, isAdmin: true };
+    return {
+      status: 'active',
+      planType: 'paid',
+      expiresAt: null,
+      daysRemaining: 0,
+      serverTime,
+      isAdmin: true,
+      isActive: true,
+      planStartDate: null,
+      planEndDate: null,
+      ...trialInfo,
+    };
   }
 
   const subExpiry = activeSubscription
     ? (toDate(activeSubscription.expiresAt) ?? toDate(activeSubscription.endDate))
     : null;
+  // A row still marked ACTIVE whose expiry has already passed is expired now,
+  // even before the cron job marks it EXPIRED. This wins over any trial window.
+  if (
+    activeSubscription
+    && activeSubscription.status === 'ACTIVE'
+    && subExpiry
+    && subExpiry.getTime() <= current.getTime()
+  ) {
+    const subStart = toDate(activeSubscription.startDate);
+    return {
+      status: 'expired',
+      planType: 'expired',
+      expiresAt: subExpiry.toISOString(),
+      daysRemaining: 0,
+      serverTime,
+      isActive: false,
+      planStartDate: subStart ? subStart.toISOString() : null,
+      planEndDate: subExpiry.toISOString(),
+      ...trialInfo,
+    };
+  }
   if (
     activeSubscription
     && activeSubscription.status === 'ACTIVE'
@@ -70,16 +110,20 @@ export function computeSubscriptionStatus({ user, activeSubscription = null, now
     && subExpiry.getTime() > current.getTime()
   ) {
     const daysRemaining = daysUntil(subExpiry, current);
+    const subStart = toDate(activeSubscription.startDate);
     return {
       status: daysRemaining <= EXPIRING_THRESHOLD_DAYS ? 'expiring' : 'active',
       planType: 'paid',
       expiresAt: subExpiry.toISOString(),
       daysRemaining,
       serverTime,
+      isActive: true,
+      planStartDate: subStart ? subStart.toISOString() : null,
+      planEndDate: subExpiry.toISOString(),
+      ...trialInfo,
     };
   }
 
-  const trial = resolveTrialWindow(user);
   if (trial && trial.endsAt.getTime() > current.getTime()) {
     return {
       status: 'trial',
@@ -87,6 +131,10 @@ export function computeSubscriptionStatus({ user, activeSubscription = null, now
       expiresAt: trial.endsAt.toISOString(),
       daysRemaining: daysUntil(trial.endsAt, current),
       serverTime,
+      isActive: true,
+      planStartDate: null,
+      planEndDate: null,
+      ...trialInfo,
     };
   }
 
@@ -97,10 +145,24 @@ export function computeSubscriptionStatus({ user, activeSubscription = null, now
       expiresAt: trial.endsAt.toISOString(),
       daysRemaining: 0,
       serverTime,
+      isActive: false,
+      planStartDate: null,
+      planEndDate: null,
+      ...trialInfo,
     };
   }
 
-  return { status: 'none', planType: 'none', expiresAt: null, daysRemaining: 0, serverTime };
+  return {
+    status: 'none',
+    planType: 'none',
+    expiresAt: null,
+    daysRemaining: 0,
+    serverTime,
+    isActive: false,
+    planStartDate: null,
+    planEndDate: null,
+    ...trialInfo,
+  };
 }
 
 export function isSubscriptionExpired(status) {
@@ -115,9 +177,25 @@ export async function getSubscriptionStatusForUser(userId, now = new Date()) {
   });
   if (!user) throw new AppError(404, 'NOT_FOUND', 'کاربر یافت نشد');
 
-  const activeSubscription = ADMIN_ROLES.has(String(user.role).toUpperCase())
-    ? null
-    : await getActiveSubscription(userId, now);
+  let activeSubscription = null;
+  if (!ADMIN_ROLES.has(String(user.role).toUpperCase())) {
+    activeSubscription = await getActiveSubscription(userId, now);
+    if (!activeSubscription) {
+      // Also load an ACTIVE row whose expiry already passed, so the status
+      // becomes expired immediately instead of falling through to trial/none.
+      activeSubscription = await prisma.subscription.findFirst({
+        where: {
+          userId,
+          status: 'ACTIVE',
+          OR: [
+            { expiresAt: { lte: now } },
+            { expiresAt: null, endDate: { lte: now } },
+          ],
+        },
+        orderBy: { endDate: 'desc' },
+      });
+    }
+  }
 
   return computeSubscriptionStatus({ user, activeSubscription, now });
 }

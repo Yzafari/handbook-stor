@@ -77,6 +77,11 @@ export async function fetchAdminPlans() {
   return response.data?.data ?? response.data ?? [];
 }
 
+export async function updateAdminPlan(id, payload) {
+  const response = await api.patch(`/admin/plans/${encodeURIComponent(id)}`, payload);
+  return response.data?.data?.plan ?? response.data?.data ?? response.data;
+}
+
 export async function fetchAdminSubscriptions(params = {}) {
   return listEnvelope(await api.get('/admin/subscriptions', { params }));
 }

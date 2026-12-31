@@ -70,9 +70,6 @@ export default function SignupScreen() {
             <Pressable style={styles.secondary} onPress={() => router.replace('/login')}>
               <Text style={styles.secondaryText}>حساب دارم؛ ورود به حساب</Text>
             </Pressable>
-            <Pressable style={styles.secondary} onPress={() => router.replace('/')}>
-              <Text style={styles.guestText}>{t('continueGuest')}</Text>
-            </Pressable>
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>

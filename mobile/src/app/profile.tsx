@@ -28,7 +28,8 @@ import { useAppSettings, type AppLanguage, type AppTheme } from '../core/setting
 import { getJobRoleAvatar, getLocalizedJobRole, getLocalizedProvince } from '../core/localization/labels';
 import { useDesignTokens } from '../core/theme/useDesignTokens';
 import { getUi, type Ui } from '../core/theme/gridhandUi';
-import { isGiftSubscription, subscriptionPlanName } from '../features/subscription/subscriptionPlans';
+import { isGiftSubscription, subscriptionPlanName, toPersianNumber } from '../features/subscription/subscriptionPlans';
+import { useSubscriptionStatus } from '../features/subscription/SubscriptionStatusContext';
 import {
   canUseConnectionTest,
   isValidContactPhone,
@@ -45,6 +46,7 @@ export default function ProfileScreen() {
   const { user, logout, updateProfile, applyAvatar } = useAuth();
   const { t, language, theme, notificationsEnabled, setLanguage, setTheme, setNotificationsEnabled } = useAppSettings();
   const { isDark, textAlign, rowDirection } = useDesignTokens();
+  const subscriptionStatus = useSubscriptionStatus();
   const ui = getUi(isDark);
   const s = useMemo(() => createStyles(ui, textAlign, rowDirection), [ui, textAlign, rowDirection]);
 
@@ -233,24 +235,40 @@ export default function ProfileScreen() {
           {avatarUploading && <View style={s.avatarLoading}><ActivityIndicator color={ui.accent} /></View>}
         </Pressable>
         <View style={s.nameRow}>
-          <Text style={[s.name, { color: ui.text, textAlign: 'center' }]}>{user?.name || t('guestUser')}</Text>
+          <Text style={[s.name, { color: ui.text, textAlign: 'center' }]}>{user?.name || ''}</Text>
           {subscription?.isGift && <Text style={s.giftBadge}>اشتراک هدیه</Text>}
         </View>
-        <Text style={[s.meta, { color: ui.muted }]}>{contactPhone || user?.phoneNumber || user?.email || t('noAccount')}</Text>
+        <Text style={[s.meta, { color: ui.muted }]}>{contactPhone || user?.phoneNumber || user?.email || ''}</Text>
+        {subscriptionStatus.isTrial && (
+          <Text style={[s.subStatus, { color: ui.accent }]}>
+            دوره آزمایشی فعال · {toPersianNumber(subscriptionStatus.daysRemaining)} روز باقی‌مانده
+          </Text>
+        )}
+        {subscriptionStatus.isPlan && (
+          <Text style={[s.subStatus, { color: ui.accent }]}>
+            پلن فعال{subscriptionStatus.countdownLabel ? ` · ${subscriptionStatus.countdownLabel}` : ''}
+          </Text>
+        )}
+        {subscriptionStatus.isExpired && (
+          <Text style={[s.subStatus, { color: ui.danger }]}>
+            {subscriptionStatus.planType === 'trial' ? 'دوره آزمایشی منقضی شده' : 'پلن منقضی شده'}
+          </Text>
+        )}
         {!!subscription?.expiresAt && (
           <Text style={[s.meta, { color: ui.muted }]}>
             پایان اشتراک: {new Intl.DateTimeFormat(language === 'en' ? 'en-US' : 'fa-IR', { timeZone: 'Asia/Tehran', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(subscription.expiresAt))}
           </Text>
         )}
         {!!user && <Text style={[s.meta, { color: ui.muted }]}>{t('systemRole')}: {user.role}</Text>}
-        {user ? (
+        {user && (
           <Pressable onPress={() => void pickAvatar()} disabled={avatarUploading} style={[s.avatarButton, { backgroundColor: ui.accentSoft, borderColor: ui.accent, opacity: avatarUploading ? 0.6 : 1 }]}>
             <Camera size={16} color={ui.accent} />
             <Text style={[s.avatarButtonText, { color: ui.accent }]}>{avatarUploading ? 'در حال ارسال عکس...' : 'انتخاب عکس پروفایل'}</Text>
           </Pressable>
-        ) : (
-          <Pressable style={s.login} onPress={() => router.push('/login')}>
-            <Text style={s.loginText}>{t('login')}</Text>
+        )}
+        {subscriptionStatus.isExpired && (
+          <Pressable style={[s.login, { marginTop: 12 }]} onPress={() => router.push('/subscription')}>
+            <Text style={s.loginText}>تهیه / تمدید اشتراک</Text>
           </Pressable>
         )}
       </Card>
@@ -331,7 +349,11 @@ export default function ProfileScreen() {
         <View style={{ flex: 1 }}>
           <Text style={[s.rowTitle, { color: ui.text, textAlign }]}>اشتراک</Text>
           <Text style={[s.rowHint, { color: ui.muted, textAlign }]}>
-            {subscription ? `${subscriptionPlanName(subscription)}${isGiftSubscription(subscription) ? ' · هدیه' : ''}` : 'خرید پلن یک‌ماهه، شش‌ماهه یا یک‌ساله'}
+            {subscription
+              ? `${subscriptionPlanName(subscription)}${isGiftSubscription(subscription) ? ' · هدیه' : ''}`
+              : subscriptionStatus.isExpired
+                ? 'پلن / دوره آزمایشی منقضی شده است. برای تهیه یا تمدید اشتراک بزنید.'
+                : 'خرید پلن یک‌ماهه، شش‌ماهه یا یک‌ساله'}
           </Text>
         </View>
         <Text style={[s.chevron, { color: ui.accent }]}>‹</Text>
@@ -443,7 +465,7 @@ export default function ProfileScreen() {
           style={s.logout}
           onPress={async () => {
             try { await logout(); } catch { /* the local session is already cleared */ }
-            router.replace('/');
+            router.replace('/login');
           }}
         >
           <Text style={s.logoutText}>{t('logout')}</Text>
@@ -492,6 +514,7 @@ const createStyles = (ui: Ui, align: 'left' | 'right', row: 'row' | 'row-reverse
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'center' },
   name: { fontSize: 19, fontWeight: '800' },
   meta: { fontSize: 12, marginTop: 7, textAlign: 'center' },
+  subStatus: { fontSize: 12, fontWeight: '800', marginTop: 7, textAlign: 'center' },
   avatarButton: { flexDirection: 'row', alignItems: 'center', gap: 7, borderWidth: 1, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 10, marginTop: 14 },
   avatarButtonText: { fontSize: 13, fontWeight: '800' },
   giftBadge: { backgroundColor: '#FEF3C7', color: '#92400E', fontSize: 11, fontWeight: '800', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3, overflow: 'hidden' },

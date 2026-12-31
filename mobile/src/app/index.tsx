@@ -15,7 +15,6 @@ import { useAppSettings } from '../core/settings/AppSettingsContext';
 import { useDesignTokens } from '../core/theme/useDesignTokens';
 import { getJobRoleAvatar } from '../core/localization/labels';
 import { useAuth } from '../core/auth/AuthContext';
-import { useGuestAccess } from '../core/guest/GuestAccessContext';
 import { getUi, NAVY, photos, type Ui } from '../core/theme/gridhandUi';
 import { MARKET_TEXTS } from '../features/market/texts';
 import { MarketFeaturedCarousel } from '../features/market/MarketFeaturedCarousel';
@@ -48,7 +47,6 @@ export default function HomeScreen() {
   const { user } = useAuth();
   const subscriptionStatus = useSubscriptionStatus();
   const featureLocked = Boolean(user) && subscriptionStatus.isExpired;
-  const { locked: guestLocked } = useGuestAccess();
   const { t, notificationsEnabled } = useAppSettings();
   const { isDark, isRTL, rowDirection, textAlign } = useDesignTokens();
   const ui = getUi(isDark);
