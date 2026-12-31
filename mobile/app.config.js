@@ -1,6 +1,7 @@
 const appJson = require('./app.json');
 const withPdfCacheBackupExclusion = require('./plugins/withPdfCacheBackupExclusion');
 const withIosBackupExclusion = require('./plugins/withIosBackupExclusion');
+const withAndroidPrivateStorage = require('./plugins/withAndroidPrivateStorage');
 
 /**
  * Android blocks cleartext HTTP by default (usesCleartextTraffic=false).
@@ -35,6 +36,7 @@ module.exports = () => {
       }),
       withPdfCacheBackupExclusion,
       withIosBackupExclusion,
+      withAndroidPrivateStorage,
       // رفع بلاکر iOS: ثبت plugin expo-location تا NSLocationWhenInUseUsageDescription تولید شود.
       // فقط دسترسی foreground لازم است؛ permissionهای پس‌زمینه/حرکت غیرفعال شدند.
       [
