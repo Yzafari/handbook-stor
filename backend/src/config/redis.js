@@ -54,10 +54,15 @@ if (!url) {
     process.stderr.write(`[redis] ${error?.message || error}${code}\n`);
   });
 
-  // Connect lazily - don't block import and do not crash on a transient timeout.
-  redis.connect().catch((error) => {
-    const code = error?.code ? ` (${error.code})` : '';
-    process.stderr.write(`[redis] connection unavailable: ${error?.message || error}${code}\n`);
+  // Start connecting after the synchronous module imports finish. Starting it
+  // during import made the connect timer fire while the event loop was still
+  // blocked loading the rest of the app, which logged a false "Connection
+  // timeout" on every boot even though Redis was reachable.
+  setImmediate(() => {
+    redis.connect().catch((error) => {
+      const code = error?.code ? ` (${error.code})` : '';
+      process.stderr.write(`[redis] connection unavailable: ${error?.message || error}${code}\n`);
+    });
   });
 }
 

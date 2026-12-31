@@ -252,9 +252,6 @@ if (process.env.NODE_ENV !== 'test') {
   if (!env.BALE_BOT_TOKEN) {
     warn('BALE_BOT_TOKEN is empty: sending safety messages to Bale is disabled (POST answers 503).');
   }
-  if (!env.SAKOOCLOUD_STORAGE_BASE_URL) {
-    warn('SAKOOCLOUD_STORAGE_BASE_URL is empty: standards files have no download link yet.');
-  }
   if (!env.PUBLIC_API_URL) {
     warn('PUBLIC_API_URL is empty: upload links fall back to APP_BASE_URL.');
   }
