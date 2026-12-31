@@ -90,14 +90,6 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      # Redis is defined in docker-compose.datacenter.yml, which normally runs
-      # as its own compose project. `required: false` lets the main stack start
-      # without it while still ordering backend after a healthy Redis whenever
-      # both files are used in the same project. The backend also retries the
-      # Redis connection with backoff, so a missing ordering is safe.
-      redis:
-        condition: service_healthy
-        required: false
     # Apply pending migrations before the API starts serving traffic.
     command: sh -c "npx prisma migrate deploy && node src/server.js"
     networks:
