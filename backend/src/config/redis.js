@@ -29,14 +29,43 @@ if (!url) {
     quit: async () => {},
   };
 } else {
-  redis = createClient({ url, disableOfflineQueue: true });
-
-  redis.on('error', error => process.stderr.write(`[redis] ${error?.message || error}\n`));
-
-  // Connect lazily - don't block import
-  redis.connect().catch(error => {
-    process.stderr.write(`[redis] connection unavailable: ${error?.message || error}\n`);
+  redis = createClient({
+    url,
+    disableOfflineQueue: true,
+    socket: {
+      connectTimeout: 5000,
+      // Keep retrying with capped exponential backoff and jitter so a startup
+      // race does not create a tight retry loop or a synchronized retry storm.
+      reconnectStrategy: (retries) => {
+        const base = Math.min(200 * 2 ** Math.min(retries, 5), 5000);
+        const jitter = Math.floor(Math.random() * Math.max(1, base * 0.2));
+        return base + jitter;
+      },
+    },
   });
+
+  let lastErrorLogAt = 0;
+  const ERROR_LOG_INTERVAL_MS = 60 * 1000;
+  redis.on('error', (error) => {
+    const now = Date.now();
+    if (now - lastErrorLogAt < ERROR_LOG_INTERVAL_MS) return;
+    lastErrorLogAt = now;
+    const code = error?.code ? ` (${error.code})` : '';
+    process.stderr.write(`[redis] ${error?.message || error}${code}\n`);
+  });
+
+  // Connect lazily - don't block import and do not crash on a transient timeout.
+  redis.connect().catch((error) => {
+    const code = error?.code ? ` (${error.code})` : '';
+    process.stderr.write(`[redis] connection unavailable: ${error?.message || error}${code}\n`);
+  });
+}
+
+export async function closeRedis() {
+  if (typeof redis.quit !== 'function') return;
+  try {
+    if (redis.isOpen) await redis.quit();
+  } catch { /* ignore shutdown errors */ }
 }
 
 export { redis };

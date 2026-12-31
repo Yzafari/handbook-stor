@@ -83,12 +83,25 @@ function createPubSubClient(label) {
     disableOfflineQueue: true,
     socket: {
       connectTimeout: 2000,
-      // Keep retrying with a capped backoff; connect() resolves once Redis is up.
-      reconnectStrategy: (retries) => Math.min(200 * 2 ** Math.min(retries, 5), 5000),
+      // Keep retrying with capped exponential backoff plus jitter;
+      // connect() resolves once Redis is up and subscribe runs after that.
+      reconnectStrategy: (retries) => {
+        const base = Math.min(200 * 2 ** Math.min(retries, 5), 5000);
+        const jitter = Math.floor(Math.random() * Math.max(1, base * 0.2));
+        return base + jitter;
+      },
     },
   });
+  let lastErrorLogAt = 0;
+  const ERROR_LOG_INTERVAL_MS = 60 * 1000;
   client.on('error', (error) => {
-    logger.warn(`Realtime Redis ${label} error`, { message: error?.message || String(error) });
+    const now = Date.now();
+    if (now - lastErrorLogAt < ERROR_LOG_INTERVAL_MS) return;
+    lastErrorLogAt = now;
+    logger.warn(`Realtime Redis ${label} error`, {
+      message: error?.message || String(error),
+      code: error?.code,
+    });
   });
   return client;
 }

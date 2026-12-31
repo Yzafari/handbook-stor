@@ -5,7 +5,8 @@ import { startCronJobs } from './services/cron.service.js';
 import logger from './utils/logger.util.js';
 import { env } from './config/env.js';
 import { closeRedisCache } from './services/cache/redis-cache.js';
-import { attachRealtime } from './services/realtime.service.js';
+import { closeRedis } from './config/redis.js';
+import { attachRealtime, closeRealtimePubSub } from './services/realtime.service.js';
 import { ensureDefaultPlans } from './services/plan.service.js';
 import { ensureDefaultServiceCategories, ensureDefaultServices } from './services/services.service.js';
 
@@ -70,7 +71,9 @@ async function shutdown(signal) {
     logger.info('HTTP server closed.');
 
     await prisma.$disconnect();
+    await closeRealtimePubSub();
     await closeRedisCache();
+    await closeRedis();
     logger.info('Database and cache connections closed.');
 
     clearTimeout(forceExitTimer);
