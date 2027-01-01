@@ -15,12 +15,12 @@ import { useAppSettings } from '../core/settings/AppSettingsContext';
 import { useDesignTokens } from '../core/theme/useDesignTokens';
 import { getUi } from '../core/theme/gridhandUi';
 import { apiErrorMessage } from '../core/network/errors';
-import {
-  getNotifications,
+import { getNotifications,
   markNotificationRead,
   type NotificationItem,
   type NotificationPagination,
 } from '../core/network/notifications';
+import { navigateToNotificationTarget } from '../core/push/notificationNavigation';
 
 const PAGE_SIZE = 20;
 
@@ -36,6 +36,7 @@ function formatNotificationDate(value: string, language: string): string {
 
   try {
     return new Intl.DateTimeFormat(locale, {
+      calendar: 'persian',
       timeZone: 'Asia/Tehran',
       year: 'numeric',
       month: 'short',
@@ -193,23 +194,12 @@ export default function NotificationsScreen() {
       }
     }
 
-    const targetType = resolveTargetType(item);
-    const metadata = item.metadata || {};
-    if (targetType === 'PUBLIC_CHAT') {
-      router.push({ pathname: '/chat', params: item.targetId ? { highlightMessageId: item.targetId } : {} } as any);
-    } else if (targetType === 'PRIVATE_CHAT') {
-      router.push({ pathname: metadata?.projectId ? ('/project/' + metadata.projectId) : '/projects', params: item.targetId ? { highlightMessageId: item.targetId } : {} } as any);
-    } else if (targetType === 'TICKET') {
-      router.push((item.targetId ? ('/tickets/' + item.targetId) : '/tickets') as any);
-    } else if (targetType === 'MARKET_ORDER') {
-      router.push((item.targetId ? ('/user/orders/' + item.targetId) : '/market/orders') as any);
-    } else if (targetType === 'SAFETY_VIDEO') {
-      router.push('/safety');
-    } else if (targetType === 'PAYMENT') {
-      router.push('/profile');
-    } else if (targetType === 'AD_REQUEST') {
-      router.push('/opportunities');
-    }
+    navigateToNotificationTarget(router, {
+      targetType: resolveTargetType(item),
+      targetId: item.targetId,
+      type: item.type,
+      metadata: item.metadata,
+    });
   }, [markingId, router]);
 
   const renderNotification = useCallback(

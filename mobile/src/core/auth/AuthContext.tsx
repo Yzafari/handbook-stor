@@ -182,7 +182,7 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
     const userId = userRef.current?.id;
     try { await performLogout(); }
     finally {
-      // Stop web polling/timers/listeners and clear browser device keys.
+        // Stop web polling/timers/listeners and clear browser device keys.
       try { stopPendingLoginBridge(); } catch { /* ignore */ }
       if (Platform.OS === 'web') {
         try { await clearDeviceKeys(); } catch { /* ignore */ }

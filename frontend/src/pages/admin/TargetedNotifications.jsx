@@ -5,9 +5,9 @@ import Button from '../../components/ui/Button.jsx';
 import { useToast } from '../../hooks/useToast.js';
 import {
   fetchCampaigns,
-  createCampaign,
-  sendCampaignNow,
-  previewAudience,
+  fetchTargetingOptions,
+  targetedPreview,
+  targetedSend,
 } from '../../services/notification-campaign.service.js';
 import { getErrorMessage } from '../../utils/api.js';
 import { formatJalaliDate } from '../../utils/format.js';
@@ -101,6 +101,8 @@ export default function TargetedNotifications() {
   const [sending, setSending] = useState(false);
   const [campaigns, setCampaigns] = useState([]);
   const [loadingCampaigns, setLoadingCampaigns] = useState(true);
+  const [provinceOptions, setProvinceOptions] = useState([]);
+  const [jobRoleOptions, setJobRoleOptions] = useState([]);
 
   const loadCampaigns = useCallback(async () => {
     setLoadingCampaigns(true);
@@ -116,6 +118,18 @@ export default function TargetedNotifications() {
 
   useEffect(() => { loadCampaigns(); }, [loadCampaigns]);
 
+  useEffect(() => {
+    let active = true;
+    fetchTargetingOptions()
+      .then((result) => {
+        if (!active) return;
+        setProvinceOptions((result?.provinces || []).map((p) => [p.value, p.label]));
+        setJobRoleOptions((result?.jobRoles || []).map((r) => [r.value, r.label]));
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
   const audiencePayload = useMemo(() => ({
     mode: 'FILTER',
     provinces,
@@ -128,8 +142,13 @@ export default function TargetedNotifications() {
   const handlePreview = async () => {
     setPreviewLoading(true);
     try {
-      const result = await previewAudience(audiencePayload);
-      setPreviewCount(result?.matchedCount ?? result?.count ?? 0);
+      const result = await targetedPreview({
+        provinces,
+        jobRoles,
+        excludeProvinces,
+        excludeJobRoles,
+      });
+      setPreviewCount(result?.matchedCount ?? 0);
       setPreviewSample(result?.sample || []);
     } catch (error) {
       toast.error(getErrorMessage(error, 'پیش‌نمایش گیرندگان ناموفق بود.'));
@@ -145,15 +164,16 @@ export default function TargetedNotifications() {
     }
     setSending(true);
     try {
-      const campaign = await createCampaign({
+      const result = await targetedSend({
         title: title.trim(),
         body: body.trim(),
-        type: 'TARGETED_ALERT',
-        priority,
-        audience: audiencePayload,
+        severity: priority,
+        provinces,
+        jobRoles,
+        excludeProvinces,
+        excludeJobRoles,
       });
-      await sendCampaignNow(campaign.id);
-      toast.success(`اعلان برای ${previewCount ?? 'کاربران هدف'} کاربر ارسال شد.`);
+      toast.success(`اعلان برای ${result?.createdCount ?? previewCount ?? 'کاربران هدف'} کاربر ارسال شد.`);
       setTitle('');
       setBody('');
       setPreviewCount(null);
@@ -205,10 +225,10 @@ export default function TargetedNotifications() {
           </label>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <MultiSelect label="استان‌های هدف" options={PROVINCES} selected={provinces} onChange={setProvinces} />
-            <MultiSelect label="سمت‌های هدف" options={JOB_ROLES} selected={jobRoles} onChange={setJobRoles} />
-            <MultiSelect label="استان‌های مستثنی" options={PROVINCES} selected={excludeProvinces} onChange={setExcludeProvinces} />
-            <MultiSelect label="سمت‌های مستثنی" options={JOB_ROLES} selected={excludeJobRoles} onChange={setExcludeJobRoles} />
+            <MultiSelect label="استان‌های هدف" options={provinceOptions} selected={provinces} onChange={setProvinces} />
+            <MultiSelect label="سمت‌های هدف" options={jobRoleOptions} selected={jobRoles} onChange={setJobRoles} />
+            <MultiSelect label="استان‌های مستثنی" options={provinceOptions} selected={excludeProvinces} onChange={setExcludeProvinces} />
+            <MultiSelect label="سمت‌های مستثنی" options={jobRoleOptions} selected={excludeJobRoles} onChange={setExcludeJobRoles} />
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -249,7 +269,15 @@ export default function TargetedNotifications() {
             {campaigns.map((c) => (
               <div key={c.id} className="rounded-xl border border-slate-100 p-3 dark:border-slate-800">
                 <p className="font-bold text-slate-800 dark:text-slate-100">{c.title}</p>
-                <p className="text-xs text-slate-500">{formatJalaliDate(c.createdAt)} · {c.status} · گیرندگان: {c.recipientCount ?? 0}</p>
+                <p className="text-xs text-slate-500">
+                  {formatJalaliDate(c.createdAt)} · {c.status} · گیرندگان: {c.recipientCount ?? 0} · خوانده‌شده: {c.readCount ?? 0}
+                </p>
+                <p className="text-xs text-slate-400">
+                  استان‌ها: {(c.audience?.provinces || []).join(', ') || 'همه'} · سمت‌ها: {(c.audience?.jobRoles || []).join(', ') || 'همه'}
+                </p>
+                {c.createdBy && (
+                  <p className="text-xs text-slate-400">فرستنده: {c.createdBy.name || c.createdBy.email}</p>
+                )}
               </div>
             ))}
           </div>

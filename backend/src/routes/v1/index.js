@@ -10,6 +10,7 @@ import deviceRoutes from '../devices.routes.js';
 import ticketsRoutes from '../tickets.routes.js';
 import safetyRoutes from '../safety.routes.js';
 import standardsRoutes from '../standards.routes.js';
+import metaRoutes from '../meta.routes.js';
 import { discoverAndRegisterModules, mountRegisteredModules } from '../../core/module-registry.js';
 import { requireActiveSubscription } from '../../middlewares/subscription-gate.middleware.js';
 
@@ -30,6 +31,7 @@ router.use('/support/tickets', ticketsRoutes);
 router.use('/safety-messages', safetyRoutes);
 router.use('/safety', safetyRoutes);
 router.use('/standards', standardsRoutes);
+router.use('/meta', metaRoutes);
 
 // Modules opt in through an enabled manifest and are mounted at their own basePath.
 await discoverAndRegisterModules();

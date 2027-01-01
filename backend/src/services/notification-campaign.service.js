@@ -279,7 +279,12 @@ export async function listCampaigns(actor, filters = {}) {
     }),
     prisma.notificationCampaign.count({ where }),
   ]);
-  return { items, meta: paginationMeta(page, limit, total) };
+  // Attach readCount for each campaign.
+  const withRead = await Promise.all(items.map(async (c) => {
+    const readCount = await prisma.notification.count({ where: { campaignId: c.id, readAt: { not: null } } });
+    return { ...c, readCount };
+  }));
+  return { items: withRead, meta: paginationMeta(page, limit, total) };
 }
 
 export async function getCampaignDetail(actor, id) {
@@ -531,6 +536,18 @@ async function processCampaign(campaign, now) {
           const { publishToUser } = await import('./realtime.service.js');
           publishToUser(user.id, 'notification.created', { id: notification.id, type: notification.type, title: notification.title, campaignId: campaign.id, link: campaign.link || null });
         } catch { /* realtime optional */ }
+        try {
+          const { sendPushToUser } = await import('./push.service.js');
+          void sendPushToUser(user.id, {
+            title: campaign.title,
+            body: campaign.body,
+            type: 'TARGETED_ALERT',
+            targetType: 'TARGETED_ALERT',
+            targetId: notification.id,
+            notificationId: notification.id,
+            severity: (campaign.priority === 'CRITICAL' ? 'CRITICAL' : (campaign.priority === 'HIGH' ? 'IMPORTANT' : 'NORMAL')),
+          });
+        } catch { /* push optional */ }
       }
       if (!user.devices.length) continue;
       await prisma.notificationDelivery.createMany({

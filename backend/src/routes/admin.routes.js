@@ -40,6 +40,9 @@ const router = Router();
 router.use(authenticate);
 router.use(authorizeRoles(ROLES.ADMIN, ROLES.SUPER_ADMIN));
 
+router.post('/push/test', adminController.pushTest);
+router.post('/notifications/targeted/preview', adminController.targetedPreview);
+router.post('/notifications/targeted/send', adminController.targetedSend);
 router.get('/stats', adminController.getStats);
 router.get('/dashboard-stats', adminController.getDashboardStats);
 router.get(

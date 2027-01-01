@@ -2,6 +2,9 @@ import asyncHandler from '../utils/asyncHandler.util.js';
 import { ok, created } from '../utils/response.util.js';
 import * as adminService from '../services/admin.service.js';
 import { issuePasswordResetByAdmin } from '../services/password-reset.service.js';
+import { sendPushToUser } from '../services/push.service.js';
+import * as campaignService from '../services/notification-campaign.service.js';
+import prisma from '../config/database.js';
 
 export const getStats = asyncHandler(async (req, res) => {
   return ok(res, await adminService.getStats());
@@ -400,4 +403,59 @@ export const sendNotification = asyncHandler(async (req, res) => {
     },
   });
   return created(res, n, 'sent');
+});
+
+export const pushTest = asyncHandler(async (req, res) => {
+  const title = (req.body && req.body.title) || 'اعلان تست';
+  const body = (req.body && req.body.body) || 'این یک اعلان تست است';
+  const severity = (req.body && req.body.severity) || 'NORMAL';
+  const result = await sendPushToUser(String(req.user.id), {
+    title,
+    body,
+    type: 'GENERAL',
+    targetType: 'GENERAL',
+    severity,
+  });
+  return ok(res, result, 'push test sent');
+});
+
+function buildAudience(body = {}) {
+  return {
+    mode: 'FILTER',
+    provinces: Array.isArray(body.provinces) ? body.provinces : [],
+    jobRoles: Array.isArray(body.jobRoles) ? body.jobRoles : [],
+    excludeProvinces: Array.isArray(body.excludeProvinces) ? body.excludeProvinces : [],
+    excludeJobRoles: Array.isArray(body.excludeJobRoles) ? body.excludeJobRoles : [],
+    userIds: [],
+  };
+}
+
+export const targetedPreview = asyncHandler(async (req, res) => {
+  const audience = buildAudience(req.body);
+  const result = await campaignService.previewAudience(req.user, audience);
+  return ok(res, { matchedCount: result.matchedCount, sample: result.sample });
+});
+
+export const targetedSend = asyncHandler(async (req, res) => {
+  const title = String(req.body?.title || '').trim();
+  const body = String(req.body?.body || '').trim();
+  if (!title || !body) throw new Error('title and body are required');
+  const audience = buildAudience(req.body);
+  const preview = await campaignService.previewAudience(req.user, audience);
+  const campaign = await campaignService.createCampaign({
+    actor: req.user,
+    body: {
+      title,
+      body,
+      type: 'TARGETED_ALERT',
+      priority: req.body?.severity || 'NORMAL',
+      audience,
+      link: null,
+    },
+    req,
+  });
+  await campaignService.sendNowCampaign({ actor: req.user, id: campaign.id, req });
+  await campaignService.processDueCampaigns();
+  const createdCount = await prisma.notification.count({ where: { campaignId: campaign.id } });
+  return ok(res, { campaignId: campaign.id, matchedCount: preview.matchedCount, createdCount });
 });

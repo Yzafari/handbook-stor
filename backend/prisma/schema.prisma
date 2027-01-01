@@ -265,6 +265,7 @@ model Notification {
   type      String    @default("GENERAL")
   targetType String?
   targetId  String?
+  severity  String?   @default("NORMAL")
   metadata  Json?
   link      String?
   isRead    Boolean   @default(false)

@@ -1,8 +1,11 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Modal, Platform, StyleSheet, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { DeviceEventEmitter, Modal, Platform, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../auth/AuthContext';
 import { registerForPushNotificationsAsync, registerPushTokenWithBackend, configureNotifications } from './pushNotifications';
+import { initAbrovaPush, registerAbrovaUser, clearAbrovaUser, requestAbrovaPermission, getInitialAbrovaMessage, onAbrovaNotificationTapped } from './abrovaPush';
+import { markNotificationRead } from '../network/notifications';
+import { navigateToNotificationTarget } from './notificationNavigation';
 import {
   subscribeToPendingLoginRequests,
   resetPendingLoginDeduper,
@@ -13,7 +16,7 @@ import PendingLoginApproval, { type PendingLoginApprovalResult } from '../../fea
 
 export default function PushBootstrap() {
   const router = useRouter();
-  const { status } = useAuth();
+  const { status, user } = useAuth();
   const [queue, setQueue] = useState<PendingLoginRequest[]>([]);
 
   // Native push registration only. Web uses the polling transport below.
@@ -47,6 +50,83 @@ export default function PushBootstrap() {
     });
     return () => unsubscribe();
   }, [status, router]);
+
+  // Abrova Push: init once.
+  useEffect(() => {
+    void initAbrovaPush();
+  }, []);
+
+  // Single place for Abrova registration/clearance.
+  const registeredUserIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    if (status === 'authenticated' && user?.id) {
+      const uid = String(user.id);
+      if (registeredUserIdRef.current && registeredUserIdRef.current !== uid) {
+        void clearAbrovaUser();
+      }
+      registeredUserIdRef.current = uid;
+      void registerAbrovaUser(uid);
+      void requestAbrovaPermission();
+    } else if (status === 'signed-out') {
+      if (registeredUserIdRef.current) {
+        void clearAbrovaUser();
+        registeredUserIdRef.current = null;
+      }
+    }
+  }, [status, user?.id]);
+
+  // Handle notification tap (foreground/background/cold start).
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const handled = new Set<string>();
+    let handledColdStart = false;
+    const handleTap = async (msg: any) => {
+      const data = msg?.data || msg?.notification?.data || {};
+      const key = String(data?.notificationId || msg?.id || JSON.stringify(data));
+      if (handled.has(key)) return;
+      handled.add(key);
+      setTimeout(() => handled.delete(key), 3000);
+      const notificationIdRaw = data?.notificationId;
+      const notificationId = notificationIdRaw ? Number(notificationIdRaw) : null;
+      const targetType = data?.targetType || data?.type || 'GENERAL';
+      const targetId = data?.targetId ? String(data.targetId) : null;
+      const metadata = data?.metadata || {};
+      // Mark read + badge sync.
+      if (notificationId && Number.isFinite(notificationId)) {
+        try {
+          const updated = await markNotificationRead(notificationId);
+          const nextCount = Number((updated as any)?.unreadCount);
+          if (Number.isFinite(nextCount)) {
+            DeviceEventEmitter.emit('notification-unread-changed', nextCount);
+          } else {
+            DeviceEventEmitter.emit('notification-unread-changed', -1);
+          }
+        } catch { /* ignore */ }
+      }
+      // Navigation.
+      navigateToNotificationTarget(router, {
+        targetType,
+        targetId,
+        type: data?.type || null,
+        metadata,
+      });
+    };
+
+    const unsub = onAbrovaNotificationTapped((msg: any) => {
+      void handleTap(msg);
+    });
+
+    // Cold start.
+    (async () => {
+      if (handledColdStart) return;
+      handledColdStart = true;
+      const initial = await getInitialAbrovaMessage();
+      if (initial) void handleTap(initial);
+    })();
+
+    return () => { unsub(); };
+  }, [router]);
 
   const activeRequest = queue.length > 0 ? queue[0] : null;
 

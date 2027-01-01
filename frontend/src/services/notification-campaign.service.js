@@ -51,4 +51,19 @@ export async function previewAudience(payload) {
   const response = await api.post('/notification-campaigns/preview', { audience: payload });
   return response?.data?.data ?? response?.data;
 }
+
+export async function fetchTargetingOptions() {
+  const response = await api.get('/meta/targeting-options');
+  return response?.data?.data ?? response?.data;
+}
+
+export async function targetedPreview(payload) {
+  const response = await api.post('/admin/notifications/targeted/preview', payload);
+  return response?.data?.data ?? response?.data;
+}
+
+export async function targetedSend(payload) {
+  const response = await api.post('/admin/notifications/targeted/send', payload);
+  return response?.data?.data ?? response?.data;
+}
 PY

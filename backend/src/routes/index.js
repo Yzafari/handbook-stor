@@ -10,6 +10,7 @@ import calculationHistoryRoutes from './calculationHistory.routes.js';
 import deviceRoutes from './devices.routes.js';
 import ticketsRoutes from './tickets.routes.js';
 import notificationCampaignRoutes from './notification-campaign.routes.js';
+import metaRoutes from './meta.routes.js';
 import { requireActiveSubscription } from '../middlewares/subscription-gate.middleware.js';
 
 const router = Router();
@@ -33,5 +34,6 @@ router.use('/devices', deviceRoutes);
 router.use('/tickets', ticketsRoutes);
 router.use('/support/tickets', ticketsRoutes);
 router.use('/notification-campaigns', notificationCampaignRoutes);
+router.use('/meta', metaRoutes);
 
 export default router;
