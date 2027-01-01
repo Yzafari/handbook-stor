@@ -76,6 +76,12 @@ model User {
   failedLoginCount Int       @default(0)
   tokenVersion     Int       @default(0)
   lockedUntil      DateTime?
+  // User-defined security question used in passwordless login on new devices.
+  // The answer is stored only as an HMAC hash, never in plain text.
+  securityQuestion          String?
+  securityAnswerHash        String?
+  securityAnswerAttempts    Int       @default(0)
+  securityAnswerLockedUntil DateTime?
   lastLoginAt      DateTime?
   // 7-day trial window stored in UTC. Paid subscription expiry stays in
   // Subscription.expiresAt; planType is derived by subscription-status.service.
@@ -1619,6 +1625,9 @@ model ActivationCode {
   id                String               @id @default(cuid())
   code              String               @unique
   userId            String?
+  // The account identifier this code is bound to. A code can only activate
+  // the account it was issued for.
+  identifier        String?
   expiresAt         DateTime
   usedAt            DateTime?
   status            ActivationCodeStatus @default(ACTIVE)
@@ -1660,6 +1669,27 @@ model PendingLogin {
   @@index([userId, status, expiresAt])
   @@index([installationId])
   @@index([expiresAt])
+}
+
+// Passwordless login request history for the admin panel: rejected requests,
+// failed attempts and request counts per identifier / phone number.
+model LoginAttempt {
+  id             String   @id @default(cuid())
+  identifier     String?
+  phoneNumber    String?
+  userId         String?
+  action         String
+  outcome        String
+  reason         String?
+  ip             String?
+  userAgent      String?  @db.Text
+  installationId String?
+  createdAt      DateTime @default(now())
+
+  @@index([identifier, createdAt])
+  @@index([action, createdAt])
+  @@index([outcome, createdAt])
+  @@index([createdAt])
 }
 
 model AdminNotification {

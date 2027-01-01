@@ -24,7 +24,7 @@ type AuthContextValue = {
   register: (input: RegisterInput) => Promise<void>;
   completePasswordlessLogin: (session: { accessToken: string; refreshToken: string }) => Promise<void>;
   logout: () => Promise<void>;
-  updateProfile: (patch: { fullName?: string; phone?: string; province?: string; jobRole?: string }) => Promise<void>;
+  updateProfile: (patch: { fullName?: string; phone?: string; province?: string; jobRole?: string; securityQuestion?: string; securityAnswer?: string }) => Promise<void>;
   applyAvatar: (avatarUrl: string) => Promise<void>;
 };
 
@@ -141,7 +141,7 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
     setSessionAuthenticated(true);
   }, []);
 
-  const updateProfile = useCallback(async (patch: { fullName?: string; phone?: string; province?: string; jobRole?: string }) => {
+  const updateProfile = useCallback(async (patch: { fullName?: string; phone?: string; province?: string; jobRole?: string; securityQuestion?: string; securityAnswer?: string }) => {
     const response = await api.patch('/users/me', patch);
     const updated = response.data?.data?.user as AuthUser | undefined;
     if (!updated) return;

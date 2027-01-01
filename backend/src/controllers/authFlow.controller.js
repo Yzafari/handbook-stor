@@ -19,6 +19,11 @@ export const loginInitHandler = asyncHandler(async (req, res) => {
   return ok(res, result, 'login init');
 });
 
+export const verifySecurityAnswerHandler = asyncHandler(async (req, res) => {
+  const result = await svc.verifySecurityAnswer(req.body, req);
+  return ok(res, result, 'security answer verified');
+});
+
 export const verifyChallengeHandler = asyncHandler(async (req, res) => {
   const result = await svc.verifyChallenge(req.body, req);
   return ok(res, result, 'challenge verified');

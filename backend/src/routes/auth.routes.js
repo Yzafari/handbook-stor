@@ -52,6 +52,7 @@ router.get('/account/export', authLimiter, authenticate, exportAccountHandler);
 router.post('/device/register', authLimiter, authFlow.deviceRegisterHandler);
 router.post('/activate', authLimiter, authFlow.activateHandler);
 router.post('/login/init', authLimiter, authFlow.loginInitHandler);
+router.post('/login/security-answer', authLimiter, authFlow.verifySecurityAnswerHandler);
 router.post('/login/verify-challenge', authLimiter, authFlow.verifyChallengeHandler);
 router.post('/login/challenge', authLimiter, authFlow.issueChallengeHandler);
 router.post('/login/issue-challenge', authLimiter, authFlow.issueChallengeHandler);

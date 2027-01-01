@@ -50,6 +50,7 @@ import Payments from '../pages/admin/Payments.jsx';
 import Subscriptions from '../pages/admin/Subscriptions.jsx';
 import Plans from '../pages/admin/Plans.jsx';
 import AuditLogs from '../pages/admin/AuditLogs.jsx';
+import AuthAttempts from '../pages/admin/AuthAttempts.jsx';
 import Documents from '../pages/admin/Documents.jsx';
 import MarketTaxRules from '../pages/admin/MarketTaxRules.jsx';
 import MarketCategories from '../pages/admin/MarketCategories.jsx';
@@ -138,6 +139,7 @@ export function AppRoutes() {
           <Route path="/admin/plans" element={<Plans />} />
           <Route path="/admin/payments" element={<Payments />} />
           <Route path="/admin/audit-logs" element={<AuditLogs />} />
+          <Route path="/admin/auth-attempts" element={<AuthAttempts />} />
           <Route path="/admin/documents" element={<Documents />} />
           <Route path="/admin/market" element={<MarketStores />} />
           <Route path="/admin/market/products" element={<MarketProductEditor />} />

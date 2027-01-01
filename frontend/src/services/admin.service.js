@@ -33,6 +33,16 @@ export async function fetchAuditLogs(params = {}) {
   return listEnvelope(await api.get('/admin/audit-logs', { params }));
 }
 
+export async function fetchLoginAttempts(params = {}) {
+  const response = await api.get('/admin/login-attempts', { params });
+  const data = response?.data?.data ?? {};
+  return {
+    items: Array.isArray(data.items) ? data.items : [],
+    summary: Array.isArray(data.summary) ? data.summary : [],
+    meta: response?.data?.meta ?? {},
+  };
+}
+
 export async function fetchAdminUser(id) {
   const response = await api.get(`/admin/users/${encodeURIComponent(id)}`);
   return response.data?.data ?? response.data;

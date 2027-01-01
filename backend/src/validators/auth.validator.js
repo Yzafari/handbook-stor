@@ -31,6 +31,9 @@ const phone = z
   .optional()
   .or(z.literal('').transform(() => undefined));
 
+const securityQuestion = z.string().trim().min(3, 'سوال امنیتی باید حداقل ۳ کاراکتر باشد').max(200, 'سوال امنیتی بیش از حد طولانی است').optional();
+const securityAnswer = z.string().trim().min(2, 'پاسخ سوال امنیتی باید حداقل ۲ کاراکتر باشد').max(200, 'پاسخ سوال امنیتی بیش از حد طولانی است').optional();
+
 export const registerSchema = {
   body: z.object({
     email,
@@ -38,6 +41,8 @@ export const registerSchema = {
     fullName,
     phone,
     province: z.enum(PROVINCE_VALUES).optional(),
+    securityQuestion,
+    securityAnswer,
   }).refine((d) => Boolean(d.email || d.phone), {
     message: 'شماره موبایل یا ایمیل الزامی است',
     path: ['phone'],
@@ -117,6 +122,9 @@ export const phoneAuthSchema = {
       mode: z.enum(['auto', 'login', 'register']).optional(),
       // Stable client device identifier, stored with the session for admins.
       deviceId: z.string().trim().max(128).optional(),
+      // User-defined security question and answer (answer is hashed on server).
+      securityQuestion,
+      securityAnswer,
     })
     .strict(),
 };

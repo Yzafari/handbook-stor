@@ -352,6 +352,14 @@ export const serviceCategoryUpdateSchema = z.object({
   sortOrder: z.coerce.number().int().optional(),
 });
 
+export const loginAttemptsQuery = paginationQuerySchema.extend({
+  identifier: z.preprocess(emptyToUndefined, z.string().trim().max(120).optional()),
+  action: z.preprocess(emptyToUndefined, z.string().trim().max(64).optional()),
+  outcome: z.preprocess(emptyToUndefined, z.enum(['PENDING', 'SUCCESS', 'FAILED', 'REJECTED']).optional()),
+  from: z.preprocess(emptyToUndefined, z.coerce.date().optional()),
+  to: z.preprocess(emptyToUndefined, z.coerce.date().optional()),
+});
+
 // Aliases matching the names imported by backend/src/routes/admin.routes.js.
 export const updateUserBody = updateUserSchema;
 export const revenueQuery = revenueQuerySchema;
@@ -386,4 +394,5 @@ export default {
   subscriptionReasonBody,
   serviceCategoryCreateSchema,
   serviceCategoryUpdateSchema,
+  loginAttemptsQuery,
 };

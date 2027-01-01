@@ -38,11 +38,12 @@ const globalLimiter = jsonLimiter({
 // 15 minutes locked out users who had only opened the app a few times.
 // Brute force is still bounded per account by AUTH.MAX_FAILED (account lock),
 // and this limit keeps its role of stopping bulk abuse.
+// Key by server-observed IP and path only. Never include body identifiers or
+// installation ids: the client controls them, so including them lets an
+// attacker skip the limit by changing the value on every request.
 function authKey(req) {
   const ip = req.ip || req.socket?.remoteAddress || 'unknown';
-  const identifier = req.body?.identifier || req.body?.phoneNumber || req.body?.email || '';
-  const device = req.body?.installation_id || req.body?.installationId || '';
-  return `${ip}:${req.path || ''}:${identifier}:${device}`;
+  return `${ip}:${req.path || ''}`;
 }
 
 const authLimiter = jsonLimiter({
@@ -159,6 +160,7 @@ const pendingLoginStatusLimiter = jsonLimiter({
 });
 
 export {
+  authKey,
   globalLimiter,
   authLimiter,
   sessionLimiter,

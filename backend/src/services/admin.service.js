@@ -1,7 +1,7 @@
 import prisma from '../config/database.js';
 import { AppError } from '../utils/response.util.js';
 import { encrypt, hashPassword } from '../utils/hash.util.js';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, randomInt } from 'node:crypto';
 import { parseUserAgent, buildReadableDevice } from '../utils/user-agent.util.js';
 import { logEvent } from './audit.service.js';
 import { toPublicPayment } from './payment.service.js';
@@ -1321,25 +1321,109 @@ export async function listUserDevices(userId, filters = {}) {
   return { items, meta: paginationMeta(page, limit, total) };
 }
 
-// Activation codes (passwordless auth)
+// Passwordless login request history for the admin panel.
+// Returns a per-identifier summary (counts of all/failed/rejected requests)
+// plus the paginated row list.
+export async function listLoginAttempts(filters = {}) {
+  const page = safePage(filters.page, 1);
+  const limit = safeLimit(filters.limit, 20);
+  const where = {};
+  if (filters.identifier) {
+    const id = toAsciiDigits(String(filters.identifier).trim());
+    where.OR = [
+      { identifier: { contains: id, mode: 'insensitive' } },
+      { phoneNumber: { contains: id, mode: 'insensitive' } },
+    ];
+  }
+  if (filters.action) where.action = String(filters.action);
+  if (filters.outcome) where.outcome = String(filters.outcome);
+  if (filters.from || filters.to) {
+    where.createdAt = {
+      ...(filters.from ? { gte: filters.from } : {}),
+      ...(filters.to ? { lte: filters.to } : {}),
+    };
+  }
+
+  const summaryWhere = {};
+  if (where.OR) summaryWhere.OR = where.OR;
+  if (where.createdAt) summaryWhere.createdAt = where.createdAt;
+
+  const [items, total, grouped] = await Promise.all([
+    prisma.loginAttempt.findMany({ where, orderBy: { createdAt: 'desc' }, skip: (page - 1) * limit, take: limit }),
+    prisma.loginAttempt.count({ where }),
+    prisma.loginAttempt.groupBy({
+      by: ['identifier', 'phoneNumber', 'outcome'],
+      where: summaryWhere,
+      _count: { _all: true },
+      _max: { createdAt: true },
+    }),
+  ]);
+
+  const map = new Map();
+  for (const row of grouped) {
+    const key = row.identifier || row.phoneNumber || 'ناشناس';
+    const entry = map.get(key) || {
+      identifier: row.identifier || null,
+      phoneNumber: row.phoneNumber || null,
+      total: 0,
+      failed: 0,
+      rejected: 0,
+      pending: 0,
+      success: 0,
+      lastRequestAt: null,
+    };
+    const count = row._count?._all ?? 0;
+    entry.total += count;
+    const outcome = String(row.outcome || '').toUpperCase();
+    if (outcome === 'FAILED') entry.failed += count;
+    else if (outcome === 'REJECTED') entry.rejected += count;
+    else if (outcome === 'PENDING') entry.pending += count;
+    else if (outcome === 'SUCCESS') entry.success += count;
+    if (!entry.phoneNumber && row.phoneNumber) entry.phoneNumber = row.phoneNumber;
+    const at = row._max?.createdAt ? new Date(row._max.createdAt) : null;
+    if (at && (!entry.lastRequestAt || at > entry.lastRequestAt)) entry.lastRequestAt = at;
+    map.set(key, entry);
+  }
+  const summary = [...map.values()].sort((a, b) => b.total - a.total);
+  return { items, summary, meta: paginationMeta(page, limit, total) };
+}
+
+// Activation codes (passwordless auth). Every code must be bound to an account
+// (user id and/or identifier) so it cannot activate any other account.
 export async function createActivationCodes({ body = {}, actor, req } = {}) {
   const count = Math.min(100, Math.max(1, Number(body.count) || 1));
   const expiresInHours = Math.max(1, Number(body.expires_in_hours || body.expiresInHours) || 24);
+  const rawIdentifier = body.identifier || body.phone_number || body.phoneNumber || null;
   const userId = body.user_id || body.userId || null;
+  let user = null;
+  if (userId) {
+    user = await prisma.user.findUnique({ where: { id: String(userId) } });
+    if (!user) throw new AppError(404, 'NOT_FOUND', 'کاربر یافت نشد');
+  } else if (rawIdentifier) {
+    const id = String(rawIdentifier).trim();
+    user = await prisma.user.findFirst({ where: { OR: [{ identifier: id }, { phoneNumber: id }] } });
+    if (!user) throw new AppError(404, 'NOT_FOUND', 'کاربر یافت نشد');
+  } else {
+    throw new AppError(400, 'VALIDATION_ERROR', 'برای صدور کد فعال‌سازی، شناسه حساب یا شناسه کاربر الزامی است');
+  }
+  const boundUserId = user.id;
+  const boundIdentifier = user.identifier || user.phoneNumber || rawIdentifier || null;
+  if (!boundIdentifier) throw new AppError(400, 'VALIDATION_ERROR', 'این حساب شناسه قابل اتصال ندارد');
+
   const expiresAt = new Date(Date.now() + expiresInHours * 60 * 60 * 1000);
   const codes = [];
   for (let i = 0; i < count; i++) {
-    let code = String(Math.floor(10000000 + Math.random() * 90000000));
-    // ensure unique
+    let code = String(randomInt(10000000, 100000000));
     for (let j = 0; j < 5; j++) {
       const exists = await prisma.activationCode.findUnique({ where: { code } });
       if (!exists) break;
-      code = String(Math.floor(10000000 + Math.random() * 90000000));
+      code = String(randomInt(10000000, 100000000));
     }
     const rec = await prisma.activationCode.create({
       data: {
         code,
-        userId,
+        userId: boundUserId,
+        identifier: boundIdentifier,
         expiresAt,
         status: 'ACTIVE',
         createdByAdminId: actor?.id || null,
@@ -1347,7 +1431,7 @@ export async function createActivationCodes({ body = {}, actor, req } = {}) {
     });
     codes.push(rec);
   }
-  await safeLog({ userId: actor?.id, action: 'ADMIN_ACTIVATION_CODES_CREATED', entity: 'ActivationCode', req, metadata: { count } });
+  await safeLog({ userId: actor?.id, action: 'ADMIN_ACTIVATION_CODES_CREATED', entity: 'ActivationCode', req, metadata: { count, userId: boundUserId, identifier: boundIdentifier } });
   return codes;
 }
 

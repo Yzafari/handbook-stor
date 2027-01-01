@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { ChevronRight } from 'lucide-react-native';
 import { apiErrorMessage } from '../core/network/errors';
-import { initLogin, claimApprovedLogin } from '../core/network/deviceAuth';
+import { initLogin, claimApprovedLogin, verifySecurityAnswer } from '../core/network/deviceAuth';
 import { subscribeToPendingLoginStatus, resetPendingLoginDeduper } from '../core/push/notificationBridge';
 import { useAuth } from '../core/auth/AuthContext';
 import PendingLoginApproval, { pendingLoginErrorMessage } from '../features/auth/PendingLoginApproval';
@@ -31,8 +32,26 @@ export default function PasswordlessLoginScreen() {
   const [status, setStatus] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [securityQuestion, setSecurityQuestion] = useState('');
+  const [securityAnswer, setSecurityAnswer] = useState('');
   const claimingRef = useRef(false);
   const remainingRef = useRef<string | null>(null);
+
+  // Back to the login screen (or previous screen) from every state of this page.
+  const goBack = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/login' as any);
+  };
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') return undefined;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      goBack();
+      return true;
+    });
+    return () => subscription.remove();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const expiryMs = useMemo(() => {
     if (expiresAt) {
@@ -106,9 +125,14 @@ export default function PasswordlessLoginScreen() {
     setLoading(true); setError(''); setStatus('');
     try {
       const res = await initLogin(identifier.trim());
-      if (res?.requires_activation_code) {
+      if (res?.requires_security_answer) {
+        setSecurityQuestion(String(res.security_question || ''));
+        setSecurityAnswer('');
+        setStatus('security_answer');
+        setError('');
+      } else if (res?.requires_activation_code) {
         setStatus('requires_activation_code');
-        setError('این حساب هنوز دستگاه مورد اعتماد ندارد. ابتدا با کد فعال‌سازی وارد شوید.');
+        setError('این حساب هنوز دستگاه مورد اعتماد ندارد یا سوال امنیتی برای آن ثبت نشده است. ابتدا با کد فعال‌سازی وارد شوید یا از پشتیبانی کد فعال‌سازی بگیرید.');
       } else if (res?.pending_login_id) {
         const id = String(res.pending_login_id);
         resetPendingLoginDeduper(id);
@@ -125,18 +149,48 @@ export default function PasswordlessLoginScreen() {
     } finally { setLoading(false); }
   };
 
+  const submitSecurityAnswer = async () => {
+    if (!securityAnswer.trim()) {
+      setError('پاسخ سوال امنیتی را وارد کنید.');
+      return;
+    }
+    setLoading(true); setError('');
+    try {
+      const res = await verifySecurityAnswer(identifier.trim(), securityAnswer.trim());
+      if (res?.pending_login_id) {
+        const id = String(res.pending_login_id);
+        resetPendingLoginDeduper(id);
+        setPendingLoginId(id);
+        setStartedAt(Date.now());
+        setExpiresAt(res?.expires_at ?? res?.expiresAt ?? null);
+        setStatus('pending');
+      } else {
+        setStatus('unknown');
+        setError('پاسخ سرور برای تأیید سوال امنیتی نامعتبر است.');
+      }
+    } catch (e: any) {
+      setError(apiErrorMessage(e, 'پاسخ سوال امنیتی نادرست است.'));
+    } finally { setLoading(false); }
+  };
+
   const reset = () => {
     setPendingLoginId(null);
     setExpiresAt(null);
     setStartedAt(null);
     setStatus('');
     setError('');
+    setSecurityQuestion('');
+    setSecurityAnswer('');
   };
 
   if (routePendingId) {
     return (
       <SafeAreaView style={styles.safe}>
         <ScrollView contentContainerStyle={styles.content}>
+          <Pressable style={styles.backBtn} onPress={goBack} hitSlop={8} accessibilityRole="button" accessibilityLabel="بازگشت">
+            <ChevronRight size={22} color="#8CC8FF" />
+            <Text style={styles.linkText}>بازگشت</Text>
+          </Pressable>
           <Text style={styles.title}>تأیید ورود دستگاه جدید</Text>
           <PendingLoginApproval
             pendingLoginId={routePendingId}
@@ -159,9 +213,16 @@ export default function PasswordlessLoginScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <Pressable style={styles.backBtn} onPress={goBack} hitSlop={8} accessibilityRole="button" accessibilityLabel="بازگشت">
+          <ChevronRight size={22} color="#8CC8FF" />
+          <Text style={styles.linkText}>بازگشت</Text>
+        </Pressable>
         <Text style={styles.title}>ورود بدون رمز</Text>
+        <Text style={styles.info}>
+          در ورود بدون رمز، رمز عبور ارسال نمی‌شود. اگر این دستگاه قبلاً تأیید شده باشد، درخواست ورود شما برای تأیید به دستگاه مورد اعتمادتان می‌رود. روی دستگاه جدید، با پاسخ به سوال امنیتی خودتان یا کد فعال‌سازی وارد می‌شوید. سوال امنیتی فقط برای بالا بردن امنیت و امکان بازیابی حساب است.
+        </Text>
 
-        {!pendingLoginId ? (
+        {!pendingLoginId && status !== 'security_answer' ? (
           <>
             <Text style={styles.hint}>شناسه حساب (شماره موبایل یا ایمیل) را وارد کنید.</Text>
             <TextInput
@@ -176,6 +237,31 @@ export default function PasswordlessLoginScreen() {
               {loading ? <ActivityIndicator color="#04140E" /> : <Text style={styles.btnText}>شروع ورود</Text>}
             </Pressable>
           </>
+        ) : null}
+
+        {status === 'security_answer' && !pendingLoginId ? (
+          <View style={styles.waitCard}>
+            <Text style={styles.waitTitle}>پاسخ به سوال امنیتی</Text>
+            <Text style={styles.waitBody}>
+              این سوال را خودتان هنگام ثبت‌نام انتخاب کرده‌اید. این کار فقط برای بالا بردن امنیت و امکان بازیابی حساب است. پاسخ را دقیقاً همان‌طور که هنگام ثبت‌نام وارد کردید بنویسید.
+            </Text>
+            <Text style={styles.question}>{securityQuestion || 'سوال امنیتی ثبت نشده است.'}</Text>
+            <TextInput
+              style={styles.input}
+              value={securityAnswer}
+              onChangeText={setSecurityAnswer}
+              placeholder="پاسخ سوال امنیتی"
+              placeholderTextColor="rgba(255,255,255,0.45)"
+              textAlign="right"
+              autoCapitalize="none"
+            />
+            <Pressable style={[styles.btn, loading && styles.btnDisabled]} onPress={submitSecurityAnswer} disabled={loading}>
+              {loading ? <ActivityIndicator color="#04140E" /> : <Text style={styles.btnText}>تأیید پاسخ و ادامه ورود</Text>}
+            </Pressable>
+            <Pressable style={styles.linkBtn} onPress={reset} disabled={loading}>
+              <Text style={styles.linkText}>تغییر شناسه حساب</Text>
+            </Pressable>
+          </View>
         ) : null}
 
         {pendingLoginId ? (
@@ -214,8 +300,11 @@ export default function PasswordlessLoginScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#0B1220' },
   content: { padding: 24, paddingBottom: 40 },
+  backBtn: { flexDirection: 'row-reverse', alignItems: 'center', alignSelf: 'flex-end', gap: 4, paddingVertical: 6, marginBottom: 4 },
   title: { color: '#fff', fontSize: 22, fontWeight: '800', marginBottom: 12, textAlign: 'right' },
   hint: { color: '#9CA3AF', fontSize: 13, lineHeight: 21, marginBottom: 12, textAlign: 'right' },
+  info: { color: '#CBD5E1', fontSize: 12, lineHeight: 21, marginBottom: 14, textAlign: 'right', backgroundColor: '#0F1B2D', borderRadius: 14, padding: 12 },
+  question: { color: '#FDE68A', fontSize: 14, fontWeight: '700', lineHeight: 22, textAlign: 'right' },
   input: { backgroundColor: '#1F2937', color: '#fff', padding: 14, borderRadius: 12, marginBottom: 12, borderWidth: 1, borderColor: '#334155' },
   btn: { backgroundColor: '#18D68C', padding: 14, borderRadius: 12, alignItems: 'center', marginBottom: 12 },
   btnSecondary: { backgroundColor: '#2563EB' },

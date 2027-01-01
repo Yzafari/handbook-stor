@@ -18,6 +18,8 @@ export default function SignupScreen() {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [securityQuestion, setSecurityQuestion] = useState('');
+  const [securityAnswer, setSecurityAnswer] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const align = direction === 'rtl' ? 'right' : 'left';
@@ -29,6 +31,10 @@ export default function SignupScreen() {
     if (!/^(?:\+98|0098|0)?9\d{9}$/.test(normalizedPhone)) { setError('شماره موبایل معتبر نیست.'); return; }
     if (password.length < 4) { setError('رمز عبور باید حداقل ۴ کاراکتر باشد.'); return; }
     if (password !== confirm) { setError('تکرار رمز عبور مطابقت ندارد.'); return; }
+    if (securityQuestion.trim().length < 3 || securityAnswer.trim().length < 2) {
+      setError('سوال امنیتی و پاسخ آن را کامل کنید.');
+      return;
+    }
 
     setLoading(true);
     try {
@@ -36,6 +42,8 @@ export default function SignupScreen() {
         fullName: fullName.trim(),
         phoneNumber: normalizedPhone,
         password,
+        securityQuestion: securityQuestion.trim(),
+        securityAnswer: securityAnswer.trim(),
       });
       router.replace('/');
     } catch (e: any) {
@@ -63,6 +71,11 @@ export default function SignupScreen() {
             <TextInput style={styles.input} value={phone} onChangeText={setPhone} placeholder={t('phoneNumber')} placeholderTextColor="rgba(255,255,255,0.55)" keyboardType="phone-pad" textAlign={align} />
             <TextInput style={styles.input} value={password} onChangeText={setPassword} placeholder={t('password')} placeholderTextColor="rgba(255,255,255,0.55)" secureTextEntry textAlign={align} />
             <TextInput style={styles.input} value={confirm} onChangeText={setConfirm} placeholder="تکرار رمز عبور" placeholderTextColor="rgba(255,255,255,0.55)" secureTextEntry textAlign={align} />
+            <Text style={[styles.info, { textAlign: align }]}>
+              سوال امنیتی را خودتان انتخاب کنید و پاسخ آن را خودتان بنویسید. این کار فقط برای بالا بردن امنیت و امکان بازیابی حساب است. پاسخ را فقط شما می‌دانید و در ورود بدون رمز روی دستگاه جدید از شما پرسیده می‌شود.
+            </Text>
+            <TextInput style={styles.input} value={securityQuestion} onChangeText={setSecurityQuestion} placeholder="سوال امنیتی (مثلاً نام حیوان خانگی من چیست؟)" placeholderTextColor="rgba(255,255,255,0.55)" textAlign={align} />
+            <TextInput style={styles.input} value={securityAnswer} onChangeText={setSecurityAnswer} placeholder="پاسخ سوال امنیتی" placeholderTextColor="rgba(255,255,255,0.55)" textAlign={align} autoCapitalize="none" />
             {!!error && <Text style={[styles.error, { textAlign: align }]}>{error}</Text>}
             <Pressable style={[styles.primary, loading && styles.disabled]} onPress={() => void submit()} disabled={loading}>
               {loading ? <ActivityIndicator color="#04140E" /> : <Text style={styles.primaryText}>ثبت‌نام و ورود</Text>}
@@ -87,6 +100,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 25, fontWeight: '800', color: '#FFFFFF', textAlign: 'center' },
   subtitle: { fontSize: 14, color: 'rgba(255,255,255,0.75)', textAlign: 'center', lineHeight: 23, marginTop: 8, marginBottom: 24 },
   input: { backgroundColor: 'rgba(255,255,255,0.10)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)', borderRadius: 16, paddingHorizontal: 16, paddingVertical: 15, marginBottom: 12, color: '#FFFFFF' },
+  info: { color: '#FDE68A', fontSize: 12, lineHeight: 20, marginBottom: 10, backgroundColor: 'rgba(253,230,138,0.08)', borderRadius: 12, padding: 10 },
   error: { color: '#FFB4AB', marginBottom: 12, lineHeight: 20 },
   primary: { backgroundColor: '#18D68C', borderRadius: 16, padding: 16, alignItems: 'center', marginTop: 4 },
   disabled: { opacity: 0.6 },

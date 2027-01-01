@@ -60,6 +60,8 @@ export default function ProfileScreen() {
 
   const [profileName, setProfileName] = useState(user?.name ?? '');
   const [contactPhone, setContactPhone] = useState('');
+  const [securityQuestion, setSecurityQuestion] = useState('');
+  const [securityAnswer, setSecurityAnswer] = useState('');
   const [avatarUrl, setAvatarUrl] = useState<string | null>(user?.avatarUrl ?? null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [avatarUploading, setAvatarUploading] = useState(false);
@@ -133,11 +135,15 @@ export default function ProfileScreen() {
     if (name.length < 2) { setError('نام و نام خانوادگی باید حداقل ۲ کاراکتر باشد.'); return; }
     if (!isValidContactPhone(contactPhone)) { setError('شماره تماس معتبر نیست. نمونه: 09121234567'); return; }
     const phone = normalizeContactPhone(contactPhone);
+    const q = securityQuestion.trim();
+    const a = securityAnswer.trim();
+    if ((q && !a) || (!q && a)) { setError('سوال امنیتی و پاسخ آن را با هم وارد کنید.'); return; }
     setSaving(true); setError(''); setNotice('');
     try {
-      await updateProfile({ fullName: name, phone });
+      await updateProfile({ fullName: name, phone, ...(q && a ? { securityQuestion: q, securityAnswer: a } : {}) });
       setProfileName(name);
       setContactPhone(phone);
+      if (q && a) { setSecurityQuestion(''); setSecurityAnswer(''); }
       setNotice('اطلاعات حساب ذخیره شد.');
     } catch (e: any) {
       setError(apiErrorMessage(e, t('profileSaveError')));
@@ -331,6 +337,25 @@ export default function ProfileScreen() {
               placeholder="09121234567"
               placeholderTextColor={ui.muted}
               keyboardType="phone-pad"
+              autoCapitalize="none"
+            />
+            <Text style={[s.fieldLabel, { color: ui.muted, textAlign }]}>سوال امنیتی (برای ورود بدون رمز روی دستگاه جدید)</Text>
+            <Text style={[s.rowHint, { color: ui.muted, textAlign }]}>
+              سوال را خودتان انتخاب کنید و پاسخ را خودتان بنویسید. این کار فقط برای بالا بردن امنیت و امکان بازیابی حساب است. برای تغییر، هر دو را وارد کنید.
+            </Text>
+            <TextInput
+              value={securityQuestion}
+              onChangeText={setSecurityQuestion}
+              style={[s.input, { color: ui.text, backgroundColor: ui.surfaceAlt, borderColor: ui.border, textAlign }]}
+              placeholder="سوال امنیتی"
+              placeholderTextColor={ui.muted}
+            />
+            <TextInput
+              value={securityAnswer}
+              onChangeText={setSecurityAnswer}
+              style={[s.input, { color: ui.text, backgroundColor: ui.surfaceAlt, borderColor: ui.border, textAlign }]}
+              placeholder="پاسخ سوال امنیتی"
+              placeholderTextColor={ui.muted}
               autoCapitalize="none"
             />
             <Pressable

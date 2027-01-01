@@ -16,6 +16,8 @@ import { AUDIT_ACTIONS, AUTH } from '../config/constants.js';
 import { parseUserAgent } from '../utils/user-agent.util.js';
 import { newTrialFields } from './subscription-status.service.js';
 import { applySessionPolicy, sessionPlatformOf } from './session-policy.service.js';
+import { hashSecurityAnswer } from '../utils/securityAnswer.util.js';
+import { recordLoginAttempt } from './loginAttempt.service.js';
 
 // SESSION POLICY: one phone + up to two web sessions per account.
 // A new phone login revokes only the old phone refresh tokens. A web login
@@ -75,6 +77,7 @@ export function toPublicUser(dbUser) {
     province: dbUser.province ?? null,
     chatAlias: dbUser.chatAlias ?? null,
     avatarUrl: dbUser.avatarUrl ?? null,
+    securityQuestion: dbUser.securityQuestion ?? null,
     createdAt: dbUser.createdAt,
   };
 }
@@ -109,6 +112,8 @@ export async function register(data) {
         phoneEncrypted: encrypt(normalized),
         phoneHash: hashPhone(normalized),
         role: 'USER',
+        securityQuestion: typeof data.securityQuestion === 'string' && data.securityQuestion.trim() ? data.securityQuestion.trim() : null,
+        securityAnswerHash: typeof data.securityAnswer === 'string' && data.securityAnswer.trim() ? hashSecurityAnswer(data.securityAnswer) : null,
         ...newTrialFields(),
       },
     });
@@ -134,6 +139,8 @@ export async function register(data) {
       province: data.province ?? null,
       phoneEncrypted: null,
       role: 'USER',
+      securityQuestion: typeof data.securityQuestion === 'string' && data.securityQuestion.trim() ? data.securityQuestion.trim() : null,
+      securityAnswerHash: typeof data.securityAnswer === 'string' && data.securityAnswer.trim() ? hashSecurityAnswer(data.securityAnswer) : null,
       ...newTrialFields(),
     },
   });
@@ -543,7 +550,7 @@ async function startPhoneSession(user, req, platform = 'WEB') {
 }
 
 /** Create a phone account. The caller must handle the conflict case. */
-async function createPhoneAccount({ phoneNumber, password, fullName, name, province, jobRole, email }) {
+async function createPhoneAccount({ phoneNumber, password, fullName, name, province, jobRole, email, securityQuestion, securityAnswer }) {
   const normalized = normalizePhoneNumber(phoneNumber);
   const passwordHash = await hashPassword(password);
 
@@ -565,6 +572,8 @@ async function createPhoneAccount({ phoneNumber, password, fullName, name, provi
         phoneEncrypted: encrypt(normalized),
         phoneHash: hashPhone(normalized),
         role: 'USER',
+        securityQuestion: typeof securityQuestion === 'string' && securityQuestion.trim() ? securityQuestion.trim() : null,
+        securityAnswerHash: typeof securityAnswer === 'string' && securityAnswer.trim() ? hashSecurityAnswer(securityAnswer) : null,
         ...newTrialFields(),
       },
     });
@@ -635,6 +644,15 @@ export async function loginWithPhone({ phoneNumber, password, platform }, req = 
       }
       await logEvent({ userId: user.id, action: AUDIT_ACTIONS.LOGIN_FAILED });
     }
+    await recordLoginAttempt({
+      identifier: normalized,
+      phoneNumber: normalized,
+      userId: user?.id || null,
+      action: 'PHONE_LOGIN_FAILED',
+      outcome: 'FAILED',
+      reason: user ? 'WRONG_PASSWORD_OR_LOCKED' : 'UNKNOWN_ACCOUNT',
+      req,
+    });
     throw new AppError(401, 'UNAUTHORIZED', errorMessage);
   }
 
@@ -646,7 +664,7 @@ export async function loginWithPhone({ phoneNumber, password, platform }, req = 
  * mode 'auto' signs in or creates the account; 'login' and 'register' restrict it.
  */
 export async function phoneLoginOrRegister(
-  { phoneNumber, password, fullName, name, province, jobRole, email, mode = 'auto', platform },
+  { phoneNumber, password, fullName, name, province, jobRole, email, securityQuestion, securityAnswer, mode = 'auto', platform },
   req = null,
 ) {
   const normalized = normalizePhoneNumber(phoneNumber);
@@ -675,6 +693,8 @@ export async function phoneLoginOrRegister(
     province,
     jobRole,
     email,
+    securityQuestion,
+    securityAnswer,
   });
   const session = await startPhoneSession(created, req, platform);
   return { ...session, isNewUser: true };

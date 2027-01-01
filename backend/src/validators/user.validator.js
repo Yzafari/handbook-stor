@@ -13,6 +13,8 @@ export const updateProfileSchema = z.object({
     .max(32)
     .regex(/^[A-Za-z0-9_]*$/, 'نام اختصاری فقط می‌تواند شامل حروف انگلیسی، عدد و _ باشد')
     .optional(),
+  securityQuestion: z.string().trim().max(200).optional().or(z.literal('')),
+  securityAnswer: z.string().trim().min(2).max(200).optional().or(z.literal('')),
 }).strict();
 
 export const paginationQuerySchema = z.object({

@@ -202,6 +202,11 @@ export const listAuditLogs = asyncHandler(async (req, res) => {
   return ok(res, result.items, undefined, result.meta);
 });
 
+export const listLoginAttempts = asyncHandler(async (req, res) => {
+  const result = await adminService.listLoginAttempts(req.query);
+  return ok(res, { items: result.items, summary: result.summary }, undefined, result.meta);
+});
+
 export const listSupportTickets = asyncHandler(async (req, res) => {
   const result = await adminService.listSupportTickets(req.query);
   return ok(res, result.items, undefined, result.meta);

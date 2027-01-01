@@ -35,7 +35,7 @@ const prismaStub = {
   pendingLogin: { create: async ({ data }) => ({ id: 'pl-1', ...data }) },
   adminNotification: { create: async ({ data }) => ({ id: 'an-1', ...data }) },
   activationCode: {
-    findUnique: async ({ where }) => (where.code === '12345678' ? { id: 'ac-1', code: where.code, status: 'ACTIVE', expiresAt: new Date(Date.now() + 100000), usedAt: null, userId: null } : null),
+    findUnique: async ({ where }) => (where.code === '12345678' ? { id: 'ac-1', code: where.code, status: 'ACTIVE', expiresAt: new Date(Date.now() + 100000), usedAt: null, userId: null, identifier: '1234567890' } : null),
     update: async ({ data }) => ({ id: 'ac-1', ...data }),
   },
   refreshToken: {

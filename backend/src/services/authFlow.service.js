@@ -7,6 +7,11 @@ import logger from '../utils/logger.util.js';
 import redis from '../config/redis.js';
 import { newTrialFields } from './subscription-status.service.js';
 import { applySessionPolicy } from './session-policy.service.js';
+import { recordLoginAttempt } from './loginAttempt.service.js';
+import { hashSecurityAnswer, verifySecurityAnswerHash } from '../utils/securityAnswer.util.js';
+
+const SECURITY_ANSWER_MAX_ATTEMPTS = Number(process.env.SECURITY_ANSWER_MAX_ATTEMPTS || 5);
+const SECURITY_ANSWER_LOCK_MS = 15 * 60 * 1000;
 
 const PENDING_TTL_MS = 5 * 60 * 1000;
 const STATUS_PROOF_TTL_MS = 5 * 60 * 1000;
@@ -197,14 +202,11 @@ function validatePublicKey(publicKey) {
   return key;
 }
 
-async function findOrCreateUser(identifier) {
-  let user = await prisma.user.findUnique({ where: { identifier } });
-  if (!user) {
-    user = await prisma.user.create({
-      data: { identifier, name: identifier, status: 'Active', role: 'USER', ...newTrialFields() },
-    });
-  }
-  return user;
+// No account is created automatically here: unknown identifiers get the same
+// generic answer and a login attempt row, so spam cannot fill the database.
+async function findUserByIdentifier(identifier) {
+  if (!identifier) return null;
+  return prisma.user.findUnique({ where: { identifier } });
 }
 
 export async function deviceRegister(body = {}, req = null) {
@@ -214,13 +216,26 @@ export async function deviceRegister(body = {}, req = null) {
   if (!installationId) throw new AppError(400, 'VALIDATION_ERROR', 'installation_id الزامی است');
   const publicKey = validatePublicKey(body.public_key || body.publicKey || null);
   const deviceInfo = body.device_info || body.deviceInfo || {};
-  const user = await findOrCreateUser(identifier);
+  const user = await findUserByIdentifier(identifier);
+  const userInfo = { identifier, phoneNumber: user?.phoneNumber || null, userId: user?.id || null };
+  if (!user || user.isActive === false) {
+    await recordLoginAttempt({ ...userInfo, action: 'LOGIN_INIT', outcome: 'FAILED', reason: 'UNKNOWN_ACCOUNT', req, installationId });
+    return { requires_activation_code: true };
+  }
 
   const trustedDevices = await prisma.device.findMany({
     where: { userId: user.id, isTrusted: true, isActive: true },
   });
 
-  if (trustedDevices.length > 0) {
+  if (trustedDevices.length === 0) {
+    await recordLoginAttempt({ ...userInfo, action: 'LOGIN_INIT', outcome: 'FAILED', reason: 'NO_TRUSTED_DEVICE', req, installationId });
+    // A user-defined security question lets the owner confirm a new device.
+    if (user.securityQuestion && user.securityAnswerHash) {
+      return { requires_security_answer: true, security_question: user.securityQuestion };
+    }
+    return { requires_activation_code: true };
+  }
+
     const pending = await prisma.pendingLogin.create({
       data: {
         userId: user.id,
@@ -282,11 +297,9 @@ export async function deviceRegister(body = {}, req = null) {
       logger.warn('Push dispatch failed (best effort)', { message: e?.message });
     }
     await logEvent({ userId: user.id, action: 'PENDING_LOGIN_CREATED', req });
+    await recordLoginAttempt({ ...userInfo, action: 'LOGIN_INIT', outcome: 'PENDING', req, installationId });
     await emitPendingLoginEvent(user.id, 'pending-login:created', toSafePendingLogin(pending));
     return { status: 'pending', pending_login_id: pending.id };
-  }
-
-  return { requires_activation_code: true };
 }
 
 export async function activate(body = {}, req = null) {
@@ -297,10 +310,16 @@ export async function activate(body = {}, req = null) {
     throw new AppError(400, 'VALIDATION_ERROR', 'identifier, installation_id و code الزامی هستند');
   }
   const user = await prisma.user.findUnique({ where: { identifier } });
-  if (!user) throw new AppError(404, 'NOT_FOUND', 'کاربر یافت نشد');
-
   const ac = await prisma.activationCode.findUnique({ where: { code } });
-  if (!ac) throw new AppError(400, 'INVALID_CODE', 'کد فعال‌سازی نامعتبر است');
+  const userInfo = { identifier, phoneNumber: user?.phoneNumber || null, userId: user?.id || null };
+  if (!user) {
+    await recordLoginAttempt({ ...userInfo, action: 'ACTIVATION_FAILED', outcome: 'FAILED', reason: 'UNKNOWN_ACCOUNT', req, installationId });
+    throw new AppError(400, 'INVALID_CODE', 'کد فعال‌سازی نامعتبر است');
+  }
+  if (!ac) {
+    await recordLoginAttempt({ ...userInfo, action: 'ACTIVATION_FAILED', outcome: 'FAILED', reason: 'INVALID_CODE', req, installationId });
+    throw new AppError(400, 'INVALID_CODE', 'کد فعال‌سازی نامعتبر است');
+  }
   const maxAttempts = ac.maxAttempts || ACTIVATION_MAX_ATTEMPTS;
   const attempts = ac.attempts || 0;
   if (ac.status === 'LOCKED' || attempts >= maxAttempts) {
@@ -316,18 +335,29 @@ export async function activate(body = {}, req = null) {
     await prisma.activationCode.update({ where: { id: ac.id }, data: { status: 'EXPIRED' } });
     throw new AppError(400, 'CODE_EXPIRED', 'کد فعال‌سازی منقضی شده است');
   }
+  // The code must be issued for this account: either bound to its user id or
+  // to its identifier. Unbound codes are rejected.
+  if (!ac.userId && !ac.identifier) {
+    await recordLoginAttempt({ ...userInfo, action: 'ACTIVATION_FAILED', outcome: 'FAILED', reason: 'UNBOUND_CODE', req, installationId });
+    throw new AppError(400, 'INVALID_CODE', 'کد فعال‌سازی نامعتبر است');
+  }
   if (ac.userId && ac.userId !== user.id) {
     await prisma.activationCode.update({ where: { id: ac.id }, data: { attempts: { increment: 1 } } });
     const fresh = await prisma.activationCode.findUnique({ where: { id: ac.id } });
     if ((fresh?.attempts || 0) >= maxAttempts) {
       await prisma.activationCode.update({ where: { id: ac.id }, data: { status: 'LOCKED', lockedAt: new Date() } });
     }
+    await recordLoginAttempt({ ...userInfo, action: 'ACTIVATION_FAILED', outcome: 'FAILED', reason: 'CODE_ACCOUNT_MISMATCH', req, installationId });
+    throw new AppError(400, 'INVALID_CODE', 'کد فعال‌سازی نامعتبر است');
+  }
+  if (ac.identifier && ac.identifier !== identifier) {
+    await recordLoginAttempt({ ...userInfo, action: 'ACTIVATION_FAILED', outcome: 'FAILED', reason: 'CODE_IDENTIFIER_MISMATCH', req, installationId });
     throw new AppError(400, 'INVALID_CODE', 'کد فعال‌سازی نامعتبر است');
   }
 
   await prisma.activationCode.update({
     where: { id: ac.id },
-    data: { status: 'USED', usedAt: new Date(), userId: user.id, attempts },
+    data: { status: 'USED', usedAt: new Date(), userId: user.id, identifier: ac.identifier || identifier, attempts },
   });
 
   // upsert device as trusted
@@ -425,6 +455,85 @@ export async function activate(body = {}, req = null) {
 
 export async function loginInit(body = {}, req = null) {
   return deviceRegister(body, req);
+}
+
+// Passwordless login on a new device confirmed by the user's own security
+// question. A correct answer marks the new device trusted and creates an
+// already-approved pending login; the device still claims its session with
+// the LOGIN_CLAIM challenge signed by its key.
+export async function verifySecurityAnswer(body = {}, req = null) {
+  const identifier = body.identifier;
+  const installationId = body.installation_id || body.installationId;
+  const answer = body.answer ?? body.security_answer ?? body.securityAnswer;
+  if (!identifier || !installationId || !answer) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'identifier، installation_id و answer الزامی هستند');
+  }
+  const publicKey = validatePublicKey(body.public_key || body.publicKey || null);
+  const user = await findUserByIdentifier(identifier);
+  const userInfo = { identifier, phoneNumber: user?.phoneNumber || null, userId: user?.id || null };
+
+  const fail = async (reason) => {
+    await recordLoginAttempt({ ...userInfo, action: 'SECURITY_ANSWER_FAILED', outcome: 'FAILED', reason, req, installationId });
+    throw new AppError(400, 'INVALID_SECURITY_ANSWER', 'پاسخ سوال امنیتی نادرست است');
+  };
+
+  if (!user || user.isActive === false || !user.securityAnswerHash) {
+    return fail('NO_SECURITY_QUESTION');
+  }
+  const now = new Date();
+  if (user.securityAnswerLockedUntil && user.securityAnswerLockedUntil > now) {
+    return fail('LOCKED');
+  }
+  if (user.securityAnswerLockedUntil && user.securityAnswerLockedUntil <= now) {
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { securityAnswerAttempts: 0, securityAnswerLockedUntil: null },
+    });
+  }
+
+  if (!verifySecurityAnswerHash(answer, user.securityAnswerHash)) {
+    const nextAttempts = (user.securityAnswerAttempts || 0) + 1;
+    const update = { securityAnswerAttempts: nextAttempts };
+    if (nextAttempts >= SECURITY_ANSWER_MAX_ATTEMPTS) {
+      update.securityAnswerLockedUntil = new Date(Date.now() + SECURITY_ANSWER_LOCK_MS);
+    }
+    await prisma.user.update({ where: { id: user.id }, data: update });
+    return fail('WRONG_ANSWER');
+  }
+
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { securityAnswerAttempts: 0, securityAnswerLockedUntil: null },
+  });
+
+  const deviceInfo = body.device_info || body.deviceInfo || {};
+  const pending = await prisma.pendingLogin.create({
+    data: {
+      userId: user.id,
+      installationId,
+      publicKey,
+      platform: deviceInfo.platform || null,
+      model: deviceInfo.model || null,
+      osVersion: deviceInfo.os_version || deviceInfo.osVersion || null,
+      appVersion: deviceInfo.app_version || deviceInfo.appVersion || null,
+      ipAddress: getIp(req),
+      userAgent: getUa(req),
+      status: 'APPROVED',
+      expiresAt: new Date(Date.now() + PENDING_TTL_MS),
+      resolvedAt: new Date(),
+    },
+  });
+  await ensurePendingDevice(pending);
+  await logEvent({ userId: user.id, action: 'SECURITY_ANSWER_VERIFIED', req });
+  await recordLoginAttempt({ ...userInfo, action: 'SECURITY_ANSWER_VERIFIED', outcome: 'SUCCESS', req, installationId });
+  return {
+    status: 'APPROVED',
+    approved: true,
+    pending_login_id: pending.id,
+    pendingLoginId: pending.id,
+    expires_at: pending.expiresAt,
+    expiresAt: pending.expiresAt,
+  };
 }
 
 export async function listPendingLogins(userId) {
@@ -573,6 +682,22 @@ export async function rejectPendingLogin(id, actor = null) {
     throw new AppError(400, 'EXPIRED', 'درخواست منقضی شده است');
   }
   await prisma.pendingLogin.update({ where: { id }, data: { status: 'REJECTED', resolvedAt: new Date() } });
+  // Log the rejection with the account identifier and phone for the admin panel.
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: pending.userId },
+      select: { identifier: true, phoneNumber: true },
+    });
+    await recordLoginAttempt({
+      identifier: user?.identifier || null,
+      phoneNumber: user?.phoneNumber || null,
+      userId: pending.userId,
+      action: 'LOGIN_REJECTED',
+      outcome: 'REJECTED',
+      reason: 'REJECTED_BY_TRUSTED_DEVICE',
+      installationId: pending.installationId,
+    });
+  } catch { /* logging must not break rejection */ }
   await logEvent({ userId: pending.userId, action: 'PENDING_LOGIN_REJECTED' });
   await emitPendingLoginEvent(pending.userId, 'pending-login:resolved', { pending_login_id: id, status: 'REJECTED' });
   return { success: true, pending_login_id: pending.id, status: 'REJECTED' };
@@ -788,6 +913,22 @@ export async function verifyChallenge(body = {}, req = null) {
     if ((fresh?.attempts || 0) >= (fresh?.maxAttempts || 5)) {
       await prisma.deviceChallenge.update({ where: { id: ch.id }, data: { expiresAt: new Date(0) } }).catch(() => {});
     }
+    try {
+      const failedUser = await prisma.user.findUnique({
+        where: { id: device.userId },
+        select: { identifier: true, phoneNumber: true },
+      });
+      await recordLoginAttempt({
+        identifier: failedUser?.identifier || null,
+        phoneNumber: failedUser?.phoneNumber || null,
+        userId: device.userId,
+        action: 'LOGIN_FAILED',
+        outcome: 'FAILED',
+        reason: 'INVALID_SIGNATURE',
+        installationId,
+        req,
+      });
+    } catch { /* logging must not break verification */ }
     throw new AppError(401, 'UNAUTHORIZED', 'امضای نامعتبر است');
   }
 
@@ -875,14 +1016,22 @@ export async function redeemRecoveryCode(body = {}, req = null) {
     throw new AppError(400, 'VALIDATION_ERROR', 'identifier, installation_id و recovery_code الزامی هستند');
   }
   const user = await prisma.user.findUnique({ where: { identifier } });
-  if (!user) throw new AppError(404, 'NOT_FOUND', 'کاربر یافت نشد');
+  if (!user) {
+    // Same generic error as a wrong code so the response never reveals whether
+    // the account exists.
+    await recordLoginAttempt({ identifier, action: 'RECOVERY_FAILED', outcome: 'FAILED', reason: 'UNKNOWN_ACCOUNT', req, installationId });
+    throw new AppError(400, 'INVALID_RECOVERY_CODE', 'کد بازیابی نامعتبر است');
+  }
 
   if (!prisma.recoveryCode) throw new AppError(503, 'NOT_AVAILABLE', 'بازیابی در دسترس نیست');
 
   const pepper = process.env.RECOVERY_CODE_PEPPER || process.env.JWT_ACCESS_SECRET || 'recovery-pepper';
   const codeHash = crypto.createHmac('sha256', pepper).update(String(recoveryCode)).digest('hex');
   const rc = await prisma.recoveryCode.findUnique({ where: { codeHash } });
-  if (!rc || rc.userId !== user.id) throw new AppError(400, 'INVALID_RECOVERY_CODE', 'کد بازیابی نامعتبر است');
+  if (!rc || rc.userId !== user.id) {
+    await recordLoginAttempt({ identifier, phoneNumber: user.phoneNumber || null, userId: user.id, action: 'RECOVERY_FAILED', outcome: 'FAILED', reason: 'INVALID_RECOVERY_CODE', req, installationId });
+    throw new AppError(400, 'INVALID_RECOVERY_CODE', 'کد بازیابی نامعتبر است');
+  }
   const max = rc.maxAttempts || 5;
   if (rc.lockedAt || (rc.attempts || 0) >= max) {
     if (!rc.lockedAt) await prisma.recoveryCode.update({ where: { id: rc.id }, data: { lockedAt: new Date() } });

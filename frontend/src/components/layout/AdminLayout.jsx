@@ -67,6 +67,11 @@ const ADMIN_NAVIGATION = [
     icon: FileSearch
   },
   {
+    to: '/admin/auth-attempts',
+    label: 'درخواست‌های ورود',
+    icon: ShieldAlert
+  },
+  {
     to: '/admin/documents',
     label: 'دیتاسنتر و اسناد',
     icon: Database

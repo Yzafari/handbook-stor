@@ -18,6 +18,8 @@ type PhoneAuthInput = {
   phoneNumber: string;
   password: string;
   fullName?: string;
+  securityQuestion?: string;
+  securityAnswer?: string;
   mode?: 'auto' | 'login' | 'register';
 };
 
@@ -43,6 +45,8 @@ export type RegisterInput = {
   fullName: string;
   phoneNumber: string;
   password: string;
+  securityQuestion: string;
+  securityAnswer: string;
 };
 
 /** Creates the account for this phone number and signs it in. */

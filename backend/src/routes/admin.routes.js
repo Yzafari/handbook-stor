@@ -30,6 +30,7 @@ import {
   serviceCategoryCreateSchema,
   serviceCategoryUpdateSchema,
   userDevicesQuery,
+  loginAttemptsQuery,
 } from '../validators/admin.validator.js';
 
 import * as adminController from '../controllers/admin.controller.js';
@@ -126,6 +127,14 @@ router.get(
   '/audit-logs',
   validate({ query: auditQuery }),
   adminController.listAuditLogs,
+);
+
+// Passwordless login requests, rejected requests and failed attempts with the
+// identifier / phone number for ADMIN and SUPER_ADMIN.
+router.get(
+  '/login-attempts',
+  validate({ query: loginAttemptsQuery }),
+  adminController.listLoginAttempts,
 );
 
 router.get(

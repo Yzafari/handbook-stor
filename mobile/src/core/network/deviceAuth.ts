@@ -44,6 +44,19 @@ export async function initLogin(identifier: string): Promise<any> {
   return unwrap<any>(response.data);
 }
 
+export async function verifySecurityAnswer(identifier: string, answer: string): Promise<any> {
+  const installationId = await getOrCreateInstallationId();
+  const { publicKeyPem } = await getOrCreateDeviceKeyPair();
+  const response = await api.post('/auth/login/security-answer', {
+    identifier,
+    answer,
+    installation_id: installationId,
+    public_key: publicKeyPem,
+    device_info: { platform: devicePlatformForRegister() },
+  });
+  return unwrap<any>(response.data);
+}
+
 export async function issueChallenge(
   purpose: 'LOGIN' | 'DEVICE_REGISTER' | 'OTHER' | 'LOGIN_CLAIM' = 'LOGIN',
   pendingLoginId?: string,

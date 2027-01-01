@@ -5,6 +5,7 @@ import { encrypt, decrypt, hashPhone } from '../utils/hash.util.js';
 import { toPublicSubscription } from './subscription.service.js';
 import { PaymentStatus, SubscriptionStatus } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
+import { hashSecurityAnswer } from '../utils/securityAnswer.util.js';
 import fs from 'fs';
 import path from 'path';
 import { UPLOADS_DIR } from '../config/paths.js';
@@ -28,7 +29,7 @@ export async function getMe(userId) {
   // `passwordHash` (which does not exist) stripped nothing and leaked the real
   // bcrypt hash in the response. Strip the real column plus the other internal
   // auth fields that the client has no use for.
-  const { password, phoneEncrypted, failedLoginCount, lockedUntil, tokenVersion, ...publicUser } = user;
+  const { password, phoneEncrypted, failedLoginCount, lockedUntil, tokenVersion, securityAnswerHash, securityAnswerAttempts, securityAnswerLockedUntil, ...publicUser } = user;
   return { ...publicUser, fullName: publicUser.name, phone };
 }
 
@@ -51,6 +52,14 @@ export async function updateMe(userId, data) {
   if (data.province !== undefined) updateData.province = data.province;
   if (data.chatAlias !== undefined) {
     updateData.chatAlias = data.chatAlias ? data.chatAlias : null;
+  }
+  if (data.securityQuestion !== undefined) {
+    updateData.securityQuestion = data.securityQuestion ? String(data.securityQuestion).trim() : null;
+  }
+  if (data.securityAnswer !== undefined) {
+    updateData.securityAnswerHash = data.securityAnswer ? hashSecurityAnswer(data.securityAnswer) : null;
+    updateData.securityAnswerAttempts = 0;
+    updateData.securityAnswerLockedUntil = null;
   }
 
   if (Object.keys(updateData).length === 0) {
