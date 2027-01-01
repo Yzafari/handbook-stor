@@ -15,7 +15,7 @@ const MODULES = [
   { id: 'bill-calculator', label: 'دستورالعمل‌ها و استانداردها', to: '/standards', icon: FileText, tint: '#18D68C', grad: 'from-[#0B5C4A] to-[#14A877]', photo: 'taghiz' },
   { id: 'safety', label: 'پیام‌ها و اصول ایمنی', to: '/safety', icon: ShieldCheck, tint: '#18D68C', grad: 'from-[#0B5C4A] to-[#14A877]', photo: 'safety' },
   { id: 'project', label: 'پروژه‌های من', to: '/projects', icon: ClipboardList, tint: '#B79CFF', grad: 'from-[#3B2A7A] to-[#6A4FD0]', photo: 'project' },
-  { id: 'useful-links', label: 'لینک‌های مفید', to: '/useful-links', icon: Link2, tint: '#3B9EFF', grad: 'from-[#0B3D91] to-[#1D6FE0]', photo: null },
+  { id: 'useful-links', label: 'لینک‌های مفید', to: '/useful-links', icon: Link2, tint: '#3B9EFF', grad: 'from-[#0B3D91] to-[#1D6FE0]', photo: 'link.png' },
   { id: 'bill-payment', label: 'پرداخت قبض', to: '/bill-payment', icon: CreditCard, tint: '#3B9EFF', grad: 'from-[#0B3D91] to-[#1D6FE0]', photo: 'ghabz' },
 ];
 
@@ -133,7 +133,7 @@ export default function Home() {
                 aria-disabled={featureLocked || undefined}
                 data-locked={featureLocked ? 'true' : undefined}
                 className={`group relative h-[132px] overflow-hidden rounded-[20px] p-3 text-white shadow-md transition hover:shadow-lg ${m.photo ? '' : 'bg-gradient-to-br ' + m.grad} ${featureLocked ? 'opacity-70' : ''}`}
-                style={m.photo ? { backgroundImage: `url('/${m.photo}.jpg')`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
+                style={m.photo ? { backgroundImage: `url('/${m.photo.includes('.') ? m.photo : m.photo + '.jpg'}')`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
               >
                 <div className="absolute inset-0 bg-gradient-to-b from-[rgba(4,14,28,0.05)] to-[rgba(4,14,28,0.9)]" />
                 <div className="relative flex h-full flex-col justify-between">
