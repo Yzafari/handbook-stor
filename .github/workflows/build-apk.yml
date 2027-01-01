@@ -52,7 +52,7 @@ jobs:
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --legacy-peer-deps
 
       - name: Typecheck
         run: npm run typecheck
