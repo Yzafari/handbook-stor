@@ -295,6 +295,7 @@ const productionEnv = {
   OPENSEARCH_USERNAME: 'admin',
   OPENSEARCH_PASSWORD: 'DeploymentCheckPass1!',
   OPENSEARCH_URL: 'https://opensearch:9200',
+  BALE_WEBHOOK_SECRET: 'deployment-check-bale-webhook-secret',
 };
 // The module URL is passed in, not written into the -e string, so the relative
 // import scan in check-project.js does not try to resolve it from scripts/.
