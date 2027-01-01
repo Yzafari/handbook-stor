@@ -50,7 +50,8 @@ test('profile and settings are one screen with admin-only connection test', asyn
   assert.match(profile, /canUseConnectionTest\(user\) && \(/);
   assert.match(profile, /ConnectionTestCard/);
   assert.match(profile, /api\.post\('\/users\/me\/avatar', form/);
-  assert.match(profile, /updateProfile\(\{ fullName: name, phone \}\)/);
+  assert.match(profile, /updateProfile\(\{ fullName: name, phone,/);
+  assert.match(profile, /securityQuestion: q, securityAnswer: a/);
   assert.match(profile, /setNotificationsEnabled\(value\)/);
   assert.match(profile, /DocumentPicker\.getDocumentAsync/);
 });
