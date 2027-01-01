@@ -22,6 +22,32 @@ export async function saveSafetyMessageRecord({ text, recordNo, location, videoU
   return response?.data?.data;
 }
 
+export async function getSafetyVideoLikeState(videoId) {
+  const response = await api.get(`/v1/safety/videos/${encodeURIComponent(videoId)}/likes`);
+  const data = response?.data?.data ?? response?.data;
+  return { liked: Boolean(data?.liked), count: Number(data?.count ?? 0) };
+}
+
+export async function setSafetyVideoLike(videoId, liked) {
+  const response = await api.post(`/v1/safety/videos/${encodeURIComponent(videoId)}/like`, { liked });
+  const data = response?.data?.data ?? response?.data;
+  return { liked: Boolean(data?.liked), count: Number(data?.count ?? 0) };
+}
+
+export async function listSafetyVideoComments(videoId) {
+  const response = await api.get(`/v1/safety/videos/${encodeURIComponent(videoId)}/comments`);
+  const data = response?.data?.data ?? response?.data;
+  return Array.isArray(data) ? data : [];
+}
+
+export async function addSafetyVideoComment(videoId, input) {
+  const response = await api.post(`/v1/safety/videos/${encodeURIComponent(videoId)}/comments`, {
+    authorName: input?.authorName,
+    text: input?.text,
+  });
+  return response?.data?.data ?? response?.data;
+}
+
 export async function listMySafetyMessages() {
   const response = await api.get('/v1/safety/messages/mine');
   const data = response?.data?.data;

@@ -11,7 +11,13 @@ type AparatVideo = {
 };
 import { fetchSafetyVideoFeed } from '../safetyVideoFeed';
 import { cacheVideo } from '../videoCache';
-import { useSafetyService } from '../SafetyServiceProvider';
+import {
+  getSafetyVideoLikeState,
+  setSafetyVideoLike,
+  listSafetyVideoComments,
+  addSafetyVideoComment,
+  type SafetyVideoComment,
+} from '../safetyVideoApi';
 import { SAFETY_TITLES } from '../safetyContent';
 import { formatDuration, toFaDigits } from '../safetyText';
 import type { CommentInput, SafetyComment, SafetyVideo } from '../safetyTypes';
@@ -44,7 +50,6 @@ function toSafetyVideo(video: AparatVideo): SafetyVideo {
  * وضعیت قبلی برمی‌گردد.
  */
 export function VideoSafetySection() {
-  const service = useSafetyService();
   const { ui, textAlign, rowDirection } = useSafetyTheme();
   const { width } = useWindowDimensions();
   const wide = width >= WIDE_LAYOUT_MIN_WIDTH;
@@ -101,7 +106,7 @@ export function VideoSafetySection() {
   const [likeBusy, setLikeBusy] = useState(false);
   const [likeError, setLikeError] = useState('');
 
-  // لایک‌ها و دیدگاه‌های ذخیره‌شده روی فهرست کانال سوار می‌شوند.
+  // لایک‌ها از سرور خوانده می‌شوند تا بین پلتفرم‌ها یکسان باشد.
   useEffect(() => {
     if (channelVideos.length === 0) {
       setVideos([]);
@@ -110,8 +115,16 @@ export function VideoSafetySection() {
 
     let active = true;
     const source = channelVideos.map(toSafetyVideo);
-    service
-      .listVideos(source)
+    Promise.all(
+      source.map(async (video) => {
+        try {
+          const state = await getSafetyVideoLikeState(video.id);
+          return { ...video, likes: state.count, likedByMe: state.liked };
+        } catch {
+          return video;
+        }
+      }),
+    )
       .then((merged) => {
         if (active) setVideos(merged);
       })
@@ -122,7 +135,7 @@ export function VideoSafetySection() {
     return () => {
       active = false;
     };
-  }, [service, channelVideos]);
+  }, [channelVideos]);
 
   const selected = videos.find((video) => video.id === selectedId) ?? videos[0] ?? null;
   const selectedVideoId = selected?.id ?? '';
@@ -139,12 +152,11 @@ export function VideoSafetySection() {
     }
     setCommentsLoading(true);
     setCommentsError('');
-    service
-      .listComments(selectedVideoId)
-      .then(setComments)
+    listSafetyVideoComments(selectedVideoId)
+      .then((items) => setComments(items as any))
       .catch(() => setCommentsError('دریافت دیدگاه‌ها انجام نشد.'))
       .finally(() => setCommentsLoading(false));
-  }, [service, selectedVideoId]);
+  }, [selectedVideoId]);
 
   useEffect(() => {
     loadComments();
@@ -196,7 +208,7 @@ export function VideoSafetySection() {
     setLikeBusy(true);
     setLikeError('');
     try {
-      const state = await service.setLike(selected.id, nextLiked, previous.likes);
+      const state = await setSafetyVideoLike(selected.id, nextLiked);
       updateSelected({ likes: state.count, likedByMe: state.liked });
     } catch {
       updateSelected(previous);
@@ -212,8 +224,11 @@ export function VideoSafetySection() {
     setCommentSubmitting(true);
     setCommentError('');
     try {
-      const comment = await service.addComment(selectedVideoId, input);
-      setComments((current) => [comment, ...current]);
+      const comment = await addSafetyVideoComment(selectedVideoId, {
+        authorName: input.authorName,
+        text: input.text,
+      });
+      setComments((current) => [comment as any, ...current]);
       return true;
     } catch {
       setCommentError('ارسال دیدگاه انجام نشد؛ دوباره تلاش کنید.');

@@ -6,7 +6,7 @@ import { useAuth } from '../core/auth/AuthContext';
 import { getUi } from '../core/theme/gridhandUi';
 import { useDesignTokens } from '../core/theme/useDesignTokens';
 import { AppScreen } from '../features/common/AppScreen';
-import { SafetyServiceProvider } from '../features/safety/SafetyServiceProvider';
+
 import { SafetyAccordion } from '../features/safety/components/SafetyAccordion';
 import { SafetyInfoPanel } from '../features/safety/components/SafetyInfoPanel';
 import { SendSafetyMessageTab } from '../features/safety/components/SendSafetyMessageTab';
@@ -31,8 +31,7 @@ export default function SafetyScreen() {
       subtitle="فیلم‌ها، پیام همکاران و چک‌لیست پیش از عملیات"
       contentStyle={styles.page}
     >
-      <SafetyServiceProvider owner={owner}>
-        <View style={[styles.banner, { backgroundColor: ui.dangerSoft, flexDirection: rowDirection }]}>
+      <View style={[styles.banner, { backgroundColor: ui.dangerSoft, flexDirection: rowDirection }]}>
           <AlertTriangle size={20} color={ui.danger} />
           <Text style={[styles.bannerText, { color: ui.danger, textAlign }]}>
             ایمنی بر سرعت اولویت دارد. در تردید، کار را متوقف کنید و با مسئول ایمنی هماهنگ کنید.
@@ -54,7 +53,6 @@ export default function SafetyScreen() {
             />
           </SafetyAccordion>
         </View>
-      </SafetyServiceProvider>
     </AppScreen>
   );
 }

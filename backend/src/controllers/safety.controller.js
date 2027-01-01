@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import { ok } from '../utils/response.util.js';
 import { env } from '../config/env.js';
-import { listSafetyMessages, listUserSafetyMessages, moderateSafetyMessage } from '../services/safety.service.js';
+import { listSafetyMessages, listUserSafetyMessages, moderateSafetyMessage, getSafetyVideoLikeState, setSafetyVideoLike, listSafetyVideoComments, addSafetyVideoComment } from '../services/safety.service.js';
 import { sendSafetyMessageToBale } from '../services/bale.service.js';
 import { getSafetyVideosJson, writeSafetyVideosFeed, normalizeSafetyVideo } from '../services/safetyVideos.service.js';
 
@@ -147,6 +147,42 @@ export async function rejectSafetyMessageHandler(req, res, next) {
       req.body?.reviewNote,
     );
     return ok(res, message);
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function getSafetyVideoLikeHandler(req, res, next) {
+  try {
+    const state = await getSafetyVideoLikeState(req.user?.id, req.params.id);
+    return ok(res, state);
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function setSafetyVideoLikeHandler(req, res, next) {
+  try {
+    const state = await setSafetyVideoLike(req.user?.id, req.params.id, req.body?.liked);
+    return ok(res, state);
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function listSafetyVideoCommentsHandler(req, res, next) {
+  try {
+    const comments = await listSafetyVideoComments(req.params.id);
+    return ok(res, comments);
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function addSafetyVideoCommentHandler(req, res, next) {
+  try {
+    const comment = await addSafetyVideoComment(req.user?.id, req.params.id, req.body || {});
+    return ok(res, comment);
   } catch (error) {
     return next(error);
   }

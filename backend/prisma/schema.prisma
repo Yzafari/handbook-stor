@@ -104,6 +104,8 @@ model User {
   repliedSupportTickets SupportTicket[] @relation("SupportTicketRepliedBy")
   activityLogs       ActivityLog[]
   safetyMessages     SafetyMessage[]
+  safetyVideoLikes   SafetyVideoLike[]
+  safetyVideoComments SafetyVideoComment[]
   linemanProfile     LinemanProfile?
   devices            Device[]
   deviceChallenges   DeviceChallenge[]
@@ -1287,6 +1289,38 @@ model SafetyMessage {
 
   @@index([userId, createdAt])
   @@index([status, createdAt])
+}
+
+// Per-user like on a safety video (Aparat channel video). One row per user/video.
+model SafetyVideoLike {
+  id        String   @id @default(cuid())
+  userId    String
+  videoId   String
+  liked     Boolean  @default(true)
+  count     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, videoId])
+  @@index([videoId])
+}
+
+// Per-user comment on a safety video.
+model SafetyVideoComment {
+  id         String   @id @default(cuid())
+  userId     String
+  videoId    String
+  authorName String?
+  text       String   @db.Text
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([videoId, createdAt])
+  @@index([userId])
 }
 
 // Progress of the in-app "Lineman" game, one row per account.

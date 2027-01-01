@@ -28,3 +28,16 @@ export const userSafetyMessageSchema = z
     videoUrl: z.string().trim().max(2000, 'نشانی ویدیو بیش از حد طولانی است').optional(),
   })
   .strict();
+
+export const safetyVideoLikeSchema = z
+  .object({
+    liked: z.boolean(),
+  })
+  .strict();
+
+export const safetyVideoCommentSchema = z
+  .object({
+    authorName: z.string().trim().max(50, 'نام نباید بیش از ۵۰ نویسه باشد').optional(),
+    text: z.string().trim().min(1, 'متن دیدگاه الزامی است').max(500, 'متن دیدگاه نباید بیش از ۵۰۰ نویسه باشد'),
+  })
+  .strict();

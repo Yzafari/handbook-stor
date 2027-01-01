@@ -7,6 +7,10 @@ import {
   listMySafetyMessagesHandler,
   approveSafetyMessageHandler,
   rejectSafetyMessageHandler,
+  getSafetyVideoLikeHandler,
+  setSafetyVideoLikeHandler,
+  listSafetyVideoCommentsHandler,
+  addSafetyVideoCommentHandler,
   sendBalePvHandler,
   getSafetyVideosFeedHandler,
   updateSafetyVideosFeedHandler,
@@ -18,7 +22,7 @@ import { FEATURES } from '../config/plan-features.js';
 import { authorizeRoles } from '../middlewares/role.middleware.js';
 import { safetyLimiter } from '../middlewares/rateLimit.middleware.js';
 import { validate } from '../middlewares/validation.middleware.js';
-import { baleSafetyMessageSchema, userSafetyMessageSchema } from '../validators/safety.validator.js';
+import { baleSafetyMessageSchema, userSafetyMessageSchema, safetyVideoLikeSchema, safetyVideoCommentSchema } from '../validators/safety.validator.js';
 import * as userController from '../controllers/user.controller.js';
 import { AppError } from '../utils/response.util.js';
 import { UPLOADS_DIR } from '../config/paths.js';
@@ -105,6 +109,29 @@ router.post(
   uploadVideo,
   validate({ body: baleSafetyMessageSchema }),
   sendBalePvHandler,
+);
+
+// ---------------------------------------------------------------------------
+// Safety video likes & comments (server-synced)
+// ---------------------------------------------------------------------------
+
+router.get('/videos/:id/likes', optionalAuthenticate, getSafetyVideoLikeHandler);
+router.post(
+  '/videos/:id/like',
+  authenticate,
+  requireFeature(FEATURES.SAFETY),
+  safetyLimiter,
+  validate({ body: safetyVideoLikeSchema }),
+  setSafetyVideoLikeHandler,
+);
+router.get('/videos/:id/comments', listSafetyVideoCommentsHandler);
+router.post(
+  '/videos/:id/comments',
+  authenticate,
+  requireFeature(FEATURES.SAFETY),
+  safetyLimiter,
+  validate({ body: safetyVideoCommentSchema }),
+  addSafetyVideoCommentHandler,
 );
 
 // ---------------------------------------------------------------------------

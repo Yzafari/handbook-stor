@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { MapPin, Paperclip, RotateCcw, Send, User, X } from 'lucide-react-native';
-import { useSafetyService } from '../SafetyServiceProvider';
+
 import { SAFETY_TITLES } from '../safetyContent';
 import {
   formatRelativeTime,
@@ -33,7 +33,6 @@ type Toast = { id: number; message: string; tone: 'success' | 'error' };
  * ارسال می‌شود؛ هیچ لینکی به بله باز نمی‌شود. پس از ارسال موفق، فرم پاک می‌شود.
  */
 export function SendSafetyMessageTab() {
-  const service = useSafetyService();
   const { ui, textAlign, rowDirection } = useSafetyTheme();
 
   const [messages, setMessages] = useState<MySafetyMessage[]>([]);
@@ -53,16 +52,11 @@ export function SendSafetyMessageTab() {
     setLoadError('');
     listMySafetyMessages()
       .then(setMessages)
-      .catch(async () => {
-        try {
-          const local = await service.listMessages();
-          setMessages(local.map((item) => ({ ...item, id: item.id })));
-        } catch {
-          setLoadError('دریافت پیام‌های همکاران انجام نشد.');
-        }
+      .catch(() => {
+        setLoadError('دریافت پیام‌های همکاران انجام نشد.');
       })
       .finally(() => setLoading(false));
-  }, [service]);
+  }, []);
 
   useEffect(() => {
     load();
@@ -113,12 +107,6 @@ export function SendSafetyMessageTab() {
       if (saved) {
         setMessages((current) => [saved, ...current]);
       }
-      await service
-        .sendMessage(result.value)
-        .then((message) => {
-          if (!saved) setMessages((current) => [message, ...current]);
-        })
-        .catch(() => {});
 
       setName('');
       setLocation('');

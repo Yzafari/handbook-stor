@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -23,10 +23,14 @@ import {
   listMySafetyMessages,
   saveSafetyMessageRecord,
   sendSafetyMessageToBale,
+  getSafetyVideoLikeState,
+  setSafetyVideoLike,
+  listSafetyVideoComments,
+  addSafetyVideoComment,
 } from '../services/safety.service.js';
 import api, { getErrorMessage } from '../utils/api.js';
 
-import { createSafetyService, createWebSafetyStorage } from '../features/safety/safetyService.ts';
+
 import { SAFETY_CHECKLIST, SAFETY_RULES, SAFETY_TITLES } from '../features/safety/safetyContent.ts';
 import { getSafetyMessage } from '../features/safety/safetyMessageService.ts';
 import { buildSafetyPrintHtml } from '../features/safety/safetyPrintHtml.ts';
@@ -67,8 +71,6 @@ export default function Safety() {
   const { user, hasAnyRole } = useAuth();
   const isAdmin = hasAnyRole('ADMIN', 'SUPER_ADMIN');
   const owner = user?.id ?? 'guest';
-
-  const service = useMemo(() => createSafetyService(createWebSafetyStorage(owner)), [owner]);
 
   // --- Videos & comments ---
   const [videos, setVideos] = useState([]);
@@ -111,7 +113,17 @@ export default function Safety() {
         comments: [],
       }));
       try {
-        setVideos(await service.listVideos(source));
+        const merged = await Promise.all(
+          source.map(async (video) => {
+            try {
+              const state = await getSafetyVideoLikeState(video.id);
+              return { ...video, likes: state.count, likedByMe: state.liked };
+            } catch {
+              return video;
+            }
+          }),
+        );
+        setVideos(merged);
       } catch {
         setVideos(source);
       }
@@ -122,7 +134,7 @@ export default function Safety() {
       setVideosLoading(false);
       setVideosRefreshing(false);
     }
-  }, [service]);
+  }, []);
 
   useEffect(() => {
     void loadChannel(false);
@@ -139,13 +151,13 @@ export default function Safety() {
     setCommentsLoading(true);
     setCommentsError('');
     try {
-      setComments(await service.listComments(selectedVideoId));
+      setComments(await listSafetyVideoComments(selectedVideoId));
     } catch {
       setCommentsError('دریافت دیدگاه‌ها انجام نشد.');
     } finally {
       setCommentsLoading(false);
     }
-  }, [service, selectedVideoId]);
+  }, [selectedVideoId]);
 
   useEffect(() => {
     void loadComments();
@@ -183,7 +195,7 @@ export default function Safety() {
     setLikeBusy(true);
     setLikeError('');
     try {
-      const state = await service.setLike(selected.id, nextLiked, previous.likes);
+      const state = await setSafetyVideoLike(selected.id, nextLiked);
       updateSelected({ likes: state.count, likedByMe: state.liked });
     } catch {
       updateSelected(previous);
@@ -204,7 +216,7 @@ export default function Safety() {
     setCommentBusy(true);
     setCommentError('');
     try {
-      const comment = await service.addComment(selectedVideoId, result.value);
+      const comment = await addSafetyVideoComment(selectedVideoId, result.value);
       setComments((current) => [comment, ...current]);
       setCommentText('');
     } catch {
@@ -310,15 +322,11 @@ export default function Safety() {
     try {
       setMessages(await listMySafetyMessages());
     } catch {
-      try {
-        setMessages(await service.listMessages());
-      } catch {
-        setMessagesError('دریافت پیام‌های اخیر انجام نشد.');
-      }
+      setMessagesError('دریافت پیام‌های اخیر انجام نشد.');
     } finally {
       setMessagesLoading(false);
     }
-  }, [service]);
+  }, []);
 
   useEffect(() => {
     void loadMessages();
@@ -354,7 +362,7 @@ export default function Safety() {
       if (results.every((result) => result.status === 'rejected')) {
         throw results[0].reason;
       }
-      await service.sendMessage(validation.value).catch(() => {});
+
       toast.success(video ? 'ویدیو و متن شما ارسال شد.' : 'پیام شما با موفقیت به تیم ایمنی رسید.');
       setAuthorName('');
       setLocation('');
