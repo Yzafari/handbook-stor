@@ -3,7 +3,7 @@ import { RefreshCw } from 'lucide-react';
 
 import Button from '../../components/ui/Button.jsx';
 import { useToast } from '../../hooks/useToast.js';
-import { approveJobAd, listJobAds, rejectJobAd } from '../../services/job-ads.service.js';
+import { approveJobAd, listJobAds, rejectJobAd, updateJobAd } from '../../services/job-ads.service.js';
 import { getErrorMessage } from '../../utils/api.js';
 import { formatJalaliDate, formatToman } from '../../utils/format.js';
 
@@ -46,6 +46,10 @@ export default function JobAds() {
   const [error, setError] = useState('');
   const [pendingId, setPendingId] = useState(null);
   const [notes, setNotes] = useState({});
+  const [editing, setEditing] = useState(null);
+  const [editValues, setEditValues] = useState({});
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editErrors, setEditErrors] = useState({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -83,6 +87,77 @@ export default function JobAds() {
       showToast(getErrorMessage(err, 'به‌روزرسانی وضعیت آگهی ناموفق بود.'), 'error');
     } finally {
       setPendingId(null);
+    }
+  };
+
+  const openEdit = (ad) => {
+    setEditErrors({});
+    setEditing(ad);
+    setEditValues({
+      kind: ad.kind ?? 'JOB_SEEKER',
+      fullName: ad.fullName ?? '',
+      age: ad.age ?? '',
+      city: ad.city ?? '',
+      province: ad.province ?? '',
+      education: ad.education ?? '',
+      technicalCert: ad.technicalCert ?? '',
+      workExperience: ad.workExperience ?? '',
+      description: ad.description ?? '',
+      amount: ad.kind === 'JOB_SEEKER' ? (ad.minSalary ?? '') : (ad.minPrice ?? ''),
+      phone: ad.phone ?? '',
+      status: ad.status ?? 'PENDING',
+      adminEditNote: ad.adminEditNote ?? '',
+    });
+  };
+
+  const closeEdit = () => {
+    setEditErrors({});
+    setEditing(null);
+    setEditValues({});
+  };
+
+  const saveEdit = async () => {
+    if (!editing) return;
+    const errors = {};
+    if (editValues.fullName.trim().length < 3) errors.fullName = 'نام و نام خانوادگی را کامل وارد کنید.';
+    const age = Number(String(editValues.age).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 1776)).replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632)));
+    if (!Number.isInteger(age) || age < 15 || age > 85) errors.age = 'سن باید عددی بین ۱۵ تا ۸۵ باشد.';
+    if (editValues.city.trim().length < 2) errors.city = 'شهر محل اقامت را وارد کنید.';
+    if (editValues.education.trim().length < 2) errors.education = 'مدرک تحصیلی را وارد کنید.';
+    if (editValues.workExperience.trim().length < 2) errors.workExperience = 'سابقه شغلی را وارد کنید.';
+    const amount = Number(String(editValues.amount).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 1776)).replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632)).replace(/[,\s]/g, ''));
+    if (!Number.isFinite(amount) || amount <= 0) errors.amount = 'مبلغ را به تومان و به عدد وارد کنید.';
+    const phone = String(editValues.phone).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 1776)).replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632)).replace(/[\s\-()]/g, '');
+    if (!/^(\+?98|0)?9\d{9}$/.test(phone)) errors.phone = 'شماره تماس معتبر وارد کنید.';
+    setEditErrors(errors);
+    if (Object.keys(errors).length > 0) return;
+    setSavingEdit(true);
+    try {
+      const isSeeker = editValues.kind === 'JOB_SEEKER';
+      const payload = {
+        kind: editValues.kind,
+        fullName: editValues.fullName.trim(),
+        age: Number(editValues.age),
+        city: editValues.city.trim(),
+        province: editValues.province.trim() || null,
+        education: editValues.education.trim(),
+        technicalCert: editValues.technicalCert.trim() || null,
+        workExperience: editValues.workExperience.trim(),
+        description: editValues.description.trim() || null,
+        phone: editValues.phone.trim(),
+        status: editValues.status,
+        adminEditNote: editValues.adminEditNote.trim() || null,
+      };
+      if (isSeeker) payload.minSalary = Number(editValues.amount);
+      else payload.minPrice = Number(editValues.amount);
+      await updateJobAd(editing.id, payload);
+      showToast('تغییرات ذخیره شد.', 'success');
+      closeEdit();
+      await load();
+    } catch (err) {
+      showToast(getErrorMessage(err, 'ذخیره تغییرات ناموفق بود.'), 'error');
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -201,6 +276,14 @@ export default function JobAds() {
                       <div className="flex gap-2">
                         <Button
                           type="button"
+                          variant="secondary"
+                          className="text-xs"
+                          onClick={() => openEdit(ad)}
+                        >
+                          ویرایش
+                        </Button>
+                        <Button
+                          type="button"
                           className="text-xs"
                           loading={pendingId === ad.id}
                           disabled={ad.status === 'APPROVED'}
@@ -224,6 +307,91 @@ export default function JobAds() {
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {editing && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-2xl rounded-2xl bg-white p-5 shadow-xl dark:bg-slate-900">
+            <h2 className="mb-4 text-lg font-black text-slate-900 dark:text-white">ویرایش آگهی</h2>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                نوع آگهی
+                <select
+                  value={editValues.kind}
+                  onChange={(e) => setEditValues((c) => ({ ...c, kind: e.target.value }))}
+                  className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                >
+                  <option value="JOB_SEEKER">درخواست کار</option>
+                  <option value="CREDENTIAL_RENT">اجاره مدرک و سابقه کار</option>
+                </select>
+              </label>
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                نام و نام خانوادگی
+                <input value={editValues.fullName} onChange={(e) => setEditValues((c) => ({ ...c, fullName: e.target.value }))} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
+              {editErrors.fullName && <p className="mt-1 text-xs text-red-600">{editErrors.fullName}</p>}
+              </label>
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                سن
+                <input value={editValues.age} onChange={(e) => setEditValues((c) => ({ ...c, age: e.target.value }))} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
+              {editErrors.age && <p className="mt-1 text-xs text-red-600">{editErrors.age}</p>}
+              </label>
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                شهر
+                <input value={editValues.city} onChange={(e) => setEditValues((c) => ({ ...c, city: e.target.value }))} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
+              {editErrors.city && <p className="mt-1 text-xs text-red-600">{editErrors.city}</p>}
+              </label>
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                استان
+                <input value={editValues.province} onChange={(e) => setEditValues((c) => ({ ...c, province: e.target.value }))} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
+              </label>
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                مدرک تحصیلی
+                <input value={editValues.education} onChange={(e) => setEditValues((c) => ({ ...c, education: e.target.value }))} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
+              {editErrors.education && <p className="mt-1 text-xs text-red-600">{editErrors.education}</p>}
+              </label>
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                مدرک فنی
+                <input value={editValues.technicalCert} onChange={(e) => setEditValues((c) => ({ ...c, technicalCert: e.target.value }))} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
+              </label>
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                {editValues.kind === 'JOB_SEEKER' ? 'حداقل حقوق' : 'حداقل قیمت'}
+                <input value={editValues.amount} onChange={(e) => setEditValues((c) => ({ ...c, amount: e.target.value }))} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
+              {editErrors.amount && <p className="mt-1 text-xs text-red-600">{editErrors.amount}</p>}
+              </label>
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                شماره تماس
+                <input value={editValues.phone} onChange={(e) => setEditValues((c) => ({ ...c, phone: e.target.value }))} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
+              {editErrors.phone && <p className="mt-1 text-xs text-red-600">{editErrors.phone}</p>}
+              </label>
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                وضعیت
+                <select value={editValues.status} onChange={(e) => setEditValues((c) => ({ ...c, status: e.target.value }))} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white">
+                  <option value="PENDING">در انتظار تأیید</option>
+                  <option value="APPROVED">تأییدشده</option>
+                  <option value="REJECTED">ردشده</option>
+                  <option value="ARCHIVED">آرشیو</option>
+                </select>
+              </label>
+            </div>
+            <label className="mt-3 block text-xs font-bold text-slate-700 dark:text-slate-200">
+              سابقه شغلی
+              <textarea rows={2} value={editValues.workExperience} onChange={(e) => setEditValues((c) => ({ ...c, workExperience: e.target.value }))} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
+            {editErrors.workExperience && <p className="mt-1 text-xs text-red-600">{editErrors.workExperience}</p>}
+            </label>
+            <label className="mt-3 block text-xs font-bold text-slate-700 dark:text-slate-200">
+              توضیحات
+              <textarea rows={2} value={editValues.description} onChange={(e) => setEditValues((c) => ({ ...c, description: e.target.value }))} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
+            </label>
+            <label className="mt-3 block text-xs font-bold text-slate-700 dark:text-slate-200">
+              یادداشت مدیر
+              <textarea rows={2} value={editValues.adminEditNote} onChange={(e) => setEditValues((c) => ({ ...c, adminEditNote: e.target.value }))} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
+            </label>
+            <div className="mt-4 flex gap-2">
+              <Button type="button" loading={savingEdit} onClick={() => void saveEdit()}>ذخیره تغییرات</Button>
+              <Button type="button" variant="secondary" onClick={closeEdit}>انصراف</Button>
+            </div>
           </div>
         </div>
       )}

@@ -152,15 +152,21 @@ export function buildProductFilter({ q, categoryIds, brand, manufacturerId, disc
 export function buildProductWhere(filters, listingExtra = {}) {
   const needsSellable = ['price', 'priceVerified', 'availability', 'inventoryQuantity']
     .some((key) => Object.prototype.hasOwnProperty.call(listingExtra, key));
+  const hasListingFilter = needsSellable
+    || Object.keys(listingExtra).length > 0
+    || Boolean(filters?.storeName);
 
-  return {
-    ...buildProductFilter(filters),
-    listings: {
+  const base = { ...buildProductFilter(filters) };
+
+  if (hasListingFilter) {
+    base.listings = {
       some: needsSellable
         ? publicListingWhere(listingExtra)
         : visibleListingWhere(listingExtra),
-    },
-  };
+    };
+  }
+
+  return base;
 }
 
 export const PRODUCT_AVAILABLE_FIRST = { hasAvailable: 'desc' };

@@ -8,6 +8,9 @@ import {
   approveSafetyMessageHandler,
   rejectSafetyMessageHandler,
   sendBalePvHandler,
+  getSafetyVideosFeedHandler,
+  updateSafetyVideosFeedHandler,
+  baleWebhookHandler,
 } from '../controllers/safety.controller.js';
 import { authenticate, optionalAuthenticate } from '../middlewares/auth.middleware.js';
 import { requireFeature } from '../middlewares/feature-access.middleware.js';
@@ -48,7 +51,7 @@ const upload = multer({
       cb(null, `safety-${suffix}${ext}`);
     },
   }),
-  limits: { fileSize: 25 * 1024 * 1024, files: 1 },
+  limits: { fileSize: 50 * 1024 * 1024, files: 1 },
   fileFilter: (req, file, cb) => {
     if (!ALLOWED_VIDEO_MIME.has(file.mimetype)) {
       return cb(new AppError(400, 'VALIDATION_ERROR', 'فرمت ویدیو پشتیبانی نمی‌شود'));
@@ -63,7 +66,7 @@ function uploadVideo(req, res, next) {
     if (err instanceof AppError) return next(err);
     if (err instanceof multer.MulterError) {
       const message = err.code === 'LIMIT_FILE_SIZE'
-        ? 'حجم ویدیو بیش از ۲۵ مگابایت است'
+        ? 'حجم ویدیو بیش از ۵۰ مگابایت است'
         : 'خطا در آپلود ویدیو';
       return next(new AppError(400, 'VALIDATION_ERROR', message));
     }
@@ -86,6 +89,14 @@ router.get(
   requireFeature(FEATURES.SAFETY),
   listMySafetyMessagesHandler,
 );
+
+// Safety videos feed (static cached JSON, no video proxying).
+router.get('/videos/feed', getSafetyVideosFeedHandler);
+router.get('/safety-videos.json', getSafetyVideosFeedHandler);
+router.put('/videos/feed', authenticate, authorizeRoles('ADMIN', 'SUPER_ADMIN'), updateSafetyVideosFeedHandler);
+
+// Bale webhook receiver (no auth; Bale posts here).
+router.post('/bale-webhook', baleWebhookHandler);
 
 router.post(
   '/send-bale-pv',

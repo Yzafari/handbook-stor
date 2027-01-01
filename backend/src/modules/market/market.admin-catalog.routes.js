@@ -24,22 +24,22 @@ router.get('/admin/products/:id', authenticate, authorizeRoles('ADMIN', 'SUPER_A
   return ok(res, product);
 }));
 
-router.post('/admin/products', authenticate, authorizeRoles('SUPER_ADMIN'), asyncHandler(async (req, res) => {
+router.post('/admin/products', authenticate, authorizeRoles('ADMIN', 'SUPER_ADMIN'), asyncHandler(async (req, res) => {
   const product = await svc.createAdminProduct(req.body || {}, req.user);
   return created(res, product, 'کالا ایجاد شد');
 }));
 
-router.put('/admin/products/:id', authenticate, authorizeRoles('SUPER_ADMIN'), validate({ params: idParam }), asyncHandler(async (req, res) => {
+router.put('/admin/products/:id', authenticate, authorizeRoles('ADMIN', 'SUPER_ADMIN'), validate({ params: idParam }), asyncHandler(async (req, res) => {
   const product = await svc.updateAdminProduct(req.params.id, req.body || {}, req.user);
   return ok(res, product, 'کالا به‌روزرسانی شد');
 }));
 
-router.delete('/admin/products/:id', authenticate, authorizeRoles('SUPER_ADMIN'), validate({ params: idParam }), asyncHandler(async (req, res) => {
+router.delete('/admin/products/:id', authenticate, authorizeRoles('ADMIN', 'SUPER_ADMIN'), validate({ params: idParam }), asyncHandler(async (req, res) => {
   const result = await svc.deleteAdminProduct(req.params.id, req.user);
   return ok(res, result, 'کالا غیرفعال شد');
 }));
 
-router.post('/admin/products/:id/image', authenticate, authorizeRoles('SUPER_ADMIN'), validate({ params: idParam }), asyncHandler(async (req, res) => {
+router.post('/admin/products/:id/image', authenticate, authorizeRoles('ADMIN', 'SUPER_ADMIN'), validate({ params: idParam }), asyncHandler(async (req, res) => {
   const product = await svc.getAdminProduct(req.params.id);
   if (!product) throw new Error('not found');
   try {
@@ -58,7 +58,7 @@ router.post('/admin/products/:id/image', authenticate, authorizeRoles('SUPER_ADM
   return ok(res, { imageUrl, image: imageUrl, product: updated }, 'عکس کالا آپلود شد');
 }));
 
-router.delete('/admin/products/:id/image', authenticate, authorizeRoles('SUPER_ADMIN'), validate({ params: idParam }), asyncHandler(async (req, res) => {
+router.delete('/admin/products/:id/image', authenticate, authorizeRoles('ADMIN', 'SUPER_ADMIN'), validate({ params: idParam }), asyncHandler(async (req, res) => {
   const product = await svc.getAdminProduct(req.params.id);
   if (product.imageUrl) {
     const fs = await import('node:fs');
@@ -71,33 +71,33 @@ router.delete('/admin/products/:id/image', authenticate, authorizeRoles('SUPER_A
 }));
 
 // Variants
-router.post('/admin/products/:id/variants', authenticate, authorizeRoles('SUPER_ADMIN'), validate({ params: idParam }), asyncHandler(async (req, res) => {
+router.post('/admin/products/:id/variants', authenticate, authorizeRoles('ADMIN', 'SUPER_ADMIN'), validate({ params: idParam }), asyncHandler(async (req, res) => {
   const variant = await svc.createAdminVariant(req.params.id, req.body || {}, req.user);
   return created(res, variant, 'مدل کالا ایجاد شد');
 }));
 
-router.put('/admin/variants/:id', authenticate, authorizeRoles('SUPER_ADMIN'), validate({ params: idParam }), asyncHandler(async (req, res) => {
+router.put('/admin/variants/:id', authenticate, authorizeRoles('ADMIN', 'SUPER_ADMIN'), validate({ params: idParam }), asyncHandler(async (req, res) => {
   const variant = await svc.updateAdminVariant(req.params.id, req.body || {}, req.user);
   return ok(res, variant, 'مدل کالا به‌روزرسانی شد');
 }));
 
-router.delete('/admin/variants/:id', authenticate, authorizeRoles('SUPER_ADMIN'), validate({ params: idParam }), asyncHandler(async (req, res) => {
+router.delete('/admin/variants/:id', authenticate, authorizeRoles('ADMIN', 'SUPER_ADMIN'), validate({ params: idParam }), asyncHandler(async (req, res) => {
   const result = await svc.deleteAdminVariant(req.params.id, req.user);
   return ok(res, result, 'مدل کالا حذف شد');
 }));
 
 // Offers
-router.post('/admin/variants/:id/offers', authenticate, authorizeRoles('SUPER_ADMIN'), validate({ params: idParam }), asyncHandler(async (req, res) => {
+router.post('/admin/variants/:id/offers', authenticate, authorizeRoles('ADMIN', 'SUPER_ADMIN'), validate({ params: idParam }), asyncHandler(async (req, res) => {
   const offer = await svc.createAdminOffer(req.params.id, req.body || {}, req.user);
   return created(res, offer, 'پیشنهاد ایجاد شد');
 }));
 
-router.put('/admin/offers/:id', authenticate, authorizeRoles('SUPER_ADMIN'), validate({ params: idParam }), asyncHandler(async (req, res) => {
+router.put('/admin/offers/:id', authenticate, authorizeRoles('ADMIN', 'SUPER_ADMIN'), validate({ params: idParam }), asyncHandler(async (req, res) => {
   const offer = await svc.updateAdminOffer(req.params.id, req.body || {}, req.user);
   return ok(res, offer, 'پیشنهاد به‌روزرسانی شد');
 }));
 
-router.delete('/admin/offers/:id', authenticate, authorizeRoles('SUPER_ADMIN'), validate({ params: idParam }), asyncHandler(async (req, res) => {
+router.delete('/admin/offers/:id', authenticate, authorizeRoles('ADMIN', 'SUPER_ADMIN'), validate({ params: idParam }), asyncHandler(async (req, res) => {
   const result = await svc.deleteAdminOffer(req.params.id, req.user);
   return ok(res, result, 'پیشنهاد غیرفعال شد');
 }));

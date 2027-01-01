@@ -24,9 +24,8 @@ import {
   saveSafetyMessageRecord,
   sendSafetyMessageToBale,
 } from '../services/safety.service.js';
-import { getErrorMessage } from '../utils/api.js';
+import api, { getErrorMessage } from '../utils/api.js';
 
-import { createAparatService } from '../features/safety/aparat.service.ts';
 import { createSafetyService, createWebSafetyStorage } from '../features/safety/safetyService.ts';
 import { SAFETY_CHECKLIST, SAFETY_RULES, SAFETY_TITLES } from '../features/safety/safetyContent.ts';
 import { getSafetyMessage } from '../features/safety/safetyMessageService.ts';
@@ -44,40 +43,10 @@ import {
 } from '../features/safety/safetyText.ts';
 import { isHttpUrl } from '../features/safety/safetyVideoSource.ts';
 
-const APARAT_API_URL =
-  'https://www.aparat.com/etc/api/videoByUser/username/DistributionNetwork_electric_ira';
-const APARAT_CACHE_TTL_MS = 60 * 60 * 1000;
 const CHECKLIST_KEY_PREFIX = '@handbook/safety-checklist/';
 
 const inputClass =
   'w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-violet-500 dark:border-slate-700 dark:bg-slate-950';
-
-/** Local cache for the public Aparat channel list, matching the mobile key. */
-const aparatCache = {
-  async read(area) {
-    try {
-      const raw = window.localStorage.getItem(`@handbook/${area}/public`);
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
-    }
-  },
-  async write(area, entry) {
-    window.localStorage.setItem(`@handbook/${area}/public`, JSON.stringify(entry));
-  },
-};
-
-async function fetchAparatJson(url) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
-  try {
-    const response = await fetch(url, { signal: controller.signal, headers: { Accept: 'application/json' } });
-    if (!response.ok) throw new Error(`پاسخ آپارات: ${response.status}`);
-    return await response.json();
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 function readChecklist(owner) {
   try {
@@ -126,22 +95,18 @@ export default function Safety() {
     if (force) setVideosRefreshing(true);
     else setVideosLoading(true);
     setVideosError('');
+    setVideosStale(false);
     try {
-      const aparat = createAparatService({
-        apiUrl: APARAT_API_URL,
-        fetchJson: fetchAparatJson,
-        storage: aparatCache,
-        ttlMs: APARAT_CACHE_TTL_MS,
-      });
-      const result = await aparat.getChannelVideos({ force });
-      setVideosStale(result.source === 'stale-cache');
-      const source = result.videos.map((video) => ({
+      const response = await api.get('/v1/safety/safety-videos.json');
+      const data = response?.data?.data ?? response?.data;
+      const items = Array.isArray(data?.videos) ? data.videos : [];
+      const source = items.map((video) => ({
         id: video.id,
         title: video.title,
-        poster: video.poster,
+        poster: video.thumbnailUrl || video.poster || '',
         videoUrl: video.videoUrl,
         duration: video.duration,
-        date: video.date,
+        date: video.publishedAt ? String(video.publishedAt) : video.date,
         likes: 0,
         comments: [],
       }));
@@ -150,8 +115,9 @@ export default function Safety() {
       } catch {
         setVideos(source);
       }
+      if (source.length === 0) setVideosError('هنوز ویدیویی در این کانال ثبت نشده است.');
     } catch {
-      setVideosError('دریافت ویدیوهای کانال از آپارات انجام نشد.');
+      setVideosError('دریافت فیلم‌های ایمنی انجام نشد.');
     } finally {
       setVideosLoading(false);
       setVideosRefreshing(false);
@@ -812,7 +778,7 @@ export default function Safety() {
       </section>
 
       <p className="rounded-xl border border-dashed border-slate-200 p-3 text-xs leading-5 text-slate-500 dark:border-slate-700 dark:text-slate-400">
-        لایک‌ها و دیدگاه‌های ویدیوها روی همین دستگاه ذخیره می‌شوند و ویدیوها از کانال آپارات خوانده می‌شوند.
+        لایک‌ها و دیدگاه‌های ویدیوها روی همین دستگاه ذخیره می‌شوند و فهرست ویدیوها از سرور دریافت می‌شود.
         <ExternalLink className="mx-1 inline size-3" /> فهرست «پیام‌های اخیر شما» از سرور مشترک دریافت می‌شود.
       </p>
     </div>

@@ -29,7 +29,7 @@ check('USER GET /admin/products', (await call('/api/v1/market/admin/products', u
 
 // create product
 check('SUPER_ADMIN POST /admin/products', (await call('/api/v1/market/admin/products', sa, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Access Test ' + Date.now() }) })).status, 201);
-check('ADMIN POST /admin/products', (await call('/api/v1/market/admin/products', adm, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Forbidden ' + Date.now() }) })).status, 403);
+check('ADMIN POST /admin/products', (await call('/api/v1/market/admin/products', adm, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Allowed ' + Date.now() }) })).status, 201);
 check('USER POST /admin/products', (await call('/api/v1/market/admin/products', usr, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Forbidden ' + Date.now() }) })).status, 403);
 
 // internal stores
@@ -39,11 +39,11 @@ check('USER GET /admin/internal-stores', (await call('/api/v1/market/admin/inter
 
 // upload image gate (no file -> 400 for SA, 403 for ADMIN/USER)
 check('SUPER_ADMIN POST image (no file)', (await call('/api/v1/market/admin/products/cmy7osa100006z6e3gw2d8u00/image', sa, { method: 'POST' })).status, 400);
-check('ADMIN POST image', (await call('/api/v1/market/admin/products/cmy7osa100006z6e3gw2d8u00/image', adm, { method: 'POST' })).status, 403);
+check('ADMIN POST image (no file)', (await call('/api/v1/market/admin/products/cmy7osa100006z6e3gw2d8u00/image', adm, { method: 'POST' })).status, 400);
 check('USER POST image', (await call('/api/v1/market/admin/products/cmy7osa100006z6e3gw2d8u00/image', usr, { method: 'POST' })).status, 403);
 
 // update product
-check('ADMIN PUT /admin/products/:id', (await call('/api/v1/market/admin/products/cmy7osa100006z6e3gw2d8u00', adm, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ brand: 'تغییر ' + Date.now() }) })).status, 403);
+check('ADMIN PUT /admin/products/:id', (await call('/api/v1/market/admin/products/cmy7osa100006z6e3gw2d8u00', adm, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ brand: 'تغییر ' + Date.now() }) })).status, 200);
 
 // Public DTO check
 const pub = await call('/api/v1/market/products', null);

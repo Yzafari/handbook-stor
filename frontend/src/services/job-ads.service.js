@@ -22,3 +22,11 @@ export async function rejectJobAd(id, reviewNote) {
   );
   return response?.data?.data;
 }
+
+export async function updateJobAd(id, payload) {
+  const response = await api.patch(
+    `/v1/market/admin/job-ads/${encodeURIComponent(id)}`,
+    payload,
+  );
+  return response?.data?.data;
+}

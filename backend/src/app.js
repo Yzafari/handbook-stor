@@ -8,6 +8,7 @@ import routes from './routes/index.js';
 import { UPLOADS_DIR } from './config/paths.js';
 import path from 'node:path';
 import v1Routes from './routes/v1/index.js';
+import { getSafetyVideosFeedHandler } from './controllers/safety.controller.js';
 import { Sentry } from './config/sentry.js';
 
 const app = express();
@@ -64,6 +65,8 @@ app.use(globalLimiter);
 app.use('/api', routes);
 // Versioned mobile API; legacy web API remains available during migration.
 app.use('/api/v1', v1Routes);
+// Static cached safety videos feed (no video proxying).
+app.get('/api/safety-videos.json', getSafetyVideosFeedHandler);
 
 // Capture server errors before the app's own JSON error handler formats the
 // response. The 5xx-only filter lives in the expressIntegration() options.

@@ -9,7 +9,6 @@ import {
   CreditCard,
   FileSearch,
   Database,
-  FileSpreadsheet,
   FolderTree,
   LayoutDashboard,
   LogOut,
@@ -81,11 +80,6 @@ const ADMIN_NAVIGATION = [
     to: '/admin/sellers',
     label: 'فروشندگان',
     icon: Store
-  },
-  {
-    to: '/admin/market/excel',
-    label: 'اکسل فروشندگان',
-    icon: FileSpreadsheet
   },
   {
     to: '/admin/market/products',
@@ -160,7 +154,7 @@ const ADMIN_NAVIGATION = [
 
 function NavigationLinks({ onNavigate, isSuperAdmin = false, unreadTickets = 0, newVendors = 0 }) {
   return (
-    <nav aria-label="منوی مدیریت" className="space-y-1 px-3 py-4">
+    <nav aria-label="منوی مدیریت" className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
       {ADMIN_NAVIGATION.filter((item) => !item.superAdminOnly || isSuperAdmin).map((item) => {
         const Icon = item.icon;
         const showTicketBadge = item.to === '/admin/tickets' && unreadTickets > 0;

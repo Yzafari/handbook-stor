@@ -10,6 +10,7 @@ import {
   listMyJobAds,
   listJobAds,
   moderateJobAd,
+  updateJobAd,
 } from './market.opportunities.service.js';
 
 const router = Router();
@@ -26,7 +27,16 @@ router.get(
 router.get(
   '/jobs',
   asyncHandler(async (req, res) => {
-    const data = await listJobs();
+    const data = await listJobs(req.query);
+    return ok(res, data);
+  })
+);
+
+// Alias for public approved job ads (filtered by type).
+router.get(
+  '/job-ads/public',
+  asyncHandler(async (req, res) => {
+    const data = await listJobs(req.query);
     return ok(res, data);
   })
 );
@@ -41,7 +51,7 @@ router.post(
   })
 );
 
-// Signed-in user's submitted ads with status (no phone).
+// Signed-in user's submitted ads with status (phone visible to owner).
 router.get(
   '/job-ads/mine',
   authenticate,
@@ -61,32 +71,62 @@ router.get(
   })
 );
 
-router.patch(
-  '/admin/job-ads/:id/approve',
+// Admin edit all fields.
+router.put(
+  '/admin/job-ads/:id',
   ...adminOnly,
   asyncHandler(async (req, res) => {
-    const data = await moderateJobAd({
-      id: req.params.id,
-      status: 'APPROVED',
-      reviewedById: req.user?.id,
-      reviewNote: req.body?.reviewNote,
-    });
-    return ok(res, data, 'آگهی تأیید شد');
+    const data = await updateJobAd(req.params.id, req.body, req.user?.id);
+    return ok(res, data, 'آگهی ویرایش شد');
+  })
+);
+router.patch(
+  '/admin/job-ads/:id',
+  ...adminOnly,
+  asyncHandler(async (req, res) => {
+    const data = await updateJobAd(req.params.id, req.body, req.user?.id);
+    return ok(res, data, 'آگهی ویرایش شد');
   })
 );
 
-router.patch(
-  '/admin/job-ads/:id/reject',
-  ...adminOnly,
-  asyncHandler(async (req, res) => {
-    const data = await moderateJobAd({
-      id: req.params.id,
-      status: 'REJECTED',
-      reviewedById: req.user?.id,
-      reviewNote: req.body?.reviewNote,
-    });
-    return ok(res, data, 'آگهی رد شد');
-  })
-);
+const approveHandler = async (req, res) => {
+  const data = await moderateJobAd({
+    id: req.params.id,
+    status: 'APPROVED',
+    reviewedById: req.user?.id,
+    reviewNote: req.body?.reviewNote,
+  });
+  return ok(res, data, 'آگهی تأیید شد');
+};
+const rejectHandler = async (req, res) => {
+  const data = await moderateJobAd({
+    id: req.params.id,
+    status: 'REJECTED',
+    reviewedById: req.user?.id,
+    reviewNote: req.body?.reviewNote,
+  });
+  return ok(res, data, 'آگهی رد شد');
+};
+
+router.patch('/admin/job-ads/:id/approve', ...adminOnly, asyncHandler(approveHandler));
+router.post('/admin/job-ads/:id/approve', ...adminOnly, asyncHandler(approveHandler));
+router.patch('/admin/job-ads/:id/reject', ...adminOnly, asyncHandler(rejectHandler));
+router.post('/admin/job-ads/:id/reject', ...adminOnly, asyncHandler(rejectHandler));
+
+// Alias paths matching spec.
+router.post('/admin/ads/:id/approve', ...adminOnly, asyncHandler(approveHandler));
+router.post('/admin/ads/:id/reject', ...adminOnly, asyncHandler(rejectHandler));
+router.patch('/admin/ads/:id', ...adminOnly, asyncHandler(async (req, res) => {
+  const data = await updateJobAd(req.params.id, req.body, req.user?.id);
+  return ok(res, data, 'آگهی ویرایش شد');
+}));
+router.put('/admin/ads/:id', ...adminOnly, asyncHandler(async (req, res) => {
+  const data = await updateJobAd(req.params.id, req.body, req.user?.id);
+  return ok(res, data, 'آگهی ویرایش شد');
+}));
+router.get('/admin/ads', ...adminOnly, asyncHandler(async (req, res) => {
+  const data = await listJobAds(req.query);
+  return ok(res, data);
+}));
 
 export default router;

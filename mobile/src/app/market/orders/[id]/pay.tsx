@@ -1,10 +1,10 @@
 import React from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { AppScreen, Card } from '../../../../features/common/AppScreen';
 import { useDesignTokens } from '../../../../core/theme/useDesignTokens';
 import { getUi, type Ui } from '../../../../core/theme/gridhandUi';
-import { getMyOrder, mockPayOrder } from '../../../../core/network/market';
+import { getMyOrder, payOrder } from '../../../../core/network/market';
 
 export default function OrderPayScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -25,8 +25,8 @@ export default function OrderPayScreen() {
   const pay = async () => {
     setPaying(true);
     try {
-      await mockPayOrder(String(id));
-      router.replace(`/market/orders/${id}/invoice` as any);
+      const res = await payOrder(String(id));
+      if (res?.paymentUrl) await Linking.openURL(res.paymentUrl);
     } catch {
       Alert.alert('خطا', 'پرداخت ناموفق بود.');
     } finally {
@@ -41,7 +41,7 @@ export default function OrderPayScreen() {
       <Card ui={ui}>
         <Text style={{ color: ui.text, textAlign }}>مبلغ نهایی: {order?.total?.amount ?? 0} تومان</Text>
         <Pressable onPress={pay} disabled={paying} style={styles.button}>
-          <Text style={styles.buttonText}>{paying ? 'در حال پردازش...' : 'پرداخت موفق (شبیه‌سازی)'}</Text>
+          <Text style={styles.buttonText}>{paying ? 'در حال پردازش...' : 'پرداخت'}</Text>
         </Pressable>
       </Card>
     </AppScreen>

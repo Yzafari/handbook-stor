@@ -211,40 +211,52 @@ export async function listProducts(query = {}) {
   const rawSort = query.sort;
   const sort = normalizeSort(rawSort);
 
-  if (sort === 'cheapest' || sort === 'expensive') {
-    const direction = sort === 'cheapest' ? 'asc' : 'desc';
-    const grouped = await prisma.marketListing.groupBy({
-      by: ['productId'],
-      where: publicListingWhere({
-        ...listingExtra,
-        price: { not: null },
-        product: buildProductFilter(filters),
-      }),
-      _min: { price: true },
-      orderBy: { _min: { price: direction } },
-      skip,
-      take: limit,
-    });
-
-    const productIds = grouped.map(item => item.productId);
-    const [products, total] = await Promise.all([
-      productIds.length
-        ? prisma.marketProduct.findMany({
-          where: { ...where, id: { in: productIds } },
-          select: productCardSelect(listingExtra),
-        })
-        : [],
-      prisma.marketProduct.count({ where }),
-    ]);
-    const byId = new Map(products.map(product => [product.id, product]));
-
-    return {
-      items: productIds.map(id => byId.get(id)).filter(Boolean).map(toCard),
-      page,
-      limit,
-      total,
-      totalPages: Math.ceil(total / limit),
-    };
+  if (sort === 'cheapest' || sort === 'expensive') {
+    const direction = sort === 'cheapest' ? 'asc' : 'desc';
+    const grouped = await prisma.marketListing.groupBy({
+      by: ['productId'],
+      where: publicListingWhere({
+        ...listingExtra,
+        price: { not: null },
+        product: buildProductFilter(filters),
+      }),
+      _min: { price: true },
+      orderBy: { _min: { price: direction } },
+    });
+
+    const pricedIds = grouped.map(item => item.productId);
+    const pricedSet = new Set(pricedIds);
+
+    const unpriced = await prisma.marketProduct.findMany({
+      where: { ...where, id: { notIn: pricedIds.length ? pricedIds : ['__none__'] } },
+      select: { id: true },
+      orderBy: { createdAt: 'desc' },
+    });
+    const unpricedIds = unpriced.map(p => p.id);
+
+    const orderedIds = sort === 'cheapest'
+      ? [...pricedIds, ...unpricedIds]
+      : [...pricedIds, ...unpricedIds];
+
+    const pageIds = orderedIds.slice(skip, skip + limit);
+    const [products, total] = await Promise.all([
+      pageIds.length
+        ? prisma.marketProduct.findMany({
+          where: { ...where, id: { in: pageIds } },
+          select: productCardSelect(listingExtra),
+        })
+        : [],
+      prisma.marketProduct.count({ where }),
+    ]);
+    const byId = new Map(products.map(product => [product.id, product]));
+
+    return {
+      items: pageIds.map(id => byId.get(id)).filter(Boolean).map(toCard),
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+    };
   }
 
   const orderBy = [

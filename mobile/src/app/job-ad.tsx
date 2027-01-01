@@ -23,6 +23,7 @@ type FieldName =
   | 'education'
   | 'technicalCert'
   | 'workExperience'
+  | 'description'
   | 'amount'
   | 'phone';
 
@@ -35,6 +36,7 @@ const INITIAL_VALUES: FormValues = {
   education: '',
   technicalCert: '',
   workExperience: '',
+  description: '',
   amount: '',
   phone: '',
 };
@@ -66,6 +68,7 @@ export default function JobAdScreen() {
       { name: 'education' as const, label: 'مدرک تحصیلی', required: true, max: 150, numeric: false },
       { name: 'technicalCert' as const, label: 'مدرک فنی (اختیاری)', required: false, max: 200, numeric: false },
       { name: 'workExperience' as const, label: 'سابقه شغلی', required: true, max: 500, numeric: false },
+      { name: 'description' as const, label: 'توضیحات (اختیاری)', required: false, max: 2000, numeric: false },
       {
         name: 'amount' as const,
         label: isSeeker ? 'حداقل حقوق درخواستی (تومان)' : 'حداقل قیمت درخواستی (تومان)',
@@ -137,6 +140,7 @@ export default function JobAdScreen() {
         education: values.education.trim(),
         ...(values.technicalCert.trim() ? { technicalCert: values.technicalCert.trim() } : {}),
         workExperience: values.workExperience.trim(),
+        ...(values.description.trim() ? { description: values.description.trim() } : {}),
         ...(isSeeker
           ? { minSalary: Number(toAsciiDigits(values.amount.trim()).replace(/[,\s]/g, '')) }
           : { minPrice: Number(toAsciiDigits(values.amount.trim()).replace(/[,\s]/g, '')) }),
@@ -190,14 +194,14 @@ export default function JobAdScreen() {
                 value={values[field.name]}
                 onChangeText={(value) => updateField(field.name, value)}
                 editable={!saving}
-                multiline={field.name === 'workExperience'}
+                multiline={field.name === 'workExperience' || field.name === 'description'}
                 keyboardType={field.numeric ? 'number-pad' : 'default'}
                 maxLength={field.max}
                 textAlign={textAlign}
                 textAlignVertical={field.name === 'workExperience' ? 'top' : 'center'}
                 style={[
                   styles.input,
-                  field.name === 'workExperience' && styles.multiline,
+                  (field.name === 'workExperience' || field.name === 'description') && styles.multiline,
                   { backgroundColor: ui.surface, borderColor: error ? ui.danger : ui.border, color: ui.text },
                 ]}
               />

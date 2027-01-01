@@ -12,8 +12,6 @@ const playlist = await read('../src/features/safety/components/VideoPlaylist.tsx
 const videoSection = await read('../src/features/safety/components/VideoSafetySection.tsx');
 const sendTab = await read('../src/features/safety/components/SendSafetyMessageTab.tsx');
 const infoPanel = await read('../src/features/safety/components/SafetyInfoPanel.tsx');
-const config = await read('../src/features/safety/config.ts');
-const hook = await read('../src/features/safety/useAparatVideos.ts');
 
 test('the page stacks the video section, the send tab and the main accordion', () => {
   const video = screen.indexOf('<VideoSafetySection');
@@ -46,7 +44,6 @@ test('the accordion is closed by default and accessible', () => {
 });
 
 test('the video section feeds the player from the Aparat channel and keeps likes and comments', () => {
-  assert.ok(videoSection.includes('useAparatVideos'));
   assert.ok(videoSection.includes('<VideoPlayer'));
   assert.ok(videoSection.includes('<VideoPlaylist'));
   assert.ok(videoSection.includes('<LikeButton'));
@@ -73,13 +70,6 @@ test('the playlist lists the channel videos with cover and title', () => {
   assert.ok(playlist.includes('item.poster'));
   assert.ok(playlist.includes('item.title'));
   assert.ok(playlist.includes('onSelect(item.id)'));
-});
-
-test('the channel endpoint and the cache live in the config and the hook', () => {
-  assert.match(config, /export const APARAT_CHANNEL/);
-  assert.ok(config.includes('https://www.aparat.com/etc/api/videoByUser/username/DistributionNetwork_electric_ira'));
-  assert.ok(hook.includes('createAparatService'));
-  assert.ok(hook.includes('readLocal'));
 });
 
 test('the send tab is centered and collapsible', () => {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { mockPayOrder, getMyOrder } from '../../services/market-buyer.service.js';
+import { payOrder, getMyOrder } from '../../services/market-buyer.service.js';
 
 export default function OrderPay() {
   const { id } = useParams();
@@ -16,9 +16,8 @@ export default function OrderPay() {
   async function payMock() {
     setPaying(true); setErr('');
     try {
-      const res = await mockPayOrder(id);
-      nav(`/market/orders/${id}/invoice`, { replace: true });
-      if (res?.paymentReference) setErr('');
+      const res = await payOrder(id);
+      if (res?.paymentUrl) window.location.href = res.paymentUrl;
     } catch (e) {
       setErr(e?.response?.data?.message || 'پرداخت ناموفق بود.');
     } finally {
@@ -35,7 +34,7 @@ export default function OrderPay() {
       </div>
       {err && <div className="text-rose-400 mt-3">{err}</div>}
       <button onClick={payMock} disabled={paying} className="market-btn-primary mt-4 w-full">
-        {paying ? 'در حال پردازش...' : 'پرداخت موفق (شبیه‌سازی)'}
+        {paying ? 'در حال پردازش...' : 'پرداخت'}
       </button>
       <button onClick={() => nav('/market/cart')} className="mt-2 w-full text-sm text-[#8A9BB0]">بازگشت</button>
     </div>

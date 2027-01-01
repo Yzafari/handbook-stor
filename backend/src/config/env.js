@@ -104,6 +104,7 @@ const schema = z
     // Username or numeric chat id of the account that receives the safety messages.
     BALE_TARGET_CHAT_ID: z.string().min(1).default('@handbook_tozi'),
     BALE_API_BASE_URL: z.string().url().default('https://tapi.bale.ai'),
+    BALE_WEBHOOK_SECRET: z.string().default(''),
     // Public base URL of the Sakoocloud bucket, e.g.
     // https://files.example.com/standards. Empty until the PDFs are uploaded.
     SAKOOCLOUD_STORAGE_BASE_URL: z.preprocess(
@@ -169,6 +170,7 @@ const schema = z
     if (!v.OPENSEARCH_URL.startsWith('https://')) bad('OPENSEARCH_URL', 'HTTPS OpenSearch URL is required in production');
     if (!v.OPENSEARCH_USERNAME || !v.OPENSEARCH_PASSWORD) bad('OPENSEARCH_USERNAME', 'OpenSearch credentials are required in production');
     if (!v.REDIS_URL) bad('REDIS_URL', 'Redis is required in production for shared rate limits and cache');
+    if (!v.BALE_WEBHOOK_SECRET) bad('BALE_WEBHOOK_SECRET', 'a Bale webhook secret is required in production');
     else if (!v.REDIS_URL.startsWith('rediss://')) bad('REDIS_URL', 'TLS Redis URL is required in production');
     if (v.REDIS_URL && !/^rediss?:\/\//.test(v.REDIS_URL)) bad('REDIS_URL', 'Redis URL must start with redis:// or rediss://');
 

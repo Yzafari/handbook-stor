@@ -89,3 +89,67 @@ export async function sendSafetyMessageToBale({ authorName, location, text, vide
 
   return { sent: true, messageId: body?.result?.message_id ?? null };
 }
+
+/**
+ * Low-level helper: POST to a Bale Bot API method (Telegram-compatible).
+ */
+export async function baleApi(method, payload = {}, options = {}) {
+  const token = env.BALE_BOT_TOKEN;
+  if (!token) {
+    throw new AppError(503, 'BALE_NOT_CONFIGURED', 'ارسال پیام به بله روی سرور تنظیم نشده است');
+  }
+  const baseUrl = (env.BALE_API_BASE_URL || 'https://tapi.bale.ai').replace(/\/+$/, '');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), options.timeoutMs || 15000);
+  let response;
+  try {
+    response = await fetch(`${baseUrl}/bot${token}/${method}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+  } catch (error) {
+    clearTimeout(timer);
+    const timedOut = error?.name === 'AbortError';
+    throw new AppError(502, timedOut ? 'BALE_TIMEOUT' : 'BALE_UNREACHABLE', timedOut ? 'پاسخ بله دیر رسید' : 'ارتباط با بله برقرار نشد');
+  }
+  clearTimeout(timer);
+  let body = null;
+  try { body = await response.json(); } catch { body = null; }
+  if (!response.ok || body?.ok === false) {
+    throw new AppError(502, 'BALE_API_FAILED', body?.description || 'خطای API بله', body?.description ? { bale: body.description } : undefined);
+  }
+  return body?.result ?? body;
+}
+
+export async function getUpdates(offset, limit = 100) {
+  return baleApi('getUpdates', { offset, limit });
+}
+
+export async function sendVideo(chatId, videoUrl, options = {}) {
+  return baleApi('sendVideo', {
+    chat_id: chatId ?? env.BALE_TARGET_CHAT_ID,
+    video: videoUrl,
+    caption: options.caption,
+    duration: options.duration,
+    width: options.width,
+    height: options.height,
+  });
+}
+
+export async function sendDocument(chatId, documentUrl, options = {}) {
+  return baleApi('sendDocument', {
+    chat_id: chatId ?? env.BALE_TARGET_CHAT_ID,
+    document: documentUrl,
+    caption: options.caption,
+  });
+}
+
+export async function setWebhook(url, secretToken) {
+  return baleApi('setWebhook', { url, secret_token: secretToken });
+}
+
+export async function deleteWebhook() {
+  return baleApi('deleteWebhook', {});
+}

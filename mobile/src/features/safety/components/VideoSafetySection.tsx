@@ -1,12 +1,20 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Calendar, Clock, Film, MessageSquare, RefreshCw, RotateCcw } from 'lucide-react-native';
-import type { AparatVideo } from '../AparatService';
+type AparatVideo = {
+  id: string;
+  title: string;
+  poster?: string;
+  videoUrl?: string;
+  duration?: number;
+  date?: string;
+};
+import { fetchSafetyVideoFeed } from '../safetyVideoFeed';
+import { cacheVideo } from '../videoCache';
 import { useSafetyService } from '../SafetyServiceProvider';
 import { SAFETY_TITLES } from '../safetyContent';
 import { formatDuration, toFaDigits } from '../safetyText';
 import type { CommentInput, SafetyComment, SafetyVideo } from '../safetyTypes';
-import { useAparatVideos } from '../useAparatVideos';
 import { useSafetyTheme } from '../useSafetyTheme';
 import { CommentForm } from './CommentForm';
 import { CommentList } from './CommentList';
@@ -41,7 +49,42 @@ export function VideoSafetySection() {
   const { width } = useWindowDimensions();
   const wide = width >= WIDE_LAYOUT_MIN_WIDTH;
 
-  const { videos: channelVideos, loading, refreshing, error, stale, refresh } = useAparatVideos();
+  const [channelVideos, setChannelVideos] = useState<AparatVideo[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState('');
+  const stale = false;
+
+  const loadFeed = useCallback(async (force = false) => {
+    if (force) setRefreshing(true);
+    else setLoading(true);
+    setError('');
+    try {
+      const feed = await fetchSafetyVideoFeed();
+      const mapped: AparatVideo[] = (feed?.videos || []).map((item) => ({
+        id: item.id,
+        title: item.title,
+        poster: item.thumbnailUrl || '',
+        videoUrl: item.videoUrl,
+        duration: item.duration,
+        date: item.publishedAt ? String(item.publishedAt) : undefined,
+      }));
+      setChannelVideos(mapped);
+      if (mapped.length === 0) setError('هنوز ویدیویی در این کانال ثبت نشده است.');
+    } catch {
+      setError('دریافت فیلم‌های ایمنی انجام نشد.');
+      setChannelVideos([]);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadFeed(false);
+  }, [loadFeed]);
+
+  const refresh = useCallback(() => loadFeed(true), [loadFeed]);
 
   const [videos, setVideos] = useState<SafetyVideo[]>([]);
   const [selectedId, setSelectedId] = useState('');
@@ -83,6 +126,11 @@ export function VideoSafetySection() {
 
   const selected = videos.find((video) => video.id === selectedId) ?? videos[0] ?? null;
   const selectedVideoId = selected?.id ?? '';
+
+  // تماشای ویدیو را در حافظهٔ گوشی کش می‌کند تا تماشای مجدد بدون اینترنت انجام شود.
+  useEffect(() => {
+    if (selected?.videoUrl) void cacheVideo(selected.videoUrl);
+  }, [selected?.videoUrl]);
 
   const loadComments = useCallback(() => {
     if (!selectedVideoId) {

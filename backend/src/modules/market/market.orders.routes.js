@@ -26,7 +26,6 @@ import {
   deliverOrderByAdmin,
   getUserOrderTracking,
   shipOrderBySeller,
-  mockPayOrder,
 } from './market.orders.service.js';
 import { getInvoiceForOrder } from './market.invoices.service.js';
 
@@ -290,19 +289,6 @@ router.get(
   asyncHandler(async (req, res) => {
     const result = await getUserOrderTracking(req.user.id, req.params.id);
     return ok(res, result);
-  }),
-);
-
-router.post(
-  '/orders/:id/mock-pay',
-  authenticate,
-  validate({ params: idParamsSchema }),
-  asyncHandler(async (req, res) => {
-    if (process.env.NODE_ENV === 'production' && process.env.ENABLE_SANDBOX_PAYMENT !== 'true') {
-      return res.status(403).json({ message: 'پرداخت آزمایشی در محیط تولید غیرفعال است.' });
-    }
-    const result = await mockPayOrder(req.params.id, req.user);
-    return ok(res, result, 'پرداخت با موفقیت ثبت شد.');
   }),
 );
 

@@ -10,7 +10,7 @@ export default function MarketProductEditor() {
   const [products, setProducts] = useState([]);
   const [selectedId, setSelectedId] = useState('');
   const [product, setProduct] = useState(null);
-  const [form, setForm] = useState({ name: '', brand: '', description: '', categoryId: '', image: '' });
+  const [form, setForm] = useState({ name: '', brand: '', description: '', categoryId: '', image: '', isActive: true });
   const [imageFile, setImageFile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -50,6 +50,7 @@ export default function MarketProductEditor() {
         description: p.description || '',
         categoryId: p.categoryId || '',
         image: p.imageUrl || p.image || '',
+        isActive: p.isActive !== false,
       });
       setImageFile(null);
       const variants = p.variants || [];
@@ -85,7 +86,7 @@ export default function MarketProductEditor() {
     setSaving(true);
     setError('');
     try {
-      const payload = { name: form.name, brand: form.brand, description: form.description, categoryId: form.categoryId || null };
+      const payload = { name: form.name, brand: form.brand, description: form.description, categoryId: form.categoryId || null, isActive: form.isActive };
       if (selectedId) {
         await api.put(`/v1/market/admin/products/${selectedId}`, payload, { headers: authHeaders() });
       } else {
@@ -201,7 +202,7 @@ export default function MarketProductEditor() {
       <div className="grid gap-4 lg:grid-cols-3">
         <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
           <h2 className="mb-3 font-bold">محصولات</h2>
-          <button type="button" onClick={() => { setSelectedId(''); setProduct(null); setForm({ name: '', brand: '', description: '', categoryId: '', image: '' }); setImageFile(null); }} className="mb-3 rounded-lg border px-3 py-1.5 text-xs">محصول جدید</button>
+          <button type="button" onClick={() => { setSelectedId(''); setProduct(null); setForm({ name: '', brand: '', description: '', categoryId: '', image: '', isActive: true }); setImageFile(null); }} className="mb-3 rounded-lg border px-3 py-1.5 text-xs">محصول جدید</button>
           {loading ? <p className="text-sm text-slate-500">در حال بارگذاری...</p> : (
             <ul className="space-y-2 max-h-[60vh] overflow-auto">
               {products.map((p) => (
@@ -230,7 +231,11 @@ export default function MarketProductEditor() {
               <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setImageFile(e.target.files?.[0] || null)} />
             </div>
           </div>
-          <Button type="button" loading={saving} onClick={saveProduct}>ذخیره تغییرات</Button>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.isActive} onChange={(e) => setForm({ ...form, isActive: e.target.checked })} /> منتشر شده (فعال)</label>
+          <div className="flex gap-2">
+            <Button type="button" loading={saving} onClick={saveProduct}>ذخیره تغییرات</Button>
+            {selectedId && <Button type="button" className="!bg-red-600" onClick={async () => { if (!window.confirm('این محصول حذف/غیرفعال شود؟')) return; try { await api.delete(`/v1/market/admin/products/${selectedId}`, { headers: authHeaders() }); setSelectedId(''); setProduct(null); setForm({ name: '', brand: '', description: '', categoryId: '', image: '', isActive: true }); await loadProducts(); } catch (err) { setError(getErrorMessage(err, 'حذف ناموفق بود.')); } }}>حذف محصول</Button>}
+          </div>
 
           {selectedId && (
             <>

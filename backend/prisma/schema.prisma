@@ -1166,6 +1166,7 @@ enum JobAdStatus {
   PENDING
   APPROVED
   REJECTED
+  ARCHIVED
 }
 
 model MarketJobAd {
@@ -1174,9 +1175,11 @@ model MarketJobAd {
   fullName       String
   age            Int
   city           String
+  province       String?
   education      String
   technicalCert  String?
   workExperience String
+  description    String?
   minSalary      Decimal?    @db.Decimal(18, 0)
   minPrice       Decimal?    @db.Decimal(18, 0)
   phone          String
@@ -1185,6 +1188,11 @@ model MarketJobAd {
   reviewedById   String?
   reviewedAt     DateTime?
   userId         String?
+  approvedBy     String?
+  approvedAt     DateTime?
+  rejectedReason String?
+  adminEdited    Boolean     @default(false)
+  adminEditNote  String?
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
 

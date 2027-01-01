@@ -1,6 +1,8 @@
 import React from 'react';
-import { FlatList, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { WebView } from 'react-native-webview';
 import { Film, Play } from 'lucide-react-native';
+import { isHttpUrl } from '../safetyVideoSource';
 import { formatDuration, toFaDigits } from '../safetyText';
 import type { SafetyVideo } from '../safetyTypes';
 import { useSafetyTheme } from '../useSafetyTheme';
@@ -16,6 +18,10 @@ type Props = {
 /** فهرست ویدیوهای کانال با کاور و عنوان؛ انتخاب هر ویدیو آن را در پلیر پخش می‌کند. */
 export function VideoPlaylist({ videos, selectedId, onSelect, horizontal }: Props) {
   const { ui, textAlign, rowDirection, isRTL } = useSafetyTheme();
+
+  const teaserSrc = (url: string) => `${url}#t=0,6`;
+  const teaserHtml = (url: string) =>
+    `<!DOCTYPE html><html><body style="margin:0;background:#000"><video src="${teaserSrc(url)}" muted autoplay playsinline style="width:100%;height:100%;object-fit:cover"></video></body></html>`;
 
   const renderItem = ({ item }: { item: SafetyVideo }) => {
     const active = item.id === selectedId;
@@ -46,6 +52,23 @@ export function VideoPlaylist({ videos, selectedId, onSelect, horizontal }: Prop
               <Film size={18} color="rgba(255,255,255,0.55)" />
             </View>
           )}
+          {active && isHttpUrl(item.videoUrl ?? '') ? (
+            Platform.OS === 'web' ? (
+              React.createElement('video', {
+                src: teaserSrc(item.videoUrl as string),
+                muted: true,
+                autoPlay: true,
+                playsInline: true,
+                style: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover' },
+              })
+            ) : (
+              <WebView
+                source={{ html: teaserHtml(item.videoUrl as string) }}
+                style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', opacity: 0.85 }}
+                scrollEnabled={false}
+              />
+            )
+          ) : null}
           {item.duration ? (
             <View style={styles.duration}>
               <Text style={styles.durationText}>{formatDuration(item.duration)}</Text>

@@ -7,9 +7,9 @@ type Props = {
   visible: boolean;
   onClose: () => void;
   brand: string;
-  sort: 'cheapest' | 'expensive';
+  sort: 'newest' | 'cheapest' | 'expensive';
   onApply: (brand: string) => void;
-  onSortChange: (sort: 'cheapest' | 'expensive') => void;
+  onSortChange: (sort: 'newest' | 'cheapest' | 'expensive') => void;
 };
 
 /** Store filter sheet. Only the three store filters exist: cheapest, most expensive, brand. */

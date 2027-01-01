@@ -4,6 +4,7 @@ import { WebView, type WebViewProps } from 'react-native-webview';
 import { AlertCircle, Film, Play, RotateCcw } from 'lucide-react-native';
 import type { SafetyVideo } from '../safetyTypes';
 import { buildVideoHtml, isHttpUrl } from '../safetyVideoSource';
+import { cacheVideo } from '../videoCache';
 import { useSafetyTheme } from '../useSafetyTheme';
 
 // react-native-webview 14 declares `WebView<P = undefined> extends Component<WebViewProps & P>`.
@@ -77,6 +78,12 @@ export function VideoPlayer({ video, playing, onPlay, onPlaybackError, onRetry, 
     setPosterReady(false);
     setPosterFailed(false);
   }, [poster]);
+
+  // پس از شروع پخش، ویدیو در حافظهٔ گوشی کش می‌شود تا تماشای مجدد بدون اینترنت انجام شود.
+  useEffect(() => {
+    if (!playing || !url) return;
+    void cacheVideo(url);
+  }, [playing, url]);
 
   const handlePlaying = () => setStarted(true);
   const handleError = () => {

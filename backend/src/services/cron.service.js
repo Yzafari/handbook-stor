@@ -6,16 +6,16 @@ import { expireDueSubscriptions, sendExpiryReminders } from './subscription.serv
 import { expirePendingPayments, reconcilePayments } from './payment.service.js';
 import { env } from '../config/env.js';
 import logger from '../utils/logger.util.js';
-import { buildProtectedSellerExcel } from '../modules/market/market.excel.protected.js';
 import { retryPendingPurchaseGifts } from '../modules/market/market.payment.service.js';
 import { cleanupSafetyUploads } from './safetyUploadCleanup.service.js';
+import { refreshSafetyVideosFromAparat } from './safetyVideos.service.js';
 
 let isSubscriptionJobRunning = false;
 let isPaymentJobRunning = false;
 let isReconcileJobRunning = false;
-let isMarketExcelRunning = false;
 let isGiftJobRunning = false;
 let isSafetyCleanupRunning = false;
+let isSafetyFeedRunning = false;
 
 const RELEASE_LOCK_SCRIPT = `
 if redis.call("get", KEYS[1]) == ARGV[1] then
@@ -138,6 +138,11 @@ export function startCronJobs() {
 
   logger.info('Cron jobs initialized.');
 
+  // Refresh the safety feed once at startup so the mobile feed is never empty.
+  void refreshSafetyVideosFromAparat().catch((error) =>
+    logger.warn('Startup safety feed refresh failed', { error: error?.message }),
+  );
+
   // ۱. هر ساعت: بررسی اشتراک‌های منقضی شده و ارسال یادآوری
   cron.schedule('0 * * * *', async () => {
     if (isSubscriptionJobRunning) return;
@@ -182,28 +187,19 @@ export function startCronJobs() {
     }
   });
 
-  // market seller excel every 10 minutes
-  cron.schedule('*/10 * * * *', async () => {
-    if (isMarketExcelRunning) return;
-    isMarketExcelRunning = true;
+  // Refresh the safety videos feed from Aparat every 3 hours so the mobile feed is never empty.
+  cron.schedule('0 */3 * * *', async () => {
+    if (isSafetyFeedRunning) return;
+    isSafetyFeedRunning = true;
     try {
-      await runWithCronLock('market-seller-excel', 9 * 60 * 1000, async () => {
-        const buffer = await buildProtectedSellerExcel();
-        const fs = await import('fs/promises');
-        const path = await import('path');
-        const dir = path.resolve(process.cwd(), 'uploads');
-        await fs.mkdir(dir, { recursive: true });
-        // Atomic swap: write a temp file first so a failed write never damages the last good file.
-        const target = path.join(dir, 'market-sellers.xlsx');
-        const tmp = `${target}.tmp`;
-        await fs.writeFile(tmp, buffer);
-        await fs.rename(tmp, target);
-        logger.info('Market seller excel refreshed');
+      await runWithCronLock('safety-feed', 10 * 60 * 1000, async () => {
+        const result = await refreshSafetyVideosFromAparat();
+        logger.info(`Safety feed refreshed: ${result?.videos?.length ?? 0} videos`);
       });
     } catch (error) {
-      logger.error('Market seller excel refresh failed', { error: error.message });
+      logger.error('Safety feed refresh failed', { error: error.message });
     } finally {
-      isMarketExcelRunning = false;
+      isSafetyFeedRunning = false;
     }
   });
 

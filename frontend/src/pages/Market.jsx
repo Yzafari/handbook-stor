@@ -5,9 +5,8 @@ import { PackageSearch, Phone, Printer, ShoppingCart, SlidersHorizontal } from '
 import Button from '../components/ui/Button.jsx';
 import { EmptyState, ErrorState, LoadingState } from '../components/common/PageState.jsx';
 import { getDefaultCart, listMarketProducts } from '../services/market-buyer.service.js';
-import api, { getErrorMessage } from '../utils/api.js';
+import { getErrorMessage } from '../utils/api.js';
 import { toPersianDigits } from '../utils/format.js';
-import { useAuth } from '../hooks/useAuth.js';
 import { PLACEHOLDER_PRODUCT_IMAGE, resolveProductImageUrl } from '../utils/productImage.js';
 import '../styles/market-theme.css';
 
@@ -100,26 +99,6 @@ export default function Market() {
   const [brandInput, setBrandInput] = useState('');
   const [filterOpen, setFilterOpen] = useState(false);
   const [printError, setPrintError] = useState('');
-  const { user } = useAuth();
-  const canDownloadExcel = ['ADMIN', 'SUPER_ADMIN'].includes(String(user?.role || '').toUpperCase());
-
-  const handleDownloadExcel = async () => {
-    setPrintError('');
-    try {
-      const response = await api.get('/v1/market/admin/stores/export', { responseType: 'blob' });
-      const url = URL.createObjectURL(response.data);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'market-sellers.xlsx';
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 0);
-    } catch (err) {
-      setPrintError(getErrorMessage(err, 'دریافت فایل اکسل ناموفق بود.'));
-    }
-  };
-
   const load = useCallback(async (page = 1) => {
     setLoading(true);
     setError('');

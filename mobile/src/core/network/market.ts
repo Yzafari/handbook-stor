@@ -476,11 +476,9 @@ export async function cancelOrder(id: string): Promise<MarketOrder> {
   return response.data.data as MarketOrder;
 }
 
-export async function mockPayOrder(id: string): Promise<{ paymentReference: string; invoiceCode: string }> {
-  const response = await api.post(
-    `/market/orders/${encodeURIComponent(id)}/mock-pay`
-  );
-  return response.data.data as { paymentReference: string; invoiceCode: string };
+export async function payOrder(id: string): Promise<{ paymentUrl: string }> {
+  const response = await api.post(`/market/orders/${encodeURIComponent(id)}/pay`);
+  return response.data.data as { paymentUrl: string };
 }
 
 export async function getOrderInvoice(id: string): Promise<any> {

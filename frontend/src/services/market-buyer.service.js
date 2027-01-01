@@ -86,8 +86,8 @@ export async function getMyOrder(id) {
   return response?.data?.data;
 }
 
-export async function mockPayOrder(id) {
-  const response = await api.post(`/v1/market/orders/${encodeURIComponent(id)}/mock-pay`);
+export async function payOrder(id) {
+  const response = await api.post(`/v1/market/orders/${encodeURIComponent(id)}/pay`);
   return response?.data?.data;
 }
 

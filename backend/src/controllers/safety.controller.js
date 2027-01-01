@@ -3,6 +3,7 @@ import { ok } from '../utils/response.util.js';
 import { env } from '../config/env.js';
 import { listSafetyMessages, listUserSafetyMessages, moderateSafetyMessage } from '../services/safety.service.js';
 import { sendSafetyMessageToBale } from '../services/bale.service.js';
+import { getSafetyVideosJson, writeSafetyVideosFeed, normalizeSafetyVideo } from '../services/safetyVideos.service.js';
 
 /**
  * آدرس عمومی فایل آپلودشده. آپلودها از مسیر /uploads سرو می‌شوند.
@@ -38,6 +39,64 @@ export async function sendBalePvHandler(req, res, next) {
 /**
  * List the signed-in user's own safety messages.
  */
+export async function getSafetyVideosFeedHandler(req, res, next) {
+  try {
+    const feed = await getSafetyVideosJson();
+    res.set('Cache-Control', 'public, max-age=3600');
+    res.set('ETag', `"${Buffer.from(JSON.stringify(feed.updatedAt || '')).toString('base64')}"`);
+    return ok(res, feed);
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function updateSafetyVideosFeedHandler(req, res, next) {
+  try {
+    const videos = Array.isArray(req.body?.videos) ? req.body.videos.map(normalizeSafetyVideo) : [];
+    const feed = await writeSafetyVideosFeed(videos, req.body?.updatedAt);
+    return ok(res, feed);
+  } catch (error) {
+    return next(error);
+  }
+}
+
+/** Bale webhook receiver: admin posts a video link to the bot; we extract metadata and update feed. */
+export async function baleWebhookHandler(req, res, next) {
+  try {
+    // Verify the webhook secret when configured, to prevent spoofed updates.
+    const expected = env.BALE_WEBHOOK_SECRET;
+    if (expected) {
+      const supplied =
+        req.headers['x-telegram-bot-api-secret-token'] ||
+        req.headers['x-bale-bot-api-secret-token'] ||
+        req.query?.secret;
+      if (supplied !== expected) {
+        return res.status(401).json({ ok: false, error: 'invalid secret' });
+      }
+    }
+    const message = req.body?.message || req.body?.edited_message || req.body?.channel_post;
+    const text = message?.text || message?.caption || '';
+    // Best-effort: if an admin sends an Aparat link, append it to the feed.
+    const urlMatch = String(text).match(/https?:\/\/[^\s]+aparat[^\s]*/i);
+    if (urlMatch) {
+      const feed = await getSafetyVideosJson();
+      const item = normalizeSafetyVideo({
+        id: message?.message_id ? String(message.message_id) : `bale-${Date.now()}`,
+        title: text.replace(urlMatch[0], '').trim() || 'ویدیوی ایمنی',
+        videoUrl: '',
+        embedUrl: urlMatch[0],
+        thumbnailUrl: '',
+        channelName: 'هندبوک توزیع',
+      });
+      const next = [item, ...(feed.videos || [])].slice(0, 50);
+      await writeSafetyVideosFeed(next);
+    }
+    return res.status(200).json({ ok: true });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 export async function listMySafetyMessagesHandler(req, res, next) {
   try {
     const messages = await listUserSafetyMessages(req.user?.id, req.query?.limit);

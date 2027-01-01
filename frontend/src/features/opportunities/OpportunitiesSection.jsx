@@ -48,6 +48,7 @@ const INITIAL_VALUES = {
   education: '',
   technicalCert: '',
   workExperience: '',
+  description: '',
   amount: '',
   phone: '',
 };
@@ -155,6 +156,7 @@ export function OpportunitiesSection() {
         education: values.education.trim(),
         ...(values.technicalCert.trim() ? { technicalCert: values.technicalCert.trim() } : {}),
         workExperience: values.workExperience.trim(),
+        ...(values.description.trim() ? { description: values.description.trim() } : {}),
         ...(isSeeker
           ? { minSalary: Number(toAsciiDigits(values.amount).replace(/[,\s]/g, '')) }
           : { minPrice: Number(toAsciiDigits(values.amount).replace(/[,\s]/g, '')) }),
@@ -186,6 +188,7 @@ export function OpportunitiesSection() {
     { name: 'education', label: 'مدرک تحصیلی', type: 'text' },
     { name: 'technicalCert', label: 'مدرک فنی (اختیاری)', type: 'text' },
     { name: 'workExperience', label: 'سابقه شغلی', type: 'textarea' },
+    { name: 'description', label: 'توضیحات (اختیاری)', type: 'textarea' },
     {
       name: 'amount',
       label: isSeeker ? 'حداقل حقوق درخواستی (تومان)' : 'حداقل قیمت درخواستی (تومان)',
@@ -371,6 +374,9 @@ export function OpportunitiesSection() {
                     {status === 'REJECTED' && ad.reviewNote && (
                       <p className="mt-1 text-xs text-red-600 dark:text-red-400">یادداشت مدیر: {ad.reviewNote}</p>
                     )}
+                    {ad.phone && (
+                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">شماره تماس: {ad.phone}</p>
+                    )}
                   </li>
                 );
               })}
@@ -431,6 +437,9 @@ export function OpportunitiesSection() {
                     )}
                     {job.workExperience && (
                       <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">سابقه شغلی: {job.workExperience}</p>
+                    )}
+                    {job.description && (
+                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">توضیحات: {job.description}</p>
                     )}
                     {job.kind === 'JOB_SEEKER' && job.minSalary != null && (
                       <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">حداقل حقوق: {formatToman(job.minSalary)}</p>

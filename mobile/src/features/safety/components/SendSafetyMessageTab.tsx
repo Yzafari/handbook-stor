@@ -129,8 +129,13 @@ export function SendSafetyMessageTab() {
         message: video ? 'ویدیو و متن شما ارسال شد.' : 'پیام شما با موفقیت به دست ما رسید.',
         tone: 'success',
       });
-    } catch {
-      setToast({ id: Date.now(), message: 'خطا در ارسال، لطفاً دوباره تلاش کنید.', tone: 'error' });
+    } catch (error: any) {
+      const message =
+        error?.response?.data?.error?.message ||
+        error?.response?.data?.message ||
+        error?.message ||
+        'ارسال انجام نشد';
+      setToast({ id: Date.now(), message: String(message), tone: 'error' });
     } finally {
       setSending(false);
     }

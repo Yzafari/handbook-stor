@@ -81,10 +81,11 @@ test('buildProductFilter omits OR for whitespace-only search', () => {
   assert.equal('OR' in buildProductFilter({ q: '  ' }), false);
 });
 
-test('buildProductWhere includes a public listing constraint', () => {
+test('buildProductWhere does not require listings by default', () => {
   const where = buildProductWhere({});
 
-  assert.equal(where.listings.some.store.status, 'APPROVED');
+  assert.equal('listings' in where, false);
+  assert.equal(where.isActive, true);
 });
 
 test('normalizeSort defaults unknown sort values to newest', () => {
@@ -101,8 +102,8 @@ test('publicListingWhere only allows ACTIVE status', () => {
   assert.equal(publicListingWhere().status, 'ACTIVE');
 });
 
-test('buildProductWhere uses visible statuses when no sellable filter is set', () => {
-  const where = buildProductWhere({});
+test('buildProductWhere uses visible statuses when a listing filter is set', () => {
+  const where = buildProductWhere({}, { storeId: 's1' });
 
   assert.deepEqual(where.listings.some.status, { in: ['ACTIVE', 'UNAVAILABLE'] });
 });

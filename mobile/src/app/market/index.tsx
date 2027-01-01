@@ -17,7 +17,6 @@ import {
   ChevronLeft,
   ChevronRight,
   FileText,
-  FileSpreadsheet,
   PackageSearch,
   Phone,
   Printer,
@@ -27,7 +26,6 @@ import {
 } from 'lucide-react-native';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
-import * as FileSystem from 'expo-file-system/legacy';
 import { MarketFilterModal } from '../../features/market/MarketFilterModal';
 import { ProductCard } from '../../features/market/ProductCard';
 import { MARKET_TEXTS } from '../../features/market/texts';
@@ -38,12 +36,10 @@ import {
   type MarketListParams,
   type MarketProductCard,
 } from '../../core/network/market';
-import { useAuth } from '../../core/auth/AuthContext';
-import { api } from '../../core/network/api';
 import { useDesignTokens } from '../../core/theme/useDesignTokens';
 
 type LoadMode = 'initial' | 'refresh' | 'more';
-type StoreSort = 'cheapest' | 'expensive';
+type StoreSort = 'newest' | 'cheapest' | 'expensive';
 
 const SORT_OPTIONS: { key: StoreSort; label: string }[] = [
   { key: 'cheapest', label: 'ارزان‌ترین' },
@@ -107,14 +103,13 @@ function buildProformaInvoiceHtml(
 
 export default function MarketScreen() {
   const router = useRouter();
-  const { user } = useAuth();
   const { isRTL } = useDesignTokens();
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
   const navBottom = Math.max(insets.bottom, 12);
   const listBottomPadding = navBottom + 84;
 
-  const [sort, setSort] = useState<StoreSort>('cheapest');
+  const [sort, setSort] = useState<StoreSort>('newest');
   const [brand, setBrand] = useState('');
   const [items, setItems] = useState<MarketProductCard[]>([]);
   const [hasMore, setHasMore] = useState(false);
@@ -188,23 +183,6 @@ export default function MarketScreen() {
     setItems([]);
     void loadPage(1, 'initial');
   }, [loadPage]);
-
-  const downloadExcel = async () => {
-    try {
-      const response = await api.get('/market/admin/stores/export', { responseType: 'blob' });
-      const blob = response.data;
-      const reader = new FileReader();
-      reader.onloadend = async () => {
-        const base64 = (reader.result as string).split(',')[1];
-        const target = `${FileSystem.cacheDirectory}market-export.xlsx`;
-        await FileSystem.writeAsStringAsync(target, base64, { encoding: FileSystem.EncodingType.Base64 });
-        if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(target);
-      };
-      reader.readAsDataURL(blob);
-    } catch {
-      Alert.alert('دانلود اکسل', 'دانلود ناموفق بود');
-    }
-  };
 
   const printCart = async () => {
     try {
@@ -388,17 +366,6 @@ export default function MarketScreen() {
           <User size={20} color={TOROB.textSecondary} />
           <Text style={styles.navLabel}>{MARKET_TEXTS.navMe}</Text>
         </Pressable>
-        {(user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN') && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="دانلود اکسل"
-            onPress={() => void downloadExcel()}
-            style={styles.navItem}
-          >
-            <FileSpreadsheet size={20} color={TOROB.textSecondary} />
-            <Text style={styles.navLabel}>دانلود اکسل</Text>
-          </Pressable>
-        )}
       </View>
 
       <MarketFilterModal
