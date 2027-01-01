@@ -42,7 +42,7 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: backend/package-lock.json
-      - run: npm ci
+      - run: npm ci --legacy-peer-deps
       - run: npm run check
       - name: Generate Prisma client
         run: npx prisma generate
