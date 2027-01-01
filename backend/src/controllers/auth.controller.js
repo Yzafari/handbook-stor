@@ -42,7 +42,8 @@ export const registerHandler = asyncHandler(async (req, res) => {
 });
 
 export const loginHandler = asyncHandler(async (req, res) => {
-  const authResult = await login({ ...req.body, platform: 'WEB' }, req);
+  const isMobile = String(req.body?.platform ?? '').toUpperCase() === 'MOBILE';
+  const authResult = await login({ ...req.body, platform: isMobile ? 'MOBILE' : 'WEB' }, req);
   
   const { accessToken, refreshToken, user } = authResult;
 
@@ -51,7 +52,9 @@ export const loginHandler = asyncHandler(async (req, res) => {
   }
 
   res.cookie(REFRESH_COOKIE, refreshToken, refreshCookieOptions());
-  return ok(res, { token: accessToken, user }, 'Logged in successfully');
+  // Native apps cannot read the httpOnly cookie, so they get the refresh token
+  // in the body when they identify themselves as mobile.
+  return ok(res, isMobile ? { token: accessToken, refreshToken, user } : { token: accessToken, user }, 'Logged in successfully');
 });
 
 export const refreshHandler = asyncHandler(async (req, res) => {

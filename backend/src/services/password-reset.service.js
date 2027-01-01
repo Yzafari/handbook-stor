@@ -183,17 +183,22 @@ export async function resetPassword({ token, newPassword } = {}, req = null) {
 }
 
 /**
- * SUPER_ADMIN-only recovery path for accounts without a usable email: issue a
- * one-time reset link that the super admin gives to the user out of band.
+ * Admin-assisted recovery for accounts without a usable email: ADMIN and
+ * SUPER_ADMIN can issue a one-time reset link and give it to the user out of
+ * band. Only SUPER_ADMIN can issue a link for another SUPER_ADMIN account.
  * The token is never stored in the audit log; the action is recorded instead.
  */
 export async function issuePasswordResetByAdmin({ actor, userId, req } = {}) {
-  if (!actor || actor.role !== 'SUPER_ADMIN') {
-    throw new AppError(403, 'FORBIDDEN', 'این عملیات فقط برای مدیر ارشد مجاز است');
+  const actorRole = String(actor?.role || '').toUpperCase();
+  if (!actor || !['ADMIN', 'SUPER_ADMIN'].includes(actorRole)) {
+    throw new AppError(403, 'FORBIDDEN', 'این عملیات فقط برای مدیران مجاز است');
   }
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) {
     throw new AppError(404, 'NOT_FOUND', 'کاربر یافت نشد');
+  }
+  if (String(user.role || '').toUpperCase() === 'SUPER_ADMIN' && actorRole !== 'SUPER_ADMIN') {
+    throw new AppError(403, 'FORBIDDEN', 'فقط مدیر ارشد می‌تواند رمز مدیر ارشد را بازیابی کند');
   }
   if (user.isActive === false) {
     throw new AppError(400, 'ACCOUNT_DISABLED', 'حساب کاربر غیرفعال است');

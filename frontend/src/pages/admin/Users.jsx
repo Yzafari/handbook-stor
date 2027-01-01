@@ -555,9 +555,10 @@ export default function Users() {
   } 
   };
 
-  // SUPER_ADMIN only: issue a one-time recovery link for users without email.
+  // ADMIN and SUPER_ADMIN: issue a one-time recovery link. The server stops an
+  // ordinary admin from resetting a SUPER_ADMIN account.
   const handleIssueResetLink = async (target) => {
-    if (!isSuperAdmin || !target?.id) return;
+    if (!target?.id) return;
     setResetLinkLoadingId(target.id);
     try {
       const data = await issuePasswordResetLink(target.id);
@@ -729,7 +730,7 @@ export default function Users() {
                             {row.isActive ? <UserX className="size-4" /> : <UserCheck className="size-4" />}
                           </button>
 
-                          {isSuperAdmin && !isSelf && row.isActive && (
+                          {!isSelf && row.isActive && !isProtectedSuperAdmin && (
                             <button
                               type="button"
                               disabled={resetLinkLoadingId === row.id}

@@ -53,6 +53,8 @@ export const loginSchema = {
   body: z.object({
     email,
     deviceId: z.string().trim().max(128).optional(),
+    // Mobile callers ask for a refresh token in the body instead of a cookie.
+    platform: z.enum(['WEB', 'MOBILE', 'web', 'mobile']).optional(),
     password: z
       .string({ required_error: 'رمز عبور الزامی است', invalid_type_error: 'رمز عبور نامعتبر است' })
       .min(1, 'رمز عبور الزامی است')

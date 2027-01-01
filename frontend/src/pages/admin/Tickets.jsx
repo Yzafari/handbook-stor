@@ -214,7 +214,11 @@ export default function Tickets() {
                   <p className="mt-1 flex flex-wrap items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
                     <span>شناسه تیکت: {selected.trackingCode || selected.id}</span>
                     <StatusPill status={selected.status} />
-                    {selected.user?.fullName || selected.user?.name ? <span>کاربر: {selected.user.fullName || selected.user.name}</span> : null}
+                    {selected.user?.fullName || selected.user?.name
+                      ? <span>کاربر: {selected.user.fullName || selected.user.name}</span>
+                      : selected.guestIdentifier
+                        ? <span>مهمان: <span dir="ltr">{selected.guestIdentifier}</span></span>
+                        : null}
                   </p>
                 </div>
               </div>
@@ -351,7 +355,8 @@ export default function Tickets() {
                     }}
                   >
                     <td className="px-4 py-3">
-                      {ticket.user?.fullName || ticket.user?.name || ticket.user?.email || ticket.user?.phoneNumber || '—'}
+                      {ticket.user?.fullName || ticket.user?.name || ticket.user?.email || ticket.user?.phoneNumber
+                        || (ticket.guestIdentifier ? `مهمان: ${ticket.guestIdentifier}` : '—')}
                     </td>
                     <td className="max-w-md px-4 py-3">
                       <p className="flex items-center gap-2 font-semibold">

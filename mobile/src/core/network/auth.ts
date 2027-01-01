@@ -37,8 +37,30 @@ async function phoneAuth(input: PhoneAuthInput): Promise<AuthUser> {
   return data.user;
 }
 
-export async function login(phoneNumber: string, password: string): Promise<AuthUser> {
-  return phoneAuth({ phoneNumber, password, mode: 'auto' });
+export async function login(identifier: string, password: string): Promise<AuthUser> {
+  const raw = identifier.trim();
+  // Admins and super admins may only have an email address.
+  if (raw.includes('@')) {
+    const response = await api.post('/auth/login', { email: raw.toLowerCase(), password, platform: 'MOBILE' });
+    const data = response.data?.data as (AuthResponse & { token?: string }) | undefined;
+    const accessToken = data?.accessToken || data?.token;
+    if (!accessToken || !data?.refreshToken || !data?.user) throw new Error('پاسخ ورود از سرور معتبر نیست');
+    setAccessToken(accessToken);
+    await saveRefreshToken(data.refreshToken);
+    await saveCachedUser(data.user);
+    return data.user;
+  }
+  return phoneAuth({ phoneNumber: raw.replace(/[\s-]+/g, ''), password, mode: 'auto' });
+}
+
+export async function getPasswordRecoveryStatus(): Promise<{ emailRecoveryEnabled?: boolean; adminAssisted?: boolean }> {
+  const response = await api.get('/auth/password-recovery/status');
+  return response.data?.data ?? {};
+}
+
+export async function requestPasswordReset(identifier: string): Promise<{ message?: string }> {
+  const response = await api.post('/auth/forgot-password', { identifier: identifier.trim() });
+  return response.data?.data ?? {};
 }
 
 export type RegisterInput = {

@@ -9,7 +9,7 @@ export type AccessState =
   | 'PLAN_ACTIVE'
   | 'EXPIRED_LIMITED';
 
-export const PUBLIC_AUTH_PATHS = ['/login', '/signup', '/passwordless-login', '/recovery'];
+export const PUBLIC_AUTH_PATHS = ['/login', '/signup', '/passwordless-login', '/recovery', '/forgot-password'];
 
 /** Screens that stay open when the trial/plan has ended. */
 export const RESTRICTED_ALLOWED_PATHS = [

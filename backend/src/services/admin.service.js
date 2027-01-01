@@ -378,6 +378,7 @@ export async function listSupportTickets(filters = {}) {
     { subject: { contains: filters.search, mode: 'insensitive' } },
     { message: { contains: filters.search, mode: 'insensitive' } },
     { trackingCode: { contains: filters.search, mode: 'insensitive' } },
+    { guestIdentifier: { contains: filters.search, mode: 'insensitive' } },
     { user: { email: { contains: filters.search, mode: 'insensitive' } } },
     { user: { name: { contains: filters.search, mode: 'insensitive' } } },
     { user: { phoneNumber: { contains: filters.search, mode: 'insensitive' } } },

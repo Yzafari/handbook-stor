@@ -15,7 +15,16 @@ async function seedUser({ phone, password, name, role, label }) {
   const passwordHash = await bcrypt.hash(password, 12);
   await prisma.user.upsert({
     where: { phoneNumber: cleanPhone },
-    update: {},
+    // Keep the configured admin credentials and role in sync so a seeded
+    // account can always sign in after the seed runs.
+    update: {
+      password: passwordHash,
+      role,
+      isActive: true,
+      identifier: cleanPhone,
+      failedLoginCount: 0,
+      lockedUntil: null,
+    },
     create: {
       phoneNumber: cleanPhone,
       identifier: cleanPhone,

@@ -434,12 +434,26 @@ test('the reset token payload has no raw password hash and uses a separate key',
   assert.throws(() => verifyAccessToken(token));
 });
 
-test('only SUPER_ADMIN can issue a recovery link, and the action is audited', async () => {
+test('ADMIN and SUPER_ADMIN can issue a recovery link, the action is audited, and ADMIN cannot reset a SUPER_ADMIN', async () => {
   reset();
   const user = await seedUser({ id: 'target-1', phoneNumber: '09121112222', email: null });
+  const superTarget = await seedUser({ id: 'target-super', phoneNumber: '09121113333', email: null, role: 'SUPER_ADMIN' });
 
+  // Ordinary users can be reset by any admin.
+  const adminIssued = await issuePasswordResetByAdmin({
+    actor: { id: 'admin-1', role: 'ADMIN' },
+    userId: user.id,
+  });
+  assert.match(adminIssued.resetUrl, /\/reset-password\?token=/);
+
+  // An ordinary ADMIN must not reset a SUPER_ADMIN account.
   await assert.rejects(
-    () => issuePasswordResetByAdmin({ actor: { id: 'admin-1', role: 'ADMIN' }, userId: user.id }),
+    () => issuePasswordResetByAdmin({ actor: { id: 'admin-1', role: 'ADMIN' }, userId: superTarget.id }),
+    (error) => error.status === 403,
+  );
+  // A USER role cannot issue links at all.
+  await assert.rejects(
+    () => issuePasswordResetByAdmin({ actor: { id: 'user-1', role: 'USER' }, userId: user.id }),
     (error) => error.status === 403,
   );
   await assert.rejects(
@@ -453,10 +467,16 @@ test('only SUPER_ADMIN can issue a recovery link, and the action is audited', as
   });
   assert.match(issued.resetUrl, /\/reset-password\?token=/);
   assert.ok(new Date(issued.expiresAt).getTime() > Date.now());
+  const superIssued = await issuePasswordResetByAdmin({
+    actor: { id: 'super-1', role: 'SUPER_ADMIN' },
+    userId: superTarget.id,
+  });
+  assert.match(superIssued.resetUrl, /\/reset-password\?token=/);
 
-  const log = AUDIT.find((entry) => entry.action === 'PASSWORD_RESET_ISSUED');
+  const log = AUDIT.find((entry) => entry.action === 'PASSWORD_RESET_ISSUED' && entry.adminId === 'super-1');
   assert.ok(log, 'audit log written');
   assert.equal(log.adminId, 'super-1', 'actor recorded');
+  assert.ok(AUDIT.some((entry) => entry.action === 'PASSWORD_RESET_ISSUED' && entry.adminId === 'admin-1'), 'admin issue audited');
   assert.equal(JSON.parse(log.details).entityId, user.id);
   assert.equal(log.details.includes('reset-password?token='), false, 'token never written to the audit log');
 

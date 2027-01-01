@@ -92,6 +92,7 @@ export function normalizeTicket(raw) {
     category: raw.category || '',
     priority: raw.priority || '',
     user: raw.user || null,
+    guestIdentifier: raw.guestIdentifier || raw.guest_identifier || null,
     unreadCount: Number(raw.unreadCount) || 0,
     lastMessageSummary: raw.lastMessageSummary || last?.text?.slice(0, 140) || '',
     messages,

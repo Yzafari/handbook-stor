@@ -8,6 +8,7 @@ import { getErrorMessage } from '../../utils/api';
 import Button from '../ui/Button';
 import Input from '../ui/Input';
 import Toast from '../ui/Toast';
+import SupportTicketForm from './SupportTicketForm';
 
 const LOCKED_MESSAGE =
   'حساب شما به دلیل تلاش‌های ناموفق متعدد موقتاً قفل شده است. لطفاً پس از ۱۵ دقیقه دوباره تلاش کنید.';
@@ -18,6 +19,7 @@ export default function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [serverError, setServerError] = useState('');
   const [toast, setToast] = useState(null);
+  const [showTicket, setShowTicket] = useState(false);
 
   const {
     register,
@@ -114,6 +116,21 @@ export default function LoginForm() {
           ثبت‌نام کنید
         </Link>
       </p>
+
+      <div className="border-t border-gray-100 pt-3">
+        <button
+          type="button"
+          onClick={() => setShowTicket((value) => !value)}
+          className="w-full text-center text-xs font-medium text-brand-600 hover:text-brand-700"
+        >
+          مشکلی در ورود دارید؟ ارسال تیکت به ادمین و مدیر ارشد
+        </button>
+        {showTicket && (
+          <div className="mt-3">
+            <SupportTicketForm onClose={() => setShowTicket(false)} />
+          </div>
+        )}
+      </div>
     </form>
   );
 }
