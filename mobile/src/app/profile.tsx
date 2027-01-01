@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  DeviceEventEmitter,
   FlatList,
   Image,
   Linking,
@@ -92,6 +93,16 @@ export default function ProfileScreen() {
       .catch(() => {});
     return () => { active = false; };
   }, [user?.id]);
+
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener('notification-unread-changed', (count: any) => {
+      if (typeof count === 'number') {
+        if (count >= 0) setUnreadNotifications(count);
+        else setUnreadNotifications((current) => Math.max(0, current - 1));
+      }
+    });
+    return () => sub.remove();
+  }, []);
 
   useFocusEffect(useCallback(() => loadUnread(), [loadUnread]));
 

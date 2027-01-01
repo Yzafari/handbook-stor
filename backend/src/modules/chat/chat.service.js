@@ -295,6 +295,11 @@ export async function sendPublicMessage({ userId, payload = {}, db = prisma }) {
   });
 
   try {
+    const sender = await db.user.findUnique({
+      where: { id: userId },
+      select: { role: true },
+    }).catch(() => null);
+    const isAdminSender = sender?.role === 'ADMIN' || sender?.role === 'SUPER_ADMIN';
     const members = await db.conversationMember.findMany({
       where: {
         conversationId,
@@ -309,7 +314,9 @@ export async function sendPublicMessage({ userId, payload = {}, db = prisma }) {
       const isMentioned = mentions.includes(member.userId);
       await createNotification({
         userId: member.userId,
-        type: isMentioned ? 'CHAT_MENTION' : 'PUBLIC_CHAT_MESSAGE',
+        type: isMentioned
+          ? 'CHAT_MENTION'
+          : (isAdminSender ? 'CHAT_MESSAGE' : 'PUBLIC_CHAT_MESSAGE'),
         title: isMentioned
           ? `${senderName} شما را در گفت‌وگوی همکاران صدا زد`
           : 'پیام جدید در گفت‌وگوی همکاران',
@@ -317,6 +324,9 @@ export async function sendPublicMessage({ userId, payload = {}, db = prisma }) {
           ? 'در گفت‌وگوی عمومی همکاران به شما اشاره شد.'
           : `${senderName} پیام جدیدی در گفت‌وگوی عمومی ارسال کرد.`,
         link: '/chat',
+        targetType: 'PUBLIC_CHAT',
+        targetId: message.id,
+        metadata: { conversationId },
       });
     }
   } catch (error) {

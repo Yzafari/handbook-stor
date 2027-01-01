@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { MessageCirclePlus, ShieldCheck, Users } from 'lucide-react';
 
 import Button from '../components/ui/Button.jsx';
@@ -21,6 +21,8 @@ const GROUP_RULES =
 
 export default function ColleagueChat() {
   const { user } = useAuth();
+  const location = useLocation();
+  const highlightMessageId = location?.state?.highlightMessageId;
   const toast = useToast();
   const isAdmin = ['ADMIN', 'SUPER_ADMIN'].includes(String(user?.role || '').toUpperCase());
 
@@ -149,6 +151,7 @@ export default function ColleagueChat() {
             canWrite={info.canWrite}
             canModerate={isAdmin}
             isClosed={false}
+            highlightMessageId={highlightMessageId}
           />
         </section>
       )}

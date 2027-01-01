@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useLocation } from 'react-router-dom';
 import { ArrowRight, MessageCircle, UserPlus, Users } from 'lucide-react';
 
 import Button from '../components/ui/Button.jsx';
@@ -36,6 +36,8 @@ const inputClass =
 
 export default function ProjectDetail() {
   const { id } = useParams();
+  const location = useLocation();
+  const highlightMessageId = location?.state?.highlightMessageId;
   const toast = useToast();
   const { user } = useAuth();
 
@@ -371,6 +373,7 @@ export default function ProjectDetail() {
               isClosed={Boolean(membership.isClosed ?? project.conversation?.isClosed)}
               canWrite={Boolean(membership.canSend ?? !membership.isClosed)}
               canModerate={canManageMembers}
+              highlightMessageId={highlightMessageId}
             />
             <div className="flex justify-end">
               <Button type="button" variant="outline" loading={conversationBusy} onClick={handleLeave} className="text-xs">

@@ -5,6 +5,8 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import api, { getErrorMessage } from '../utils/api';
+import { PROVINCES } from '../constants/provinces.js';
+import { JOB_ROLES } from '../constants/jobRoles.js';
 import { fetchMySubscription } from '../services/subscription.service.js';
 import { formatJalaliDate } from '../utils/format.js';
 import { useAuth } from '../context/AuthContext';
@@ -130,13 +132,21 @@ export default function Profile() {
     api.get('/v1/users/me/dashboard')
       .then((res) => { if (active) setUnreadNotifications(Number(res?.data?.data?.unreadNotifications) || 0); })
       .catch(() => {});
-    const onUnreadChange = (event) => {
+    const onTicketUnreadChange = (event) => {
       if (typeof event?.detail === 'number') setUnreadTickets(event.detail);
     };
-    window.addEventListener('ticket-unread-changed', onUnreadChange);
+    const onNotificationUnreadChange = (event) => {
+      if (typeof event?.detail === 'number') {
+        if (event.detail >= 0) setUnreadNotifications(event.detail);
+        else setUnreadNotifications((current) => Math.max(0, current - 1));
+      }
+    };
+    window.addEventListener('ticket-unread-changed', onTicketUnreadChange);
+    window.addEventListener('notification-unread-changed', onNotificationUnreadChange);
     return () => {
       active = false;
-      window.removeEventListener('ticket-unread-changed', onUnreadChange);
+      window.removeEventListener('ticket-unread-changed', onTicketUnreadChange);
+      window.removeEventListener('notification-unread-changed', onNotificationUnreadChange);
     };
   }, []);
 
@@ -399,6 +409,32 @@ export default function Profile() {
               />
               {profileErrors.chatAlias && <p className="text-xs text-red-600 mt-1">{profileErrors.chatAlias.message}</p>}
               <p className="mt-1 text-xs text-gray-500">همکاران با نوشتن @نام‌اختصاری شما را در گفت‌وگو صدا می‌زنند.</p>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700">استان محل فعالیت</label>
+              <select
+                value={user?.province || ""}
+                onChange={(e) => onUpdateProfile({ province: e.target.value || null })}
+                className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-indigo-500 focus:ring-indigo-500"
+              >
+                <option value="">انتخاب استان</option>
+                {PROVINCES.map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700">سمت شغلی</label>
+              <select
+                value={user?.jobRole || ""}
+                onChange={(e) => onUpdateProfile({ jobRole: e.target.value || null })}
+                className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-indigo-500 focus:ring-indigo-500"
+              >
+                <option value="">انتخاب سمت</option>
+                {JOB_ROLES.map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
             </div>
             <button type="submit" disabled={profileSubmitting} className="px-4 py-2 bg-indigo-600 text-white text-sm rounded-lg hover:bg-indigo-700 disabled:opacity-50">
               {profileSubmitting ? 'در حال ذخیره...' : 'ذخیره تغییرات'}

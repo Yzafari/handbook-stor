@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Paperclip, Send, ShieldCheck, Trash2, Users } from 'lucide-react-native';
 
 import { AppScreen } from '../features/common/AppScreen';
@@ -79,6 +79,7 @@ function ChatScreenInner() {
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [messagesLoading, setMessagesLoading] = useState(false);
+  const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
   const [messagesError, setMessagesError] = useState('');
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -93,6 +94,8 @@ function ChatScreenInner() {
 
   const scrollRef = useRef<ScrollViewInstance>(null);
   const leaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const params = useLocalSearchParams<{ highlightMessageId?: string | string[] }>();
+  const highlightMessageId = Array.isArray(params.highlightMessageId) ? params.highlightMessageId[0] : params.highlightMessageId;
 
   const loadInfo = useCallback(async () => {
     setInfoLoading(true);
@@ -123,7 +126,8 @@ function ChatScreenInner() {
   }, []);
 
   const loadOlder = useCallback(async () => {
-    if (!nextCursor) return;
+    if (!nextCursor || loadingOlderMessages) return;
+    setLoadingOlderMessages(true);
     try {
       const result = await getPublicMessages({ cursor: nextCursor, limit: 30 });
       setMessages((current) => {
@@ -134,8 +138,10 @@ function ChatScreenInner() {
       setHasMore(result.hasMore);
     } catch (error) {
       setMessagesError(chatErrorMessage(error, 'دریافت پیام‌های قدیمی‌تر ناموفق بود.'));
+    } finally {
+      setLoadingOlderMessages(false);
     }
-  }, [nextCursor]);
+  }, [nextCursor, loadingOlderMessages]);
 
   const loadMembers = useCallback(async () => {
     setMembersLoading(true);
@@ -171,6 +177,13 @@ function ChatScreenInner() {
     if (info?.canRead) void loadMessages();
     else setMessages([]);
   }, [info?.canRead, loadMessages]);
+
+  useEffect(() => {
+    if (!highlightMessageId) return;
+    if (messages.some((item) => item.id === highlightMessageId)) return;
+    if (!hasMore || loadingOlderMessages || messagesLoading) return;
+    void loadOlder();
+  }, [highlightMessageId, messages, hasMore, loadingOlderMessages, messagesLoading, loadOlder]);
 
   useEffect(() => {
     if (view === 'members' && isAdmin) void loadMembers();
@@ -497,6 +510,11 @@ function ChatScreenInner() {
                 <Text style={{ color: ui.accent, fontWeight: '800', fontSize: 13 }}>دریافت پیام‌های قدیمی‌تر</Text>
               </Pressable>
             )}
+            {highlightMessageId && !messagesLoading && !loadingOlderMessages && !hasMore && !messages.some((item) => item.id === highlightMessageId) && (
+              <Text style={{ color: ui.muted, textAlign, marginBottom: 8, fontSize: 13 }}>
+                پیام مورد نظر یافت نشد.
+              </Text>
+            )}
             {messagesLoading && renderedMessages.length === 0 ? (
               <ActivityIndicator color={ui.accent} style={{ marginTop: 20 }} />
             ) : renderedMessages.length === 0 ? (
@@ -508,9 +526,19 @@ function ChatScreenInner() {
                 const mine = message.sender?.id === user?.id;
                 const deleted = message.isDeleted || Boolean(message.deletedAt);
                 const files = Array.isArray(message.attachments) ? message.attachments : [];
+                const highlighted = !!highlightMessageId && message.id === highlightMessageId;
                 return (
-                  <View key={message.id} style={[styles.bubbleRow, { justifyContent: mine ? 'flex-start' : 'flex-end' }]}>
-                    <View style={[styles.bubble, { backgroundColor: mine ? ui.accentSoft : ui.surface, borderColor: ui.border }]}>
+                  <View
+                    key={message.id}
+                    onLayout={(event) => {
+                      const y = event.nativeEvent.layout.y;
+                      if (highlighted && scrollRef.current) {
+                        setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, y - 80), animated: true }), 50);
+                      }
+                    }}
+                    style={[styles.bubbleRow, { justifyContent: mine ? 'flex-start' : 'flex-end' }, highlighted ? { backgroundColor: ui.accentSoft, borderRadius: 12, padding: 4 } : null]}
+                  >
+                    <View style={[styles.bubble, { backgroundColor: mine ? ui.accentSoft : ui.surface, borderColor: highlighted ? ui.accent : ui.border, borderWidth: highlighted ? 2 : 1 }]}>
                       <View style={[styles.bubbleHeader, { flexDirection: rowDirection }]}>
                         <Text style={{ color: ui.muted, fontSize: 12, fontWeight: '800', textAlign }}>
                           {message.sender?.name || 'کاربر'}

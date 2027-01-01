@@ -1411,6 +1411,9 @@ export async function sendConversationMessage({
           ? 'در گفت‌وگوی پروژه به شما اشاره شد.'
           : `${senderName} پیام جدیدی در گفت‌وگو ارسال کرد.`,
         link: `/projects/${projectId}`,
+        targetType: 'PRIVATE_CHAT',
+        targetId: message.id,
+        metadata: { projectId, conversationId },
       });
     }
   } catch (error) {

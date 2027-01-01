@@ -20,6 +20,7 @@ import {
   ShoppingCart,
   Store,
   Link2,
+  Megaphone,
   MessageCircle,
   Ticket,
   Users,
@@ -148,6 +149,11 @@ const ADMIN_NAVIGATION = [
     to: '/admin/tickets',
     label: 'تیکت‌های پشتیبانی',
     icon: Ticket
+  },
+  {
+    to: '/admin/targeted-notifications',
+    label: 'اعلان هدفمند',
+    icon: Megaphone
   },
   {
     to: '/admin/services',

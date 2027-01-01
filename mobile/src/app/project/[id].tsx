@@ -89,7 +89,8 @@ function statusLabel(status: ProjectStatus): string {
 }
 
 export default function ProjectDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, highlightMessageId: highlightParam } = useLocalSearchParams<{ id: string; highlightMessageId?: string | string[] }>();
+  const highlightMessageId = Array.isArray(highlightParam) ? highlightParam[0] : highlightParam;
   const projectId = typeof id === 'string' ? id : '';
 
   const { isDark, textAlign, rowDirection } = useDesignTokens();
@@ -653,6 +654,13 @@ export default function ProjectDetailScreen() {
     }
   }, [conversationStatus, loadConversationMessages]);
 
+  useEffect(() => {
+    if (!highlightMessageId) return;
+    if (messages.some((item) => item.id === highlightMessageId)) return;
+    if (!hasMoreMessages || messagesLoading || olderMessagesLoading) return;
+    void loadOlderMessages();
+  }, [highlightMessageId, messages, hasMoreMessages, messagesLoading, olderMessagesLoading, loadOlderMessages]);
+
   // همگام‌سازی زنده پیام‌های پروژه با WebSocket (وب و موبایل)
   useEffect(() => {
     if (!projectId || conversationStatus !== 'ACTIVE') return undefined;
@@ -1177,6 +1185,18 @@ export default function ProjectDetailScreen() {
                           </Pressable>
                         )}
 
+                        {highlightMessageId && !messagesLoading && !olderMessagesLoading && !hasMoreMessages && !messages.some((item) => item.id === highlightMessageId) && (
+                          <Text
+                            style={{
+                              color: ui.muted,
+                              textAlign: 'center',
+                              paddingVertical: 8,
+                            }}
+                          >
+                            پیام مورد نظر یافت نشد.
+                          </Text>
+                        )}
+
                         {messages.length === 0 && !conversationError ? (
                           <Text
                             style={{
@@ -1204,12 +1224,21 @@ export default function ProjectDetailScreen() {
                               }
                             }}
                           >
-                            {messages.map((message) => (
+                            {messages.map((message) => {
+                              const highlighted = !!highlightMessageId && message.id === highlightMessageId;
+                              return (
                               <View
                                 key={message.id}
+                                onLayout={(event) => {
+                                  const y = event.nativeEvent.layout.y;
+                                  if (highlighted && messagesScrollRef.current) {
+                                    setTimeout(() => messagesScrollRef.current?.scrollTo({ y: Math.max(0, y - 80), animated: true }), 50);
+                                  }
+                                }}
                                 style={[
                                   styles.messageItem,
                                   { borderBottomColor: ui.border },
+                                  highlighted ? { backgroundColor: ui.accentSoft, borderRadius: 12, borderWidth: 1, borderColor: ui.accent, padding: 8 } : null,
                                 ]}
                               >
                                 <View
@@ -1317,7 +1346,8 @@ export default function ProjectDetailScreen() {
                                   </Text>
                                 )}
                               </View>
-                            ))}
+                            );
+                          })}
                           </ScrollView>
                         )}
                       </>

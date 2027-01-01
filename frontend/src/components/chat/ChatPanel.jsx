@@ -57,6 +57,7 @@ export default function ChatPanel({
   canModerate = false,
   canWrite = true,
   onMessagesChanged,
+  highlightMessageId,
 }) {
   const toast = useToast();
   const [messages, setMessages] = useState([]);
@@ -161,6 +162,18 @@ export default function ChatPanel({
   useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
   }, [messages.length]);
+
+  useEffect(() => {
+    if (!highlightMessageId || !listRef.current) return;
+    const target = listRef.current.querySelector(`[data-message-id="${highlightMessageId}"]`);
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const timer = window.setTimeout(() => {
+        target.classList.remove('ring-2', 'ring-amber-400');
+      }, 3000);
+      return () => window.clearTimeout(timer);
+    }
+  }, [messages, highlightMessageId]);
 
   const loadOlder = async () => {
     if (!nextCursor || loadingOlder) return;
@@ -382,16 +395,20 @@ export default function ChatPanel({
         ) : (
           messages.map((message) => {
             const mine = message.sender?.id === currentUser?.id;
+            const highlighted = highlightMessageId && message.id === highlightMessageId;
             const deleted = message.isDeleted || message.deletedAt;
             const attachmentList = Array.isArray(message.attachments) ? message.attachments : [];
             const isMentioned = currentUser?.id && (message.mentions || []).includes(currentUser.id);
             return (
               <div
                 key={message.id}
+                data-message-id={message.id}
                 className={`rounded-xl p-3 ${
-                  isMentioned
-                    ? 'bg-violet-50 dark:bg-violet-950/30'
-                    : 'bg-slate-50 dark:bg-slate-800/60'
+                  highlighted
+                    ? 'bg-amber-50 ring-2 ring-amber-400 dark:bg-amber-950/30'
+                    : isMentioned
+                      ? 'bg-violet-50 dark:bg-violet-950/30'
+                      : 'bg-slate-50 dark:bg-slate-800/60'
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">

@@ -208,7 +208,7 @@ export async function getDashboard(userId) {
     prisma.payment.count({ where: { userId, status: PaymentStatus.SUCCESS } }),
     prisma.payment.aggregate({ where: { userId, status: PaymentStatus.SUCCESS }, _sum: { amountToman: true } }),
     prisma.payment.count({ where: { userId, status: PaymentStatus.SUCCESS, amountToman: null } }),
-    prisma.notification.count({ where: { userId, readAt: null } }),
+    prisma.notification.count({ where: { userId, isRead: false } }),
   ]);
   const totalPayments = paymentCount;
   // Historical payments with an unknown currency unit are intentionally excluded.
@@ -261,7 +261,7 @@ export async function listPayments(userId, page = 1, limit = 10) {
 export async function listNotifications(userId, page = 1, limit = 10) {
   const skip = (page - 1) * limit;
 
-  const [notifications, total] = await Promise.all([
+  const [notifications, total, unreadCount] = await Promise.all([
     prisma.notification.findMany({
       where: { userId },
       orderBy: { createdAt: 'desc' },
@@ -269,9 +269,16 @@ export async function listNotifications(userId, page = 1, limit = 10) {
       take: limit,
     }),
     prisma.notification.count({ where: { userId } }),
+    prisma.notification.count({ where: { userId, isRead: false } }),
   ]);
 
-  return { data: notifications, meta: { page, limit, total, totalPages: Math.ceil(total / limit) } };
+  // Keep `readAt` and `isRead` in sync for older clients.
+  const data = notifications.map((item) => ({
+    ...item,
+    isRead: item.isRead || Boolean(item.readAt),
+  }));
+
+  return { data, meta: { page, limit, total, totalPages: Math.ceil(total / limit), unreadCount } };
 }
 
 export async function markNotificationRead(userId, notificationId) {
@@ -285,21 +292,36 @@ export async function markNotificationRead(userId, notificationId) {
   });
 
   if (!notification) throw new AppError(404, 'NOT_FOUND', 'اعلان یافت نشد');
-  if (notification.readAt) return notification;
 
-  const readAt = new Date();
-  const updated = await prisma.notification.updateMany({
-    where: { id, userId, readAt: null },
-    data: { readAt },
-  });
+  let updatedCount = 0;
+  let readAt = notification.readAt ?? new Date();
+  if (!notification.isRead && !notification.readAt) {
+    readAt = new Date();
+    const updated = await prisma.notification.updateMany({
+      where: { id, userId, isRead: false },
+      data: { isRead: true, readAt },
+    });
+    updatedCount = updated.count;
+  } else if (!notification.isRead && notification.readAt) {
+    await prisma.notification.updateMany({
+      where: { id, userId },
+      data: { isRead: true },
+    });
+    updatedCount = 1;
+    readAt = notification.readAt;
+  }
+
   const fresh = await prisma.notification.findFirst({ where: { id, userId } });
-  if (updated.count > 0) {
+  if (updatedCount > 0) {
     try {
       const { publishToUser } = await import('./realtime.service.js');
       publishToUser(userId, 'notification.read', { id, readAt: fresh?.readAt ?? readAt });
     } catch { /* realtime optional */ }
   }
-  return fresh ?? notification;
+
+  const unreadCount = await prisma.notification.count({ where: { userId, isRead: false } });
+  const result = fresh ?? notification;
+  return { ...result, isRead: true, readAt: result.readAt ?? readAt, unreadCount };
 }
 
 function encodeNotificationCursor(value) {
@@ -320,7 +342,7 @@ function decodeNotificationCursor(cursor) {
 }
 
 const NOTIFICATION_SELECT = {
-  id: true, userId: true, title: true, body: true, type: true, link: true,
+  id: true, userId: true, title: true, body: true, type: true, targetType: true, targetId: true, metadata: true, link: true, isRead: true,
   readAt: true, createdAt: true, updatedAt: true, campaignId: true, subscriptionId: true,
 };
 
@@ -357,8 +379,8 @@ export async function markNotificationsRead(userId, { ids, all } = {}) {
   const readAt = new Date();
   if (all === true) {
     const result = await prisma.notification.updateMany({
-      where: { userId, readAt: null },
-      data: { readAt },
+      where: { userId, isRead: false },
+      data: { isRead: true, readAt },
     });
     if (result.count > 0) {
       try {
@@ -366,17 +388,17 @@ export async function markNotificationsRead(userId, { ids, all } = {}) {
         publishToUser(userId, 'notification.read', { all: true, readAt });
       } catch { /* realtime optional */ }
     }
-    return { updated: result.count, all: true, readAt };
+    return { updated: result.count, all: true, readAt, unreadCount: 0 };
   }
 
   const uniqueIds = [...new Set((ids || []).map(Number).filter((id) => Number.isInteger(id) && id > 0))];
   if (!uniqueIds.length) throw new AppError(400, 'VALIDATION_ERROR', 'شناسه اعلان معتبر نیست');
   const result = await prisma.notification.updateMany({
-    where: { userId, id: { in: uniqueIds }, readAt: null },
-    data: { readAt },
+    where: { userId, id: { in: uniqueIds }, isRead: false },
+    data: { isRead: true, readAt },
   });
   const changed = await prisma.notification.findMany({
-    where: { userId, id: { in: uniqueIds }, readAt },
+    where: { userId, id: { in: uniqueIds }, isRead: true },
     select: { id: true },
   });
   const changedIds = changed.map((item) => item.id);
@@ -386,7 +408,8 @@ export async function markNotificationsRead(userId, { ids, all } = {}) {
       publishToUser(userId, 'notification.read', { ids: changedIds, readAt });
     } catch { /* realtime optional */ }
   }
-  return { updated: result.count, ids: changedIds, readAt };
+  const unreadCount = await prisma.notification.count({ where: { userId, isRead: false } });
+  return { updated: result.count, ids: changedIds, readAt, unreadCount };
 }
 
 // Evidence-only receipts. APP_RECEIVED and OPENED are recorded only when the

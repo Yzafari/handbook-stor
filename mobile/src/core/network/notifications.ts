@@ -7,6 +7,10 @@ export type NotificationItem = {
   title: string;
   body: string;
   type: string;
+  targetType?: string | null;
+  targetId?: string | null;
+  metadata?: any;
+  isRead?: boolean;
   readAt: string | null;
   createdAt: string;
 };

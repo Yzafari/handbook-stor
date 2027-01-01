@@ -226,14 +226,25 @@ export default function DashboardLayout() {
       if (event === 'notification.created') {
         setUnreadCount((current) => current + 1);
         const title = payload?.title || 'اعلان جدید';
-        if (['PUBLIC_CHAT_MESSAGE', 'CHAT_MENTION', 'PROJECT_MESSAGE'].includes(payload?.type)) {
+        if (['PUBLIC_CHAT_MESSAGE', 'CHAT_MENTION', 'PROJECT_MESSAGE', 'CHAT_MESSAGE'].includes(payload?.type)) {
           toast.info(title);
         }
+      } else if (event === 'notification.read') {
+        if (payload?.all) setUnreadCount(0);
+        else if (Array.isArray(payload?.ids)) setUnreadCount((current) => Math.max(0, current - payload.ids.length));
       }
     });
+    const onNotificationUnreadChange = (event) => {
+      if (typeof event?.detail === 'number') {
+        if (event.detail >= 0) setUnreadCount(event.detail);
+        else setUnreadCount((current) => Math.max(0, current - 1));
+      }
+    };
+    window.addEventListener('notification-unread-changed', onNotificationUnreadChange);
     return () => {
       unsubscribe();
       unsubscribeRoom(room);
+      window.removeEventListener('notification-unread-changed', onNotificationUnreadChange);
     };
   }, [user?.id, toast]);
 

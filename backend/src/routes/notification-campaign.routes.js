@@ -6,12 +6,13 @@ import {
   sendNowCampaign,
   cancelCampaign,
   listCampaigns,
+  previewAudience,
   getCampaignDetail,
   listDeliveries,
   getCampaignReport,
 } from '../services/notification-campaign.service.js';
 import { validate } from '../middlewares/validation.middleware.js';
-import { createNotificationCampaignSchema, updateNotificationCampaignSchema, scheduleNotificationCampaignSchema, listNotificationCampaignsQuerySchema } from '../validators/notification-campaign.validator.js';
+import { createNotificationCampaignSchema, updateNotificationCampaignSchema, scheduleNotificationCampaignSchema, listNotificationCampaignsQuerySchema, audienceSchema } from '../validators/notification-campaign.validator.js';
 import { authenticate } from '../middlewares/auth.middleware.js';
 import { z } from 'zod';
 import { authorizeRoles } from '../middlewares/role.middleware.js';
@@ -51,6 +52,20 @@ router.post(
 router.post(
   '/:id/send-now',
   sendNowCampaign,
+);
+
+// Preview audience count
+router.post(
+  '/preview',
+  validate({ body: z.object({ audience: audienceSchema }) }),
+  async (req, res, next) => {
+    try {
+      const result = await previewAudience(req.user, req.body.audience);
+      return res.json({ success: true, data: result });
+    } catch (error) {
+      next(error);
+    }
+  },
 );
 
 // Cancel a campaign

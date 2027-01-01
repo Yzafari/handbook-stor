@@ -263,12 +263,19 @@ model Notification {
   title     String
   body      String
   type      String    @default("GENERAL")
+  targetType String?
+  targetId  String?
+  metadata  Json?
   link      String?
+  isRead    Boolean   @default(false)
   readAt    DateTime?
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   subscriptionId String?
   campaignId     String?
+  priority       String?   @default("NORMAL")
+  expiresAt      DateTime?
+  createdById    String?
   dedupeKey      String?   @unique
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -1427,6 +1434,8 @@ model NotificationCampaign {
   body           String
   type           String         @default("GENERAL")
   link           String?
+  priority       String?   @default("NORMAL")
+  expiresAt      DateTime?
   audience       Json
   status         CampaignStatus @default(DRAFT)
   scheduledAt    DateTime?

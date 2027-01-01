@@ -16,6 +16,8 @@ export const audienceSchema = z.object({
   mode: z.enum(['FILTER', 'USERS']).default('FILTER'),
   provinces: z.array(z.enum(PROVINCE_VALUES)).max(31).optional().default([]),
   jobRoles: z.array(z.enum(JOB_ROLE_VALUES)).max(20).optional().default([]),
+  excludeProvinces: z.array(z.enum(PROVINCE_VALUES)).max(31).optional().default([]),
+  excludeJobRoles: z.array(z.enum(JOB_ROLE_VALUES)).max(20).optional().default([]),
   userIds: z.array(z.string().trim().min(1).max(128)).max(1000).optional().default([]),
 }).superRefine((value, ctx) => {
   if (value.mode === 'USERS' && value.userIds.length === 0) {
@@ -30,7 +32,9 @@ export const createNotificationCampaignSchema = z.object({
   title: z.string().trim().min(1, 'عنوان اعلان الزامی است').max(120),
   body: z.string().trim().min(1, 'متن اعلان الزامی است').max(1000),
   type: z.string().trim().min(1).max(40).optional().default('GENERAL'),
+  priority: z.enum(['NORMAL', 'IMPORTANT', 'WARNING', 'CRITICAL']).optional().default('NORMAL'),
   link: z.preprocess(emptyToUndefined, internalLinkSchema.nullable().optional()),
+  expiresAt: z.preprocess(emptyToUndefined, z.coerce.date().optional()),
   audience: audienceSchema,
 });
 
@@ -38,7 +42,9 @@ export const updateNotificationCampaignSchema = z.object({
   title: z.string().trim().min(1).max(120).optional(),
   body: z.string().trim().min(1).max(1000).optional(),
   type: z.string().trim().min(1).max(40).optional(),
+  priority: z.enum(['NORMAL', 'IMPORTANT', 'WARNING', 'CRITICAL']).optional(),
   link: z.preprocess(emptyToUndefined, internalLinkSchema.nullable().optional()),
+  expiresAt: z.preprocess(emptyToUndefined, z.coerce.date().optional()),
   audience: audienceSchema.optional(),
 }).refine((value) => Object.keys(value).length > 0, { message: 'هیچ فیلدی برای به‌روزرسانی ارسال نشده است' });
 

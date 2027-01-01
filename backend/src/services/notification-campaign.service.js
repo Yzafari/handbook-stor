@@ -27,11 +27,13 @@ function normalizeAudienceInput(input = {}) {
   const mode = input.mode === 'USERS' ? 'USERS' : 'FILTER';
   const provinces = [...new Set((Array.isArray(input.provinces) ? input.provinces : []).filter((p) => PROVINCE_VALUES.includes(p)))];
   const jobRoles = [...new Set((Array.isArray(input.jobRoles) ? input.jobRoles : []).filter((r) => JOB_ROLE_VALUES.includes(r)))];
+  const excludeProvinces = [...new Set((Array.isArray(input.excludeProvinces) ? input.excludeProvinces : []).filter((p) => PROVINCE_VALUES.includes(p)))];
+  const excludeJobRoles = [...new Set((Array.isArray(input.excludeJobRoles) ? input.excludeJobRoles : []).filter((r) => JOB_ROLE_VALUES.includes(r)))];
   const userIds = [...new Set((Array.isArray(input.userIds) ? input.userIds : []).map((id) => String(id).trim()).filter(Boolean))];
   if (mode === 'USERS' && !userIds.length) {
     throw new AppError(400, 'VALIDATION_ERROR', 'برای هدف‌گیری کاربران مشخص، حداقل یک شناسه کاربر لازم است');
   }
-  return { mode, provinces, jobRoles: mode === 'FILTER' ? jobRoles : [], userIds: mode === 'USERS' ? userIds : [] };
+  return { mode, provinces, jobRoles: mode === 'FILTER' ? jobRoles : [], userIds: mode === 'USERS' ? userIds : [], excludeProvinces, excludeJobRoles };
 }
 
 export async function resolveActorScope(actorId) {
@@ -126,6 +128,8 @@ function buildAudienceWhere(audience, scope) {
     where.id = { in: audience.userIds };
     if (!scope.allProvinces) where.province = { in: scope.provinces };
     else if (audience.provinces.length) where.province = { in: audience.provinces };
+    if (audience.excludeProvinces.length) where.province = { ...(where.province || {}), notIn: audience.excludeProvinces };
+    if (audience.excludeJobRoles.length) where.jobRole = { notIn: audience.excludeJobRoles };
     return where;
   }
   if (!scope.allProvinces) {
@@ -133,7 +137,13 @@ function buildAudienceWhere(audience, scope) {
   } else if (audience.provinces.length) {
     where.province = { in: audience.provinces };
   }
+  if (audience.excludeProvinces.length) {
+    where.province = { ...(where.province || {}), notIn: audience.excludeProvinces };
+  }
   if (audience.jobRoles.length) where.jobRole = { in: audience.jobRoles };
+  if (audience.excludeJobRoles.length) {
+    where.jobRole = where.jobRole ? { ...where.jobRole, notIn: audience.excludeJobRoles } : { notIn: audience.excludeJobRoles };
+  }
   return where;
 }
 
@@ -145,9 +155,14 @@ async function resolveAudienceForActor(actorId, audienceInput) {
 
 export async function previewAudience(actor, audienceInput) {
   const { scope, audience, where } = await resolveAudienceForActor(actor.id, audienceInput);
-  const count = await prisma.user.count({ where });
+  const [count, sample] = await Promise.all([
+    prisma.user.count({ where }),
+    prisma.user.findMany({ where, take: 10, select: { id: true, name: true, province: true, jobRole: true } }),
+  ]);
   return {
     count,
+    matchedCount: count,
+    sample,
     audience,
     scope: { role: scope.actor.role, allProvinces: scope.allProvinces, provinces: scope.provinces },
   };
@@ -173,6 +188,8 @@ export async function createCampaign({ actor, body, req } = {}) {
       body: body.body,
       type: body.type || 'GENERAL',
       link: body.link || null,
+      priority: body.priority || 'NORMAL',
+      expiresAt: body.expiresAt ? new Date(body.expiresAt) : null,
       audience,
       status: 'DRAFT',
       createdById: actor.id,
@@ -190,6 +207,8 @@ export async function updateCampaign({ actor, id, body, req } = {}) {
   if (body.body !== undefined) data.body = body.body;
   if (body.type !== undefined) data.type = body.type;
   if (body.link !== undefined) data.link = body.link || null;
+  if (body.priority !== undefined) data.priority = body.priority;
+  if (body.expiresAt !== undefined) data.expiresAt = body.expiresAt ? new Date(body.expiresAt) : null;
   if (body.audience !== undefined) {
     const { audience } = await resolveAudienceForActor(actor.id, body.audience);
     data.audience = audience;
@@ -491,7 +510,10 @@ async function processCampaign(campaign, now) {
             body: campaign.body,
             type: campaign.type || 'GENERAL',
             link: campaign.link || null,
+            priority: campaign.priority || 'NORMAL',
+            expiresAt: campaign.expiresAt || null,
             campaignId: campaign.id,
+            createdById: campaign.createdById,
             dedupeKey,
           },
         });

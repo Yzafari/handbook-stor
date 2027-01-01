@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Bell, Check, RefreshCw } from 'lucide-react';
 
 import Button from '../components/ui/Button.jsx';
@@ -14,6 +15,7 @@ import { useNotificationsEnabled } from '../hooks/useNotificationsEnabled.js';
 export default function Notifications() {
   const toast = useToast();
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [notificationsEnabled] = useNotificationsEnabled();
   const [items, setItems] = useState([]);
   const [meta, setMeta] = useState({ page: 1, limit: 20, total: 0, totalPages: 1 });
@@ -46,6 +48,8 @@ export default function Notifications() {
     const unsubscribe = subscribeRealtime((event) => {
       if (event === 'notification.created' || event === 'realtime.reconnected') {
         load(page);
+      } else if (event === 'notification.read') {
+        load(page);
       }
     });
     return () => {
@@ -54,16 +58,72 @@ export default function Notifications() {
     };
   }, [user?.id, page, load]);
 
-  const handleRead = async (id) => {
-    setMarkingId(id);
-    try {
-      await markNotificationRead(id);
-      setItems((current) => current.map((item) => (item.id === id ? { ...item, readAt: new Date().toISOString() } : item)));
-    } catch (err) {
-      toast.error(getErrorMessage(err, 'علامت‌گذاری اعلان ناموفق بود.'));
-    } finally {
-      setMarkingId(null);
+  const resolveTargetType = (item) => {
+    if (item?.targetType) return item.targetType;
+    const type = String(item?.type || '').toUpperCase();
+    if (type.includes('CHAT') || type === 'PUBLIC_CHAT_MESSAGE' || type === 'CHAT_MESSAGE') return 'PUBLIC_CHAT';
+    if (type.includes('TICKET')) return 'TICKET';
+    if (type.includes('ORDER')) return 'MARKET_ORDER';
+    if (type.includes('SAFETY')) return 'SAFETY_VIDEO';
+    if (type.includes('PAYMENT')) return 'PAYMENT';
+    if (type === 'TARGETED_ALERT' || type === 'ADMIN_BROADCAST') return 'TARGETED_ALERT';
+    return 'GENERAL';
+  };
+
+  const navigateToTarget = (item) => {
+    const targetType = resolveTargetType(item);
+    const targetId = item?.targetId;
+    const meta = item?.metadata || {};
+    if (targetType === 'PUBLIC_CHAT') {
+      navigate('/chat', targetId ? { state: { highlightMessageId: targetId } } : undefined);
+    } else if (targetType === 'PRIVATE_CHAT') {
+      navigate(meta.projectId ? `/projects/${meta.projectId}` : '/projects', targetId ? { state: { highlightMessageId: targetId } } : undefined);
+    } else if (targetType === 'TICKET') {
+      navigate(targetId ? `/tickets/${targetId}` : '/tickets');
+    } else if (targetType === 'AD_REQUEST') {
+      navigate('/opportunities');
+    } else if (targetType === 'MARKET_ORDER') {
+      navigate(targetId ? `/user/orders/${targetId}` : '/market/orders');
+    } else if (targetType === 'SAFETY_VIDEO') {
+      navigate('/safety');
+    } else if (targetType === 'PAYMENT') {
+      navigate('/profile');
+    } else if (targetType === 'TARGETED_ALERT' || targetType === 'ADMIN_BROADCAST') {
+      navigate('/notifications');
+    } else {
+      navigate('/notifications');
     }
+  };
+
+  const handleOpen = async (item, event) => {
+    if (event) event.stopPropagation();
+    if (markingId === item.id) return;
+    const unread = !item.readAt && !item.isRead;
+
+    if (unread) {
+      setMarkingId(item.id);
+      const previousReadAt = item.readAt;
+      setItems((current) => current.map((n) => (n.id === item.id ? { ...n, readAt: new Date().toISOString(), isRead: true } : n)));
+      try {
+        const updated = await markNotificationRead(item.id);
+        setItems((current) => current.map((n) => (n.id === item.id ? { ...n, ...updated, readAt: updated?.readAt ?? n.readAt, isRead: true } : n)));
+        const nextCount = Number(updated?.unreadCount);
+        if (Number.isFinite(nextCount)) {
+          window.dispatchEvent(new CustomEvent('notification-unread-changed', { detail: nextCount }));
+        } else {
+          window.dispatchEvent(new CustomEvent('notification-unread-changed', { detail: -1 }));
+        }
+      } catch (err) {
+        setItems((current) => current.map((n) => (n.id === item.id ? { ...n, readAt: previousReadAt, isRead: !!previousReadAt } : n)));
+        toast.error(getErrorMessage(err, 'علامت‌گذاری اعلان ناموفق بود.'));
+        setMarkingId(null);
+        return;
+      } finally {
+        setMarkingId(null);
+      }
+    }
+
+    navigateToTarget(item);
   };
 
   const totalPages = Math.max(1, Number(meta.totalPages) || 1);
@@ -98,15 +158,14 @@ export default function Notifications() {
         <>
           <div className="space-y-2">
             {items.map((item) => {
-              const unread = !item.readAt;
+              const unread = !item.readAt && !item.isRead;
               return (
                 <article
                   key={item.id}
-                  className={`rounded-2xl border p-4 ${
-                    unread
-                      ? 'border-violet-200 bg-violet-50/60 dark:border-violet-900/60 dark:bg-violet-950/20'
-                      : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
-                  }`}
+                  onClick={() => handleOpen(item)}
+                  className={`cursor-pointer rounded-2xl border p-4 transition hover:opacity-95 ${unread
+                    ? 'border-violet-200 bg-violet-50/60 dark:border-violet-900/60 dark:bg-violet-950/20'
+                    : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'}`}
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
@@ -126,7 +185,7 @@ export default function Notifications() {
                         variant="outline"
                         className="text-xs"
                         loading={markingId === item.id}
-                        onClick={() => handleRead(item.id)}
+                        onClick={(e) => handleOpen(item, e)}
                       >
                         <Check className="size-3.5" /> خوانده شد
                       </Button>

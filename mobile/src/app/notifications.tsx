@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  DeviceEventEmitter,
   Pressable,
   StyleSheet,
   Text,
@@ -9,12 +10,14 @@ import {
 } from 'react-native';
 import { Bell, Check, CircleDot, RefreshCw } from 'lucide-react-native';
 import { AppScreen } from '../features/common/AppScreen';
+import { useRouter } from 'expo-router';
 import { useAppSettings } from '../core/settings/AppSettingsContext';
 import { useDesignTokens } from '../core/theme/useDesignTokens';
 import { getUi } from '../core/theme/gridhandUi';
 import { apiErrorMessage } from '../core/network/errors';
 import {
   getNotifications,
+  markNotificationRead,
   type NotificationItem,
   type NotificationPagination,
 } from '../core/network/notifications';
@@ -49,6 +52,8 @@ export default function NotificationsScreen() {
   const { t, language, notificationsEnabled } = useAppSettings();
   const { isDark, textAlign, rowDirection } = useDesignTokens();
   const ui = getUi(isDark);
+  const router = useRouter();
+  const [markingId, setMarkingId] = useState<number | null>(null);
 
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [pagination, setPagination] =
@@ -142,12 +147,78 @@ export default function NotificationsScreen() {
     }
   }, [pagination, loadingMore, t]);
 
+  const resolveTargetType = (item: NotificationItem) => {
+    if (item?.targetType) return item.targetType;
+    const type = String(item?.type || '').toUpperCase();
+    if (type.includes('CHAT') || type === 'PUBLIC_CHAT_MESSAGE' || type === 'CHAT_MESSAGE') return 'PUBLIC_CHAT';
+    if (type.includes('TICKET')) return 'TICKET';
+    if (type.includes('ORDER')) return 'MARKET_ORDER';
+    if (type.includes('SAFETY')) return 'SAFETY_VIDEO';
+    if (type.includes('PAYMENT')) return 'PAYMENT';
+    if (type === 'TARGETED_ALERT' || type === 'ADMIN_BROADCAST') return 'TARGETED_ALERT';
+    return 'GENERAL';
+  };
+
+  const handleOpen = useCallback(async (item: NotificationItem) => {
+    if (markingId === item.id) return;
+    const unread = !(item.isRead || item.readAt);
+    if (unread) {
+      setMarkingId(item.id);
+      setItems(previous =>
+        previous.map(entry =>
+          entry.id === item.id ? { ...entry, isRead: true, readAt: new Date().toISOString() } : entry
+        )
+      );
+      try {
+        const updated = await markNotificationRead(item.id);
+        setItems(previous =>
+          previous.map(entry =>
+            entry.id === item.id ? { ...entry, ...updated, isRead: true, readAt: updated?.readAt ?? entry.readAt } : entry
+          )
+        );
+        const nextCount = Number((updated as any)?.unreadCount);
+        if (Number.isFinite(nextCount)) {
+          DeviceEventEmitter.emit('notification-unread-changed', nextCount);
+        } else {
+          DeviceEventEmitter.emit('notification-unread-changed', -1);
+        }
+      } catch (requestError: unknown) {
+        setItems(previous =>
+          previous.map(entry =>
+            entry.id === item.id ? { ...entry, isRead: item.isRead, readAt: item.readAt } : entry
+          )
+        );
+      } finally {
+        setMarkingId(null);
+      }
+    }
+
+    const targetType = resolveTargetType(item);
+    const metadata = item.metadata || {};
+    if (targetType === 'PUBLIC_CHAT') {
+      router.push({ pathname: '/chat', params: item.targetId ? { highlightMessageId: item.targetId } : {} } as any);
+    } else if (targetType === 'PRIVATE_CHAT') {
+      router.push({ pathname: metadata?.projectId ? ('/project/' + metadata.projectId) : '/projects', params: item.targetId ? { highlightMessageId: item.targetId } : {} } as any);
+    } else if (targetType === 'TICKET') {
+      router.push((item.targetId ? ('/tickets/' + item.targetId) : '/tickets') as any);
+    } else if (targetType === 'MARKET_ORDER') {
+      router.push((item.targetId ? ('/user/orders/' + item.targetId) : '/market/orders') as any);
+    } else if (targetType === 'SAFETY_VIDEO') {
+      router.push('/safety');
+    } else if (targetType === 'PAYMENT') {
+      router.push('/profile');
+    } else if (targetType === 'AD_REQUEST') {
+      router.push('/opportunities');
+    }
+  }, [markingId, router]);
+
   const renderNotification = useCallback(
     ({ item }: { item: NotificationItem }) => {
       const isUnread = item.readAt === null;
 
       return (
-        <View
+        <Pressable
+          onPress={() => void handleOpen(item)}
           style={[
             styles.notificationCard,
             {
@@ -232,10 +303,10 @@ export default function NotificationsScreen() {
               </Text>
             </View>
           </View>
-        </View>
+      </Pressable>
       );
     },
-    [styles, ui, rowDirection, textAlign, language, t]
+    [styles, ui, rowDirection, textAlign, language, t, handleOpen]
   );
 
   const hasMore =
